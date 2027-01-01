@@ -291,7 +291,7 @@ fn storage_is_counted_as_its_pane_opens_and_every_head_observes_the_disk_alone()
         Some(&counted())
     );
     assert!(cx.has_text("82.0 GiB of 100.0 GiB"));
-    assert!(shows(&cx, "Workspace (allocated): state 62.0 GiB"));
+    assert!(shows(&cx, "Data folder (allocated): state 62.0 GiB"));
     assert_eq!(
         texts_of(&cx, "nodes-storage-namespace-0"),
         ["chat", "chat", "12", "1.0 KiB"]
@@ -303,7 +303,7 @@ fn storage_is_counted_as_its_pane_opens_and_every_head_observes_the_disk_alone()
         Some(&observed())
     );
     assert!(cx.has_text("+3.0 GiB"), "{:?}", cx.texts());
-    assert!(shows(&cx, "Workspace (allocated): state 62.0 GiB"));
+    assert!(shows(&cx, "Data folder (allocated): state 62.0 GiB"));
     assert!(!shows(&cx, "at that rate"), "{:?}", cx.texts());
     assert!(cx.find("nodes-storage-namespace-0").is_some());
     click(&mut cx, "nodes-storage-next");

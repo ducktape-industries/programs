@@ -76,7 +76,7 @@ fn a_change_of_it_that_is_voted_on_stands_under_the_picks() {
     let votes = Votes::waits_for(voted("crosspond", sets(Position::Shut)));
     let (mut cx, _, _) = opened_as(DESKTOP, world, votes);
     press(&mut cx, "crosspond-door");
-    reads(&cx, &["Let no network connect or ask by itself"]);
+    reads(&cx, &["Let no workspace connect or ask by itself"]);
 }
 
 #[test]
@@ -94,7 +94,7 @@ fn a_network_that_is_kept_out_is_let_ask_again_here_and_on_its_own_page() {
     reads(&cx, &["You keep harbor out"]);
     assert!(cx.find(&ask_again).is_some());
     lands(&mut cx, &net, |world| world.kept_out.clear());
-    reads(&cx, &["No network is connected"]);
+    reads(&cx, &["No workspace is connected"]);
 }
 
 #[test]

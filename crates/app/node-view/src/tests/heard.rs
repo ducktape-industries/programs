@@ -42,7 +42,7 @@ fn a_node_says_how_it_stands_beside_its_key() {
         "{says}"
     );
     assert!(
-        says.contains("this node") || says.contains("This node"),
+        says.contains("connected computer") || says.contains("Connected computer"),
         "{says}"
     );
     let network = &cx.interactivity("nodes-network").aria;

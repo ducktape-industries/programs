@@ -184,8 +184,8 @@
     "{name, particle, 을/를} 고르세요."
   ],
   "choose_network_from_sidebar_to": [
-    "Choose a network from the sidebar to reconnect.",
-    "다시 연결하려면 사이드바에서 네트워크를 고르세요."
+    "Choose a workspace from the sidebar to reconnect.",
+    "다시 연결하려면 사이드바에서 워크스페이스를 고르세요."
   ],
   "close": [
     "Close",
@@ -804,8 +804,8 @@
     "새 메시지"
   ],
   "no_block_took_upload_in": [
-    "The network didn't take the upload in time: remove it and attach it again",
-    "네트워크에 파일이 제때 업로드되지 않았습니다. 첨부를 취소한 뒤 다시 첨부하세요."
+    "The workspace didn't take the upload in time: remove it and attach it again",
+    "워크스페이스에 파일이 제때 업로드되지 않았습니다. 첨부를 취소한 뒤 다시 첨부하세요."
   ],
   "no_conversation": [
     "No conversation",
@@ -836,8 +836,8 @@
     "이 메시지의 알림을 아무에게도 보내지 못했습니다: {why}"
   ],
   "no_program_fills_role_role": [
-    "No program fills the {role} role on this network.",
-    "이 네트워크에는 {role} 역할을 맡은 프로그램이 없습니다."
+    "No program fills the {role} role on this workspace.",
+    "이 워크스페이스에는 {role} 역할을 맡은 프로그램이 없습니다."
   ],
   "no_provider_account_here_works": [
     "No {provider} account here works now. Agents answer once one is added.",
@@ -1348,8 +1348,8 @@
     "보냈습니다"
   ],
   "sent_as_validators_vote_for": [
-    "Sent as the network's approval for the {role} role",
-    "{role} 역할에 대한 네트워크 승인으로 보냅니다"
+    "Sent as the workspace's approval for the {role} role",
+    "{role} 역할에 대한 워크스페이스 승인으로 보냅니다"
   ],
   "sent_but_its_outcome_did": [
     "Sent, but its outcome did not post ({why}): {said}",
@@ -1528,8 +1528,8 @@
     "이 대화의 전송 요청에 응답이 없어 메시지를 보내지 못했습니다. 다시 시도하세요."
   ],
   "this_network_has_no_provider": [
-    "This network has no {provider} account. Agents answer once one is added.",
-    "이 네트워크에 {provider} 계정이 없습니다. 계정을 추가하면 에이전트가 답합니다."
+    "This workspace has no {provider} account. Agents answer once one is added.",
+    "이 워크스페이스에 {provider} 계정이 없습니다. 계정을 추가하면 에이전트가 답합니다."
   ],
   "this_sound_cant_be_played": [
     "This sound can’t be played here.",
@@ -1576,8 +1576,8 @@
     "알 수 없는 종류"
   ],
   "upload_stopped_before_network_held": [
-    "The upload stopped before the network held the file",
-    "네트워크에 파일이 저장되기 전에 업로드가 중단됐습니다"
+    "The upload stopped before the workspace held the file",
+    "워크스페이스에 파일이 저장되기 전에 업로드가 중단됐습니다"
   ],
   "upload_was_cut_off_remove": [
     "The upload was cut off; remove the file and attach it again",
@@ -1624,8 +1624,8 @@
     "{network}에 새 신고가 들어오면 여기에 표시되고 알림이 옵니다."
   ],
   "what_stands_above_stays_readable": [
-    "What stands above stays readable by anyone who reads the network.",
-    "위에 있는 메시지는 네트워크를 읽을 수 있는 사람이면 누구나 계속 읽을 수 있습니다."
+    "What stands above stays readable by anyone who reads the workspace.",
+    "위에 있는 메시지는 워크스페이스를 읽을 수 있는 사람이면 누구나 계속 읽을 수 있습니다."
   ],
   "what_you_saved": [
     "what you saved",

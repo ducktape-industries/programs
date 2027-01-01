@@ -2,15 +2,15 @@
   "a_network_may_word": {
     "from_anywhere_else": "From anywhere else",
     "invite_doesnt_say_where": "The invite doesn't say where {network}'s computer is. Update Ducktape here and on that computer, then make another one.",
-    "invite_doesnt_say_where_here": "The invite doesn't say where this network's computer is. Update Ducktape here and on that computer, then make another one.",
+    "invite_doesnt_say_where_here": "The invite doesn't say where this workspace's computer is. Update Ducktape here and on that computer, then make another one.",
     "invite_needs_a_server": "A small server has to introduce a new device to one of {network}'s computers. {network} names no such server yet.",
-    "invite_needs_a_server_here": "A small server has to introduce a new device to one of this network's computers. This network names no such server yet.",
+    "invite_needs_a_server_here": "A small server has to introduce a new device to one of this workspace's computers. This workspace names no such server yet.",
     "it_has_to_be_nearby": "It has to be on the same Wi-Fi as {network}'s computer, or on a private network with it, such as Tailscale.",
-    "it_has_to_be_nearby_here": "It has to be on the same Wi-Fi as this network's computer, or on a private network with it, such as Tailscale."
+    "it_has_to_be_nearby_here": "It has to be on the same Wi-Fi as this workspace's computer, or on a private network with it, such as Tailscale."
   },
   "no_network_may_word": {
     "name_server": "Name a server",
     "such_server_tells_new_device": "Such a server tells a new device and a computer of {network} where the other is, so they can connect. It sees their keys and outside addresses, and nothing they say to each other. While it is down, new devices can't find {network}. It is taken off again the same way, by a request.",
-    "this_network_in_text": "this network"
+    "this_network_in_text": "this workspace"
   }
 }

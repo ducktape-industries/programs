@@ -1,4 +1,4 @@
-//! Where each item Desk or a pane shows stands in Workspace, some items to a question: a Desk row draws
+//! Where each item Desk or a pane shows stands in Folders, some items to a question: a Desk row draws
 //! its nearest folder before its title, and the panes' title strips get the whole trail of each
 //! (`slot.trails`), a folder by its name, an entry by its program's title and an app by the rail's name
 //! for it.

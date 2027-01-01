@@ -100,7 +100,7 @@ pub(crate) fn node(key: &[u8], acts: bool) -> Told {
         field("key", Value::Key(key.to_vec())),
         field("acts", Value::Text(acts.to_string())),
     ];
-    ("Node account".into(), fields)
+    ("Computer account".into(), fields)
 }
 
 /// Ops sent as `person`: by whoever was entrusted with them, or for `by`, whom they agreed to ahead.

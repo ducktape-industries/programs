@@ -417,7 +417,7 @@ fn a_personal_folder_that_looks_empty_says_what_is_over_in_it_before_it_goes() {
     });
     network.tells(&["chat/a", "chat/b"]);
     let orthory = |op: Op| send(&network.host, ORTHORY, op);
-    let name = "Personal Workspace".into();
+    let name = "Personal folder".into();
     let description = String::new();
     let spot = Spot::Last;
     orthory(Op::CreateKept {

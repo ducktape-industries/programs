@@ -156,7 +156,7 @@ async fn unopened<R: Reader>(reader: &R) -> Result<Unopened, R::Refused> {
     Ok(unopened)
 }
 
-/// Where a room goes in the Workspace as it opens: nowhere on a network without one, else in the
+/// Where a room goes in Folders as it opens: nowhere on a network without one, else in the
 /// team's folder, which stands already or is made before the first room.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Filed {

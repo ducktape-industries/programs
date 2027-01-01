@@ -1,5 +1,5 @@
 //! The sidebar under a finger: the places its dock turns it to and what it tells back, Desk's rows
-//! and their marks, a Workspace line's sheet, the apps of Resources and putting them on Desk, and the
+//! and their marks, a row's sheet in Folders, the apps of Resources and putting them on Desk, and the
 //! sweep over all three.
 use super::*;
 use view::methods::{

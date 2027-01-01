@@ -168,14 +168,14 @@ program).
 ## Links
 
 - `duck://example-0a1b2c3d/@ducktape-industries/profile`: the logo and introduction, for an owner to change or clear.
-- `duck://example-0a1b2c3d/valset/settings`: **About this network**, with the logo and introduction together.
+- `duck://example-0a1b2c3d/valset/settings`: **About this workspace**, with the logo and introduction together.
 
 # Inside profile
 
 It fills the role `profile`, and every other program's screen reads it by the trait of that name
 (`crates/traits/profile`, `src/by_trait.rs`): `Entries`, `LinkedLogos` and `Said`. Nothing is written by the trait.
 What the profile takes, who writes it and which languages are listed is asked and set on its own screen, by its own
-`Kinds`, `Owners`, `Languages`, `Set` and `Clear`, and **About this network** frames that screen for editing. `Say` is an owner's or whoever they let in.
+`Kinds`, `Owners`, `Languages`, `Set` and `Clear`, and **About this workspace** frames that screen for editing. `Say` is an owner's or whoever they let in.
 
 ## The network mark
 

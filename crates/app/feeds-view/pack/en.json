@@ -70,13 +70,13 @@
   },
   "no_network_may_word": {
     "account_number": "account {number}",
-    "everyone_can_read_it": "Everyone on this network can read what it brings, and the address too.",
+    "everyone_can_read_it": "Everyone on this workspace can read what it brings, and the address too.",
     "keep_following": "Keep following",
     "stop_following": "Stop following",
     "what_came_goes_with_it": "What came of it goes with it, for everyone here."
   },
   "the_manifest_says": {
     "feeds": "Feeds",
-    "what_it_is": "What happens at services outside this network, followed from here: issues, releases, calendars, status pages, blogs. What came of each, how each is read, and a way to follow another by its address."
+    "what_it_is": "What happens at services outside this workspace, followed from here: issues, releases, calendars, status pages, blogs. What came of each, how each is read, and a way to follow another by its address."
   }
 }

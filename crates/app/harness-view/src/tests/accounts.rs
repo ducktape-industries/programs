@@ -48,7 +48,7 @@ fn the_tab_opens_the_accounts_and_each_link_opens_its_own_form_again() {
         cx.host().fills(harness_provider_trait::NAME, None);
         cx.run_until_parked();
         assert!(cx.find("ai-accounts-3").is_none());
-        assert!(cx.has_text("This network has no program to manage AI accounts."));
+        assert!(cx.has_text("This workspace has no program to manage AI accounts."));
         cx.host()
             .fills(harness_provider_trait::NAME, Some(ASKS_MODELS));
         cx.run_until_parked();
@@ -97,7 +97,7 @@ fn without_an_account_program_only_a_link_brings_up_the_tab_and_says_why() {
         assert!(cx.find(&tab).is_none());
         cx.host().stream::<HostRoute>().send("accounts".to_owned());
         cx.run_until_parked();
-        assert!(cx.has_text("This network has no program to manage AI accounts."));
+        assert!(cx.has_text("This workspace has no program to manage AI accounts."));
         assert!(cx.find(&tab).is_some());
         cx.simulate_turn(&format!("{prefix}-tab-stats"));
         assert!(cx.find(&tab).is_none());

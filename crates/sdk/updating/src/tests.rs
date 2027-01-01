@@ -127,7 +127,7 @@ fn the_note_says_each_new_power_on_a_line_of_its_own() {
         powers: BTreeMap::from([(MODEL.into(), calls_out(MODEL))]),
         ..Update::default()
     };
-    let allows = "Let model run on nodes and there call out to the web.";
+    let allows = "Let model run on computers and there call out to the web.";
     assert_eq!(
         update.note("Faster rooms.\n"),
         format!("Faster rooms.\n{allows}")

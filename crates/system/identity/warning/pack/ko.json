@@ -12,8 +12,8 @@
     "새 열쇠로 {who} 계정의 정보를 읽을 수 있습니다"
   ],
   "a_vote_reaches_everything": [
-    "What you approve for this network can change the code of any program here. Where your approval alone is enough, this hands over control of the whole network.",
-    "네트워크 변경 승인 권한으로 모든 앱의 코드를 바꿀 수 있습니다. 본인 승인만으로 변경할 수 있는 네트워크라면 운영 권한 전체를 넘기는 셈입니다."
+    "What you approve for this workspace can change the code of any program here. Where your approval alone is enough, this hands over control of the whole workspace.",
+    "워크스페이스 변경 승인 권한으로 모든 앱의 코드를 바꿀 수 있습니다. 본인 승인만으로 변경할 수 있는 워크스페이스라면 운영 권한 전체를 넘기는 셈입니다."
   ],
   "accounts_stop_for_good": [
     "{count, plural, one {# account stops for good} other {# accounts stop for good}}: {who}",
@@ -52,16 +52,16 @@
     "앱 전체 이름: {programs}."
   ],
   "invite_a_computer": [
-    "Invite a computer to this network",
-    "이 네트워크에 컴퓨터를 초대합니다"
+    "Invite a computer to this workspace",
+    "이 워크스페이스에 컴퓨터를 초대합니다"
   ],
   "invite_a_computer_for_who": [
     "Invite a computer for {who}",
     "{who} 님의 컴퓨터를 초대합니다"
   ],
   "invite_lets_someone_in": [
-    "Whoever gets this invite can join the network",
-    "초대장을 가진 사람이 이 네트워크에 들어올 수 있습니다"
+    "Whoever gets this invite can join the workspace",
+    "초대장을 가진 사람이 이 워크스페이스에 들어올 수 있습니다"
   ],
   "it_can_do_all_you_can": [
     "{count, plural, one {It} other {They}} can do anything you can here, without asking.",
@@ -72,8 +72,8 @@
     "이 계정은 별도의 관리자 없이 수행할 작업과 응답할 상대를 직접 정합니다."
   ],
   "it_does_nothing_until_then": [
-    "It does nothing until then. Its keys stay. Suspended by whoever runs the network, it stops the accounts it manages too.",
-    "정지 중에는 어떤 작업도 할 수 없지만 키는 유지됩니다. 네트워크 운영자가 정지시키면 이 계정이 관리하는 계정도 함께 정지됩니다."
+    "It does nothing until then. Its keys stay. Suspended by whoever runs the workspace, it stops the accounts it manages too.",
+    "정지 중에는 어떤 작업도 할 수 없지만 키는 유지됩니다. 워크스페이스 운영자가 정지시키면 이 계정이 관리하는 계정도 함께 정지됩니다."
   ],
   "it_stops_once_taken_back": [
     "You can take it back in your settings at any time, and it stops at once.",
@@ -128,16 +128,16 @@
     "에이전트가 스스로 관리합니다. 검증자 투표로만 돌려받을 수 있습니다."
   ],
   "only_keys_like_this_do_from_now_on": [
-    "From now on each of these takes a key that checks that it’s you first, by your face, a fingerprint, the device’s passcode or a passkey: approving, voting, inviting somebody or a computer, adding or removing another device, letting somebody act as you or acting as somebody else, making an agent or changing what runs one, letting somebody or an app onto your computer, handing over what is yours, changing a team, sharing a secret, changing an app, publishing one to other networks and stopping an agent for good. A device without one has to ask on another device of yours. Your recovery words let a new device in.",
-    "앞으로 다음 작업을 할 때는 얼굴, 지문, 기기 암호 또는 패스키로 본인 확인을 합니다: 요청 승인, 투표, 사람 또는 컴퓨터 초대, 다른 기기 추가 또는 제거, 다른 사람에게 내 계정 사용 허용, 다른 사람 계정으로 작업, 에이전트 생성, 에이전트를 실행할 앱 변경, 컴퓨터 접근 허용(사람 또는 앱), 소유권 이전, 팀 변경, 비밀 정보 공유, 앱 변경, 다른 네트워크에 앱 배포, 에이전트 영구 중지. 본인 확인용 키가 없는 기기에서는 다른 본인 기기에 승인을 요청해야 합니다. 새 기기는 복구 단어로 추가할 수 있습니다."
+    "From now on each of these takes a key that checks that it’s you first, by your face, a fingerprint, the device’s passcode or a passkey: approving, voting, inviting somebody or a computer, adding or removing another device, letting somebody act as you or acting as somebody else, making an agent or changing what runs one, letting somebody or an app onto your computer, handing over what is yours, changing a team, sharing a secret, changing an app, publishing one to other workspaces and stopping an agent for good. A device without one has to ask on another device of yours. Your recovery words let a new device in.",
+    "앞으로 다음 작업을 할 때는 얼굴, 지문, 기기 암호 또는 패스키로 본인 확인을 합니다: 요청 승인, 투표, 사람 또는 컴퓨터 초대, 다른 기기 추가 또는 제거, 다른 사람에게 내 계정 사용 허용, 다른 사람 계정으로 작업, 에이전트 생성, 에이전트를 실행할 앱 변경, 컴퓨터 접근 허용(사람 또는 앱), 소유권 이전, 팀 변경, 비밀 정보 공유, 앱 변경, 다른 워크스페이스에 앱 배포, 에이전트 영구 중지. 본인 확인용 키가 없는 기기에서는 다른 본인 기기에 승인을 요청해야 합니다. 새 기기는 복구 단어로 추가할 수 있습니다."
   ],
   "op_in_program": [
     "{op} in {program}",
     "{program}의 {op}"
   ],
   "owners_can_do_this_as_you": [
-    "From now on whoever owns this network can do this as you, without asking you each time",
-    "이 네트워크의 소유자라면 누구나 별도 승인 없이 내 계정으로 다음 작업을 할 수 있도록 허용할까요?"
+    "From now on whoever owns this workspace can do this as you, without asking you each time",
+    "이 워크스페이스의 소유자라면 누구나 별도 승인 없이 내 계정으로 다음 작업을 할 수 있도록 허용할까요?"
   ],
   "pause_it_in_settings": [
     "Its keys work again. You can pause it again in Settings.",
@@ -200,8 +200,8 @@
     "{who} 계정의 관리자가 바뀝니다"
   ],
   "who_changes_the_owners_decides": [
-    "Whoever adds people to the network's owners decides who can.",
-    "네트워크 소유자를 추가할 수 있는 사람은 이 권한을 받을 사람도 정할 수 있습니다."
+    "Whoever adds people to the workspace's owners decides who can.",
+    "워크스페이스 소유자를 추가할 수 있는 사람은 이 권한을 받을 사람도 정할 수 있습니다."
   ],
   "who_runs_under_a_program": [
     "A program will run {who}",

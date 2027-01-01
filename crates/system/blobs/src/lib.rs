@@ -53,7 +53,7 @@ pub fn describe(op: &Op) -> describe::Description {
             vec![
                 field("name", Value::Text(storage.name.clone())),
                 field("run by", Value::Text(storage.program.clone())),
-                field("on node", Value::Hash(storage.node.clone())),
+                field("on computer", Value::Hash(storage.node.clone())),
                 field("label", Value::Hash(storage.label.to_vec())),
             ],
         ),

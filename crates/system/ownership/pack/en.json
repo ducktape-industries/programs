@@ -5,7 +5,7 @@
     "anyone_here": "anyone here",
     "belongs_to": "Belongs to",
     "can_change_it": "Can change it",
-    "group_owns_the_network": "The group {group} owns this network from now on",
+    "group_owns_the_network": "The group {group} owns this workspace from now on",
     "item_belongs_to_whom": "{item} belongs to {whom} from now on",
     "item_goes_by_a_list": "Another list says who can change {item} from now on",
     "item_goes_by_the_new_list": "The new list says who can change {item} from now on",
@@ -24,6 +24,6 @@
     "who_can_change_item": "Who can change {item} changes",
     "who_is_in_group_changes": "Who is in the group {group} changes",
     "whoever_approves_changes_here": "whoever approves changes here",
-    "whoever_is_in_it_is_an_owner": "Whoever is in it is an owner of the network."
+    "whoever_is_in_it_is_an_owner": "Whoever is in it is an owner of the workspace."
   }
 }

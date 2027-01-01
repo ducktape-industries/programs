@@ -14,7 +14,7 @@
     "could_not_remove_whos_access": "Couldn't remove {who}'s access: {why}",
     "could_not_share_with_who": "Couldn't share with {who}: {why}",
     "description_optional": "Description (optional)",
-    "from_another_network": "From another network, can't open it here",
+    "from_another_network": "From another workspace, can't open it here",
     "from_owner": "From {owner}",
     "from_owner_label": "From {owner}. {label}",
     "has_to_open_secrets_once": "Has to open Secrets once to see it",

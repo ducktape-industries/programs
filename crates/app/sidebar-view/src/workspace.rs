@@ -1,4 +1,4 @@
-//! Workspace: the network's one hierarchy as the sidebar shows it, then the reader's direct rooms. The
+//! Folders: the network's one hierarchy as the sidebar shows it, then the reader's direct rooms. The
 //! folders at its top start unfolded and all else folded, until the reader folds or unfolds it on this
 //! device; each level unfolded is read live, as is each program's Ungrouped that Resources shows.
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -269,7 +269,7 @@ impl Sidebar {
         }
     }
 
-    /// Workspace's levels stay read once it was shown, so it stands as it was left when the reader
+    /// The folder tree's levels stay read once it was shown, so it stands as it was left when the reader
     /// comes back from Resources.
     fn wanted_levels(&self) -> BTreeSet<Holder> {
         let mut wanted = BTreeSet::new();
@@ -575,7 +575,7 @@ impl Sidebar {
         );
     }
 
-    /// Whether `folder` is a Personal Workspace, which stands at the top.
+    /// Whether `folder` is a personal folder, which stands at the top.
     pub(crate) fn kept_folder(&self, folder: u64) -> bool {
         let top = self.workspace.levels.get(&Holder::Top);
         let row = (top.and_then(Held::shown)).and_then(|rows| rows.row(&Holder::Folder(folder)));
@@ -587,7 +587,7 @@ impl Sidebar {
         (over.iter()).any(|at| matches!(at, Holder::Folder(folder) if self.kept_folder(*folder)))
     }
 
-    /// The Personal Workspace `folder` is within or is.
+    /// The personal folder `folder` is within or is.
     pub(crate) fn kept_over(&self, folder: u64) -> Option<u64> {
         let over = holder_and_those_over_it(&Holder::Folder(folder), &self.drawn_under());
         over.into_iter().find_map(|at| match at {

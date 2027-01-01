@@ -30,7 +30,7 @@
     "who_goes_by_name": "{who} goes by {name} from now on",
     "who_goes_on_again": "{who} goes on again",
     "who_reaches_you_no_longer": "{who} can no longer message, notify or call you",
-    "whoever_has_the_invite_comes_in": "Whoever has the invite can come into this network",
+    "whoever_has_the_invite_comes_in": "Whoever has the invite can come into this workspace",
     "whoever_has_the_link_can_read_thing": "Whoever has the link can read {thing}",
     "whoever_has_the_link_can_use_thing": "Whoever has the link can read {thing} and do more with it",
     "whom_it_was_told_before_stay": "Anyone it was already told to answer stays.",

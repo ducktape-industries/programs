@@ -600,7 +600,7 @@ pub fn describe(op: &Op) -> describe::Description {
             ],
         ),
         Op::SetContext { root } => (
-            format!("Read the network's context from {root}"),
+            format!("Read the workspace's context from {root}"),
             vec![field("root", Value::text(root))],
         ),
         Op::CarryOn => (

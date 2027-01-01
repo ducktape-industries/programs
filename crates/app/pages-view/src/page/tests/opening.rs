@@ -197,14 +197,14 @@ fn a_deletion_on_its_way_is_not_asked_for_again_on_coming_back_to_the_page() {
 fn a_page_put_where_its_reader_may_not_read_says_so_where_it_is_open() {
     let (mut cx, pages, _) = at_plans();
     let node = cx.host().stand::<pages::Pages>();
-    let why = "page 3 is in account 18's Personal Workspace";
+    let why = "page 3 is in account 18's personal folder";
     cx.host()
         .handle::<Asked>(move |_| Err(view::host::Error::new("unauthorized", why)));
     node.moved();
     cx.run_until_parked();
     let (note, open) = shown(&mut cx, &pages);
     let note = note.unwrap_or_default();
-    assert!(note.contains("Personal Workspace"), "{note}");
+    assert!(note.contains("personal folder"), "{note}");
     assert_eq!(open, Some(PLANS), "what she read stays with her");
 }
 

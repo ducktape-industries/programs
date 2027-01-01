@@ -47,7 +47,7 @@
     "inputs": "Inputs",
     "it_can_use": "It can use",
     "it_could_use": "It could use",
-    "its_node_only": "its node only",
+    "its_node_only": "its computer only",
     "its_owner_set_no_limit": "What {network} uses. Its owner set no limit. Measured at {at}.",
     "kept_to": "Kept to",
     "label": "Label",
@@ -62,9 +62,9 @@
     "no_compute_offered": "No compute offered",
     "no_label": "no label",
     "no_limit_but_what_it_is_set_up_for": "What {network} uses. Its owner set no limit, and as the computer is set up it can use up to {most}. Measured at {at}.",
-    "node_key": "Node key",
-    "node_key_in_text": "node key",
-    "node_offer": "node {offer}",
+    "node_key": "Computer key",
+    "node_key_in_text": "computer key",
+    "node_offer": "computer {offer}",
     "none": "none",
     "not_measured": "not measured",
     "not_measured_on_it": "Not measured on this computer: {kinds}.",
@@ -84,7 +84,7 @@
     "queued": "Queued",
     "reading": "Reading",
     "reads": "Reads",
-    "reads_of_the_network": "Reads on the network",
+    "reads_of_the_network": "Reads on the workspace",
     "reserved": "Reserved",
     "run": "Run",
     "run_id": "Run {id}",
@@ -118,6 +118,6 @@
   "the_manifest_says": {
     "compute": "Compute",
     "monitor": "Monitor",
-    "what_it_is": "Each computer that takes the network's runs, how much of it the network uses now and went on using, its runs and those that wait, with what each runs and who asked."
+    "what_it_is": "Each computer that takes the workspace's runs, how much of it the workspace uses now and went on using, its runs and those that wait, with what each runs and who asked."
   }
 }

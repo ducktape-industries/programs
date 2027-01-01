@@ -2025,7 +2025,7 @@ fn a_vote_on_what_a_program_may_do_on_nodes_says_it_in_words() {
     let lets = field("lets it", Value::text("call out to the web"));
     assert_eq!(
         said.title,
-        "Let ducktape-industries/egress do more on nodes"
+        "Let ducktape-industries/egress do more on computers"
     );
     assert!(said.fields.contains(&lets), "{said:?}");
 }

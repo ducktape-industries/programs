@@ -653,7 +653,7 @@ fn an_account_is_held_and_called_only_where_its_computer_lets_model_do_what_it_n
         (
             both[0],
             both[1],
-            "keep its keys sealed on that node",
+            "keep its keys sealed on that computer",
             1,
             OTHER,
             NODE,

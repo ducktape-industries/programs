@@ -1,8 +1,8 @@
 # network-view
 
-Press the network's name to open **About this network**. Here a member can read its introduction, copy its
+Press the network's name to open **About this workspace**. Here a member can read its introduction, copy its
 link, invite somebody, add a device and see what the network agrees on. **Operations**, the other screen of
-this view, shows the votes still open. Members, Nodes and Software have their own screens.
+this view, shows the votes still open. Members, Computers and Software have their own screens.
 
 It is carried by valset on purpose. The page shows the validators what they are asked to agree to, so only
 the validators' vote may change the page. An app's name can be held by an account, and an account that
@@ -30,9 +30,9 @@ never the view's own door, and a view that starts again is handed the page as a 
 | Route | Opens |
 | --- | --- |
 | `vote/<id>` | that vote; `id` is the sha256 of its motion's bytes in hex, as valset links it |
-| `settings` | About this network |
+| `settings` | About this workspace |
 | `settings/<setting>` | that setting, by its key (`Setting::key`) |
-| `here` | About this network, with a button that opens this computer in Nodes: older apps send it, and the app opens a link by a person's press only |
+| `here` | About this workspace, with a button that opens this computer in Computers: older apps send it, and the app opens a link by a person's press only |
 
 Each setting opens on its own page, as does a vote under a finger or where both panes do not fit. That is a
 visit in window history: Back leaves a link for where it was pressed; the button beside the title opens the
@@ -77,7 +77,7 @@ A vote of a kind the page is too old to read says that, and to update Operations
 
 Beside that the pane says who agreed, who was asked, who declined, who was not asked and whom nobody can
 be asked for, each validator by its person. A validator whose key is on no account has no person to ask: the
-pane says so in a line of its own and leads to that computer's page in Nodes, where whoever runs it takes
+pane says so in a line of its own and leads to that computer's page in Computers, where whoever runs it takes
 its votes on (vote-view `ui::unasked`). It offers:
 
 - *Open Approvals*, which opens the request that waits for the reader.
@@ -95,11 +95,11 @@ says, in vote-view's words (`stops_with`), when a network of so few stops.
 There is no press against a vote: valset has none, and leaving one alone keeps the network as it is, which
 the pane says.
 
-## About this network
+## About this workspace
 
 `src/about.rs` reads each fact independently and only while this screen is open. A refused read never counts
 as none. Members uses the totals of identity's `Find` for people and agents, one result requested of each;
-Nodes counts the member computers from valset; Operations counts the open votes and marks any waiting for the
+Computers counts the member computers from valset; Operations counts the open votes and marks any waiting for the
 reader. The links go to the programs filling the roles, not to programs named by the view.
 
 The picture and introduction are profile's `Entries` for `logo` and `bio`. Without a profile the page still

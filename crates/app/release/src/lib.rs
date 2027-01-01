@@ -67,16 +67,16 @@ pub fn describe(op: &Op) -> describe::Description {
         } => (
             match auto {
                 true => format!(
-                    "Follow {channel} of a linked network, or of one as soon as it is linked, and install what it sends by itself"
+                    "Follow {channel} of a linked workspace, or of one as soon as it is linked, and install what it sends by itself"
                 ),
                 false => format!(
-                    "Follow {channel} of a linked network, or of one as soon as it is linked"
+                    "Follow {channel} of a linked workspace, or of one as soon as it is linked"
                 ),
             },
             vec![field("network", Value::Hash(network.to_vec()))],
         ),
         Op::UnfollowNetwork { network, channel } => (
-            format!("Stop following {channel} of a network"),
+            format!("Stop following {channel} of a workspace"),
             vec![field("network", Value::Hash(network.to_vec()))],
         ),
         Op::Settings {
@@ -131,7 +131,7 @@ pub fn describe(op: &Op) -> describe::Description {
         ),
         Op::Answered { channel, .. } => (format!("Answer about {channel}"), Vec::new()),
         Op::OriginTold { arrival, .. } => (
-            format!("What the network arrived release {arrival} came from says of the code here"),
+            format!("What the workspace arrived release {arrival} came from says of the code here"),
             Vec::new(),
         ),
         Op::Carried { arrival, .. } => (format!("Bytes of arrived release {arrival}"), Vec::new()),

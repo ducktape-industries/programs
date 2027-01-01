@@ -93,7 +93,7 @@ pub(crate) fn each_casts_a_vote(
 
 fn who_votes(ctx: &QueryCtx, voters: &BTreeSet<AccountNumber>) -> Result<String, Error> {
     if voters.is_empty() {
-        let nodes = "No account casts one here: each validator votes with its node's own key, on the computer that node runs on";
+        let nodes = "No account casts one here: each validator votes with its own key on the computer it runs on";
         return Ok(nodes.to_owned());
     }
     let named = named(ctx, voters)?;
@@ -178,7 +178,7 @@ fn their_own(ctx: &QueryCtx) -> Result<String, Error> {
 fn reads(ctx: &QueryCtx, program: &str, payload: &[u8], named: &str) -> Result<(), Error> {
     if ctx.code_of(program)?.is_none() {
         return Err(invalid(format!(
-            "no program named {program} runs on this network, so nobody can send it an op"
+            "no program named {program} runs on this workspace, so nobody can send it an op"
         )));
     }
     let written = ctx.schema_of(program).ok().flatten();

@@ -24,7 +24,7 @@ fn the_list_is_the_root_page_with_the_networks_numbers_and_every_member() {
     let (mut cx, _) = ready();
     phone(&mut cx);
     for text in [
-        "Nodes",
+        "Computers",
         "Height",
         "4,200",
         "Save interval",
@@ -62,7 +62,7 @@ fn a_row_opens_its_page_and_back_returns_to_the_list() {
     assert!(cx.find("nodes-list").is_some());
     assert_eq!(cx.back_handler(), None);
     click(&mut cx, "nodes-network");
-    assert!(cx.find("nodes-health").is_some() && cx.has_text("Network"));
+    assert!(cx.find("nodes-health").is_some() && cx.has_text("Workspace"));
     click(&mut cx, "nodes-picked-back");
     assert!(cx.find("nodes-list").is_some());
 }

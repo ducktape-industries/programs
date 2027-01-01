@@ -37,7 +37,7 @@ fn decides(network: NetworkId, decision: Decision) -> Op {
 fn a_network_the_founding_offered_is_named_before_any_link_to_it_stands() {
     let chain = offered();
     let connects = said(&chain, &reach(THERE));
-    assert_eq!(connects.title, "Connects this network with there");
+    assert_eq!(connects.title, "Connects this workspace with there");
     assert_eq!(rows(&connects), [("It may use here", PORT)]);
     let messages = Decision::Take {
         role: MESSAGES.into(),
@@ -68,7 +68,7 @@ fn a_network_known_by_its_own_word_alone_has_its_id_beside_its_name() {
     let chain = offered();
     let network = network_of(&[1, 2, 3]);
     let words = said(&chain, &connects(address_of(network)));
-    assert_eq!(words.title, "Connects this network with there");
+    assert_eq!(words.title, "Connects this workspace with there");
     let id = design::short_hex(&abi::hex(&network));
     assert!(rows(&words).contains(&("Its id", id.as_str())), "{words:?}");
     let nobody_named = said(&chain, &decides(ELSEWHERE, Decision::Part));
@@ -87,7 +87,7 @@ fn a_yes_connects_only_a_network_that_waits_for_one() {
     let knocks = joins(FOUNDERS, Some(asks(&[PROTOCOL])));
     submit(&chain, STRANGER, &knocks).unwrap();
     let connects = said(&chain, &yes);
-    assert_eq!(connects.title, "Connects this network with there");
+    assert_eq!(connects.title, "Connects this workspace with there");
     assert!(rows(&connects).contains(&("It may use here", "Messages")));
 }
 

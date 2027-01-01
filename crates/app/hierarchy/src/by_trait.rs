@@ -190,7 +190,7 @@ fn wording(
     let name = name.ok_or_else(|| invalid("a folder that is made has a name"))?;
     let description = description.unwrap_or_default();
     Ok(vec![match (within, is_kept) {
-        (Some(_), true) => return Err(invalid("a Personal Workspace is made at the top")),
+        (Some(_), true) => return Err(invalid("a personal folder is made at the top")),
         (None, true) => Op::CreateKept {
             name,
             description,

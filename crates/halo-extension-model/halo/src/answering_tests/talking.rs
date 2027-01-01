@@ -778,7 +778,7 @@ fn a_round_whose_words_can_not_be_told_fails_on_the_chain() {
     let mut node = a_round();
     node.grants = Vec::new();
     let landed = node.hears(&signed(&brings(&told())));
-    assert!(failed(&landed).contains("Nodes screen"));
+    assert!(failed(&landed).contains("Computers screen"));
     assert_eq!(node.talks().kept, BTreeMap::new());
 
     let mut node = a_round();
@@ -823,7 +823,7 @@ fn what_could_not_be_told_beside_fails_no_round() {
     let beside = signed(&brings_upto(&told_since(), Some(1)));
     node.talks().asks.push_back(abi::encode(&beside));
     let refused = node.runs(&opened()).unwrap_err();
-    assert!(refused.message.contains("Nodes screen"), "{refused:?}");
+    assert!(refused.message.contains("Computers screen"), "{refused:?}");
     assert_eq!(node.landed, []);
 }
 

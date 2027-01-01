@@ -1330,7 +1330,7 @@ fn where_the_app_can_make_no_invite_the_network_makes_the_line_and_its_computer_
 const ELSEWHERE: &str = "From anywhere else";
 const NEARBY: &str = "It has to be on the same Wi-Fi as Workshop's computer, or on a private network with it, such as Tailscale.";
 const FULL_NEEDS_A_SERVER: &str =
-    "It can be a full node once Workshop names a server that leads new devices to it.";
+    "It can keep a full copy once Workshop names a server that helps new devices connect.";
 
 fn opens_with_no_server() -> (TestAppContext, Shared) {
     let (cx, world) = opens(&THIS, Vec::new());
@@ -1508,7 +1508,7 @@ fn a_full_nodes_line_brings_both_invites_and_its_computer_is_the_readers_too() {
     );
     assert!(shows(
         &cx,
-        "A full node keeps a copy of everything in Workshop"
+        "This computer keeps a full copy of Workshop and can help run the workspace."
     ));
     assert_eq!(cx.host().requests::<InviteCreate>().len(), 1);
     make_line(&mut cx);
@@ -1541,7 +1541,7 @@ fn a_full_nodes_line_the_network_makes_says_that_its_computer_asks() {
 fn a_full_node_whose_line_this_app_cannot_make_says_where_to_add_it_and_not_to_paste_or_try_again()
 {
     let (mut cx, _) = opens(&THIS, Vec::new());
-    let here = "Only the machine running this node can mint its invites.";
+    let here = "Only the computer running this copy can make its invites.";
     cx.host().refuse::<InviteCreate>("invite_unsupported", here);
     click(&mut cx, "nodes-add-computer");
     let kept = cx
@@ -2247,7 +2247,7 @@ fn an_update_that_acts_as_the_computer_waits_for_its_owner_who_reads_each_part_o
     click(&mut cx, &row(SHED));
     let as_it = [Capability::Submit, Capability::Lane];
     updated_to_need(&mut cx, &world, SHELL, &as_it, &["blobs"]);
-    let asks = "It also asks to write to the network as that computer, connect with other computers and act in blobs as that computer. It runs without that until you let it.";
+    let asks = "It also asks to write to the workspace as that computer, connect with other computers and act in blobs as that computer. It runs without that until you let it.";
     assert!(cx.has_text(asks), "{:?}", cx.texts());
     click(&mut cx, &format!("nodes-more-{SHELL}"));
     let all = Given {
@@ -2277,7 +2277,7 @@ fn a_computer_from_before_the_rows_says_all_that_opens_there_with_a_power() {
     let (mut cx, world) = opens(&THIS, vec![older]);
     click(&mut cx, &row(SHED));
     updated_to_need(&mut cx, &world, SHELL, &[Capability::Lane], &[]);
-    let asks = "It also asks to connect with other computers and connect to computers outside this network and show them its internet address. It runs without that until you let it.";
+    let asks = "It also asks to connect with other computers and connect to computers outside this workspace and show them its internet address. It runs without that until you let it.";
     assert!(cx.has_text(asks), "{:?}", cx.texts());
     click(&mut cx, &format!("nodes-more-{SHELL}"));
     let all = [Capability::Shell, Capability::Lane, Capability::Abroad];
@@ -2345,7 +2345,7 @@ const ASKS_FOR_KEYS: &str =
     "It also asks to keep keys and sign-ins there sealed. It runs without that until you let it.";
 const NOBODY_SAID: &str = "that computer's owner has not said yes to it";
 const KEYS_LATER: &str =
-    "Once the network allows it too, it can keep keys and sign-ins there sealed.";
+    "Once the workspace allows it too, it can keep keys and sign-ins there sealed.";
 
 #[test]
 fn one_press_lets_an_updated_app_do_more_where_the_reader_is_the_whole_vote() {

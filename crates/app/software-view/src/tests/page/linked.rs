@@ -2,7 +2,7 @@
 //! every network that reaches the app already.
 use super::*;
 
-const TAKES_ON: &str = "Chat takes on the crosspond/messaging role too. No app here fills it yet. Every linked network that reaches it now will reach it there too.";
+const TAKES_ON: &str = "Chat takes on the crosspond/messaging role too. No app here fills it yet. Every linked workspace that reaches it now will reach it there too.";
 
 fn with_chat(otherwise: fn(&TestAppContext)) -> Network {
     Network {
@@ -58,7 +58,7 @@ fn a_network_whose_links_reach_a_new_app_by_themselves_is_asked_for_the_new_code
 
 #[test]
 fn an_update_that_takes_a_role_from_every_linked_network_says_so_before_the_press() {
-    const EVERY_LINK: &str = "Every linked network will reach Crosspond by the crosspond/messaging role, and so will each one linked later.";
+    const EVERY_LINK: &str = "Every linked workspace will reach Crosspond by the crosspond/messaging role, and so will each one linked later.";
     let offered = || Network {
         runs: vec![("identity", 5), (CROSSPOND, 6)],
         crosspond_offered: TAKES_EVERY_LINK,
@@ -110,7 +110,7 @@ fn a_role_an_app_takes_from_every_linked_network_is_opened_by_no_vote() {
         &cx,
         &[
             "Rank takes on the crosspond/messaging role too. No app here fills it yet.",
-            "Every linked network will reach Rank by the crosspond/messaging role, and so will each one linked later.",
+            "Every linked workspace will reach Rank by the crosspond/messaging role, and so will each one linked later.",
         ],
     );
     press(&mut cx, "apps-update");

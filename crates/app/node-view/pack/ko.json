@@ -8,8 +8,8 @@
     "컴퓨터 추가"
   ],
   "add_full_node": [
-    "Add a full node",
-    "풀 노드 추가"
+    "Add a computer with a full copy",
+    "전체 사본을 보관할 컴퓨터 추가"
   ],
   "add_someone_else": [
     "Add someone else",
@@ -76,16 +76,16 @@
     "{network}의 모든 구성원에게 허용"
   ],
   "app_runs_on_no_computer": [
-    "{name} needs no computer: the network itself runs it.",
-    "{name, particle, 은/는} 네트워크가 직접 실행하므로 따로 실행할 컴퓨터가 필요 없습니다."
+    "{name} needs no computer: the workspace itself runs it.",
+    "{name, particle, 은/는} 워크스페이스가 직접 실행하므로 따로 실행할 컴퓨터가 필요 없습니다."
   ],
   "apps": [
     "{others, plural, one {# app} other {# apps}}",
     "앱 {others}개"
   ],
   "as_this_node_reaches_it": [
-    "as this node reaches it",
-    "이 노드가 닿는 방식"
+    "as seen from the connected computer",
+    "연결된 컴퓨터에서 보는 접속 방식"
   ],
   "ask_for_it": [
     "Ask for it",
@@ -112,8 +112,8 @@
     "최신"
   ],
   "bars_from_left_disk_nodes": [
-    "Bars, from the left. Disk: the node's workspace, the rest in use, free. Blob store: live, dead.",
-    "디스크 막대는 왼쪽부터 노드 작업 공간, 기타 사용 공간, 여유 공간입니다. 블롭 저장소 막대는 사용 중인 공간과 폐기된 데이터의 공간입니다."
+    "Bars, from the left. Disk: the data folder, the rest in use, free. Blob store: live, dead.",
+    "디스크 막대는 왼쪽부터 데이터 폴더, 기타 사용 공간, 여유 공간입니다. 블롭 저장소 막대는 사용 중인 공간과 폐기된 데이터의 공간입니다."
   ],
   "blob_store": [
     "Blob store",
@@ -216,11 +216,11 @@
     "실행하면 이 화면에 컴퓨터 등록 요청이 표시됩니다. 표시된 키가 해당 컴퓨터의 터미널에 나온 키와 같을 때만 수락하세요."
   ],
   "computer_with_the_app_needs_none": [
-    "A computer that has the Ducktape app needs no line. Open Ducktape on it and turn on its switch in Settings, Networks.",
-    "Ducktape 앱이 설치된 컴퓨터에서는 명령어가 필요 없습니다. 해당 컴퓨터에서 Ducktape를 열고 ‘설정’의 ‘네트워크’에서 스위치를 켜세요."
+    "A computer that has the Ducktape app needs no line. Open Ducktape on it and turn on its switch in Settings, Workspaces.",
+    "Ducktape 앱이 설치된 컴퓨터에서는 명령어가 필요 없습니다. 해당 컴퓨터에서 Ducktape를 열고 ‘설정’의 ‘워크스페이스’에서 스위치를 켜세요."
   ],
   "computers_have_caught_up": [
-    "{computers, plural, one {# computer has} other {# computers have}} caught up with the network so far.",
+    "{computers, plural, one {# computer has} other {# computers have}} caught up with the workspace so far.",
     "동기화가 완료된 컴퓨터는 {computers}대입니다."
   ],
   "connected": [
@@ -228,8 +228,8 @@
     "연결됨"
   ],
   "connected_of_followers": [
-    "Connected to this node now: {connected} of the {followers} computers that aren't validators.",
-    "검증인이 아닌 컴퓨터 {followers}대 중 {connected}대가 지금 이 노드와 연결되어 있습니다."
+    "Computers connected here, excluding validators: {connected} of {followers}.",
+    "검증인이 아닌 컴퓨터 {followers}대 중 {connected}대가 현재 연결된 컴퓨터와 통신 중입니다."
   ],
   "contract_version": [
     "Contract version",
@@ -261,7 +261,7 @@
   ],
   "count_of_residents": [
     "{residents, plural, one {# resident} other {# residents}}",
-    "상주 노드 {residents}개"
+    "상주 컴퓨터 {residents}대"
   ],
   "count_of_validators": [
     "{validators, plural, one {# validator} other {# validators}}",
@@ -272,16 +272,16 @@
     "{count, number}개 켜짐"
   ],
   "count_program_state_again": [
-    "Count program state and the workspace again",
-    "프로그램 상태와 작업 공간 다시 세기"
+    "Count program state and the data folder again",
+    "프로그램 상태와 데이터 폴더 다시 세기"
   ],
   "counting_program_state": [
     "Counting program state",
     "프로그램 상태를 세는 중"
   ],
   "counts_since_node_started_at": [
-    "Counts since the node started at height {node_started_at_height, number} ({node_started_at_ms}). Payload bytes, not wire bytes.",
-    "노드가 높이 {node_started_at_height, number}({node_started_at_ms})에서 시작한 뒤의 수치입니다. 전송 바이트가 아니라 내용 바이트입니다."
+    "Counts since Ducktape started at height {node_started_at_height, number} ({node_started_at_ms}). Payload bytes, not wire bytes.",
+    "Ducktape가 높이 {node_started_at_height, number}({node_started_at_ms})에서 시작한 뒤의 수치입니다. 전송 바이트가 아니라 내용 바이트입니다."
   ],
   "cpus": [
     "CPUs",
@@ -305,7 +305,7 @@
   ],
   "demote_named_to_resident": [
     "Demote {named} to resident",
-    "{named, particle, 을/를} 상주 노드로 강등"
+    "{named, particle, 을/를} 상주 컴퓨터로 강등"
   ],
   "direct": [
     "direct",
@@ -396,8 +396,8 @@
     "처음 {what}"
   ],
   "follows_the_network": [
-    "Follows the network",
-    "네트워크를 따라가는 중"
+    "Follows the workspace",
+    "워크스페이스를 따라가는 중"
   ],
   "for_each_of_them_it_can": [
     "For each of them it can {powers}.",
@@ -416,20 +416,20 @@
     "아직 사용을 허용한 계정이 없습니다"
   ],
   "for_the_network_itself": [
-    "For the network itself",
-    "네트워크가 스스로 하는 일에만"
+    "For the workspace itself",
+    "워크스페이스가 스스로 하는 일에만"
   ],
   "full_in_lasts_at_that": [
     "full in {lasts} at that rate",
     "이 속도면 {lasts} 뒤 가득 참"
   ],
   "full_node_is_added_beside_a_validator": [
-    "On a computer that runs one of the network's validators, open Nodes in the Ducktape app, press Add a computer, then Make full node invite.",
-    "이 네트워크의 검증인 컴퓨터에서 Ducktape 앱의 ‘노드’를 열고 ‘컴퓨터 추가’를 누른 다음 ‘풀 노드 초대 만들기’를 누르세요."
+    "On a computer that runs one of the workspace's validators, open Computers in the Ducktape app, press Add a computer, then Make full-copy invite.",
+    "이 워크스페이스의 검증인 컴퓨터에서 Ducktape 앱의 ‘컴퓨터’를 열고 ‘컴퓨터 추가’를 누른 다음 ‘전체 사본 초대 만들기’를 누르세요."
   ],
   "full_node_keeps_copy_of_everything": [
-    "A full node keeps a copy of everything in {network}, and can help run the network.",
-    "풀 노드는 {network}의 전체 사본을 보관하며 네트워크 운영에 참여할 수 있습니다."
+    "This computer keeps a full copy of {network} and can help run the workspace.",
+    "이 컴퓨터는 {network}의 전체 사본을 보관하며 워크스페이스 운영에 참여할 수 있습니다."
   ],
   "gb_of_disk": [
     "{gb} of disk",
@@ -528,8 +528,8 @@
     "사용 가능한 권한: {powers}."
   ],
   "it_can_be_full_node": [
-    "It can be a full node once {network} names a server that leads new devices to it.",
-    "{network}에서 새 기기의 연결을 도울 서버를 지정하면 풀 노드로도 사용할 수 있습니다."
+    "It can keep a full copy once {network} names a server that helps new devices connect.",
+    "{network}에서 새 기기의 연결을 도울 서버를 지정하면 이 컴퓨터에 전체 사본을 보관할 수도 있습니다."
   ],
   "it_has_not_said_why": [
     "the computer has not said why",
@@ -544,24 +544,24 @@
     "켜져 있지만 실행되지 않습니다: {why}."
   ],
   "it_is_on_but_no": [
-    "It is on, but no server has this network yet. That takes a server that finds networks by their links, and validators with the newest Core and Halo. If it has both and still does not work, the command ducktape link on a validator says what is missing.",
-    "켜져 있지만 아직 서버에 이 네트워크가 등록되지 않았습니다. 링크로 네트워크를 찾을 수 있는 서버와 검증인 컴퓨터의 최신 Core 및 Halo가 필요합니다. 조건을 모두 갖췄는데도 작동하지 않으면 검증인 컴퓨터에서 ducktape link 명령으로 원인을 확인하세요."
+    "It is on, but no server has this workspace yet. That takes a server that finds workspaces by their links, and validators with the newest Core and Halo. If it has both and still does not work, the command ducktape link on a validator says what is missing.",
+    "켜져 있지만 아직 서버에 이 워크스페이스가 등록되지 않았습니다. 링크로 워크스페이스를 찾을 수 있는 서버와 검증인 컴퓨터의 최신 Core 및 Halo가 필요합니다. 조건을 모두 갖췄는데도 작동하지 않으면 검증인 컴퓨터에서 ducktape link 명령으로 원인을 확인하세요."
   ],
   "it_keeps_copy_of_everything": [
-    "A full node keeps a copy of everything in {network}. On a validator, make the full node invite first, then make the computer invite.",
-    "풀 노드는 {network}의 전체 사본을 보관합니다. 검증인 컴퓨터에서 먼저 풀 노드 초대를 만든 다음 컴퓨터 초대를 만드세요."
+    "To keep a full copy of {network} on this computer, make two invites on a validator: the full-copy invite first, then the computer invite.",
+    "이 컴퓨터에 {network}의 전체 사본을 보관하려면 검증인 컴퓨터에서 먼저 전체 사본 초대를 만든 다음 컴퓨터 초대를 만드세요."
   ],
   "it_keeps_full_copy": [
-    "It keeps a full copy of the network, and nothing more is needed of it.",
-    "네트워크 전체를 보관하고 있으므로 추가 작업이 필요 없습니다."
+    "It keeps a full copy of the workspace, and nothing more is needed of it.",
+    "워크스페이스 전체를 보관하고 있으므로 추가 작업이 필요 없습니다."
   ],
   "it_needs_to_and_does_not_run": [
     "It needs to {asks} and does not run until you let it.",
     "필수 권한: {asks}. 허용해야 실행됩니다."
   ],
   "it_runs_nothing_for_network": [
-    "It runs nothing for the network now.",
-    "현재 네트워크를 위해 실행 중인 작업이 없습니다."
+    "It runs nothing for the workspace now.",
+    "현재 워크스페이스를 위해 실행 중인 작업이 없습니다."
   ],
   "it_said_at_block": [
     "It said at height {at, number} that it was on and caught up. A request asks it again.",
@@ -668,24 +668,24 @@
     "만든 뒤 3일 안에 한 번만 사용할 수 있습니다."
   ],
   "link_is_kept_elsewhere": [
-    "{link} is kept at {servers}. This app looks links up at another server, so it does not open this network by it. Add a new phone from another device, and bring newcomers in by an invite.",
+    "{link} is kept at {servers}. This app looks links up at another server, so it does not open this workspace by it. Add a new phone from another device, and bring newcomers in by an invite.",
     "{link} 링크는 {servers}에 등록돼 있습니다. 이 앱은 다른 서버를 사용하므로 이 링크로 접속할 수 없습니다. 새 휴대폰은 다른 기기에서 추가하고 새 멤버에게는 초대를 보내세요."
   ],
   "link_opens_it_only_for": [
-    "{link} opens this network only on a device that has been here before.",
-    "이전에 이 네트워크에 접속한 기기에서만 {link} 링크를 사용할 수 있습니다."
+    "{link} opens this workspace only on a device that has been here before.",
+    "이전에 이 워크스페이스에 접속한 기기에서만 {link} 링크를 사용할 수 있습니다."
   ],
   "link_opens_it_to_anyone": [
-    "{link} opens this network from anywhere. Members get in at once, a new phone is added from another device, and anyone new can make an account.",
+    "{link} opens this workspace from anywhere. Members get in at once, a new phone is added from another device, and anyone new can make an account.",
     "{link} 링크로 어디서나 접속할 수 있습니다. 기존 멤버는 바로 접속할 수 있고 새 사용자는 누구나 계정을 만들 수 있습니다. 새 휴대폰은 다른 기기에서 추가하세요."
   ],
   "link_opens_this_network_from": [
-    "{link} opens this network from anywhere. Members get in at once, a new phone is added from another device, and newcomers need an invite.",
+    "{link} opens this workspace from anywhere. Members get in at once, a new phone is added from another device, and newcomers need an invite.",
     "{link} 링크로 어디서나 접속할 수 있습니다. 기존 멤버는 바로 접속할 수 있고 새 사용자에게는 초대가 필요합니다. 새 휴대폰은 다른 기기에서 추가하세요."
   ],
   "live_block_stream_ended": [
-    "The node stopped sending them",
-    "노드가 더 이상 보내지 않습니다"
+    "The computer stopped sending them",
+    "컴퓨터가 더 이상 보내지 않습니다"
   ],
   "live_bytes_live": [
     "{live_bytes} live",
@@ -744,8 +744,8 @@
     "컴퓨터 초대 만들기"
   ],
   "make_it_full_node_instead": [
-    "Make full node invite",
-    "풀 노드 초대 만들기"
+    "Make full-copy invite",
+    "전체 사본 초대 만들기"
   ],
   "make_it_mine": [
     "Make it mine",
@@ -812,8 +812,8 @@
     "{name, particle, 은/는} 아직 이 작업을 실행할 수 없습니다: {whys}. 문제를 해결한 뒤 해당 컴퓨터에서 명령어를 다시 실행하세요."
   ],
   "name_cannot_yet_switch_again": [
-    "{name} cannot do this yet: {whys}. Once that is put right, switch this computer off and on again in Settings, Networks.",
-    "{name, particle, 은/는} 아직 이 일을 할 수 없습니다: {whys}. 바로잡은 뒤 ‘설정’의 ‘네트워크’에서 이 컴퓨터를 껐다가 다시 켜세요."
+    "{name} cannot do this yet: {whys}. Once that is put right, switch this computer off and on again in Settings, Workspaces.",
+    "{name, particle, 은/는} 아직 이 일을 할 수 없습니다: {whys}. 바로잡은 뒤 ‘설정’의 ‘워크스페이스’에서 이 컴퓨터를 껐다가 다시 켜세요."
   ],
   "name_does_this_but_not_all": [
     "{name} can do this, but not all of it: {whys}.",
@@ -856,60 +856,60 @@
     "NAS의 컨테이너 앱(시놀로지는 Container Manager, QNAP은 Container Station)에서 새 프로젝트를 만들고, 명령어 대신 이 텍스트를 붙여 넣으세요."
   ],
   "network": [
-    "Network",
-    "네트워크"
+    "Workspace",
+    "워크스페이스"
   ],
   "network_answered_with_no_line": [
-    "The network answered with no line.",
-    "네트워크 응답에 명령어가 없습니다."
+    "The workspace answered with no line.",
+    "워크스페이스 응답에 명령어가 없습니다."
   ],
   "network_founded": [
-    "Network founded",
-    "네트워크 시작일"
+    "Workspace created",
+    "워크스페이스 생성일"
   ],
   "network_has_few_validators": [
-    "This network has {validators} validators, so it stops whenever one of them is off.",
-    "검증인 컴퓨터 {validators}대 중 한 대만 꺼져도 네트워크가 멈춥니다."
+    "This workspace has {validators} validators, so it stops whenever one of them is off.",
+    "검증인 컴퓨터 {validators}대 중 한 대만 꺼져도 워크스페이스가 멈춥니다."
   ],
   "network_has_one_validator": [
-    "This network has 1 validator, so it stops whenever that computer is off.",
-    "검증인 컴퓨터가 한 대뿐입니다. 이 컴퓨터가 꺼지면 네트워크가 멈춥니다."
+    "This workspace has 1 validator, so it stops whenever that computer is off.",
+    "검증인 컴퓨터가 한 대뿐입니다. 이 컴퓨터가 꺼지면 워크스페이스가 멈춥니다."
   ],
   "network_has_validators": [
-    "This network has {validators} validators.",
-    "이 네트워크의 검증인 컴퓨터는 {validators}대입니다."
+    "This workspace has {validators} validators.",
+    "이 워크스페이스의 검증인 컴퓨터는 {validators}대입니다."
   ],
   "network_has_yet_to_let_app": [
-    "This network has yet to let {app} do what it needs on a computer. Update it in Software first, then come back.",
-    "이 네트워크는 {app, particle, 이/가} 컴퓨터에서 필요한 일을 하도록 아직 허락하지 않았습니다. ‘소프트웨어’에서 먼저 업데이트한 뒤 돌아오세요."
+    "This workspace has yet to let {app} do what it needs on a computer. Update it in Software first, then come back.",
+    "이 워크스페이스는 {app, particle, 이/가} 컴퓨터에서 필요한 일을 하도록 아직 허락하지 않았습니다. ‘소프트웨어’에서 먼저 업데이트한 뒤 돌아오세요."
   ],
   "network_link": [
-    "Network link",
-    "네트워크 링크"
+    "Workspace link",
+    "워크스페이스 링크"
   ],
   "network_link_off": [
-    "Network link: Off",
-    "네트워크 링크: 꺼짐"
+    "Workspace link: Off",
+    "워크스페이스 링크: 꺼짐"
   ],
   "network_link_on": [
-    "Network link: On",
-    "네트워크 링크: 켜짐"
+    "Workspace link: On",
+    "워크스페이스 링크: 켜짐"
   ],
   "network_link_turned_off": [
-    "turning the network link off",
-    "네트워크 링크 끄기"
+    "turning the workspace link off",
+    "워크스페이스 링크 끄기"
   ],
   "network_link_turned_on": [
-    "turning the network link on",
-    "네트워크 링크 켜기"
+    "turning the workspace link on",
+    "워크스페이스 링크 켜기"
   ],
   "network_table": [
-    "Network table",
-    "네트워크 표"
+    "Workspace table",
+    "워크스페이스 표"
   ],
   "networks_cadence": [
-    "the network's cadence",
-    "네트워크의 주기"
+    "the workspace's cadence",
+    "워크스페이스의 주기"
   ],
   "newer": [
     "Newer",
@@ -944,16 +944,16 @@
     "읽을 수 있는 에이전트가 없습니다. 필요한 에이전트는 한 번 허락을 요청합니다."
   ],
   "no_app_goes_by_this_name": [
-    "This network runs no app called {name}.",
-    "이 네트워크에 {name} 앱은 없습니다."
+    "This workspace runs no app called {name}.",
+    "이 워크스페이스에 {name} 앱은 없습니다."
   ],
   "no_change": [
     "no change",
     "변화 없음"
   ],
   "no_computer_has_this_key": [
-    "No computer in this network has this key. If one had it, it has left.",
-    "이 네트워크에 이 키를 가진 컴퓨터가 없습니다. 있었다면 네트워크를 떠난 것입니다."
+    "No computer in this workspace has this key. If one had it, it has left.",
+    "이 워크스페이스에 이 키를 가진 컴퓨터가 없습니다. 있었다면 워크스페이스를 떠난 것입니다."
   ],
   "no_computer_yet_so_this": [
     "No computer yet, so this part of it is not running.",
@@ -984,8 +984,8 @@
     "멤버 없음"
   ],
   "no_network_linked_to_this": [
-    "No network linked to this one is known to use one. Tell an agent here its address and its key, and it asks for the approval. Anyone can run one on a computer that others can reach from outside.",
-    "연결된 네트워크에서 사용하는 서버를 찾지 못했습니다. 이 네트워크의 에이전트에게 서버 주소와 키를 알려 주면 승인을 요청합니다. 외부에서 접속할 수 있는 컴퓨터가 있으면 누구나 서버를 운영할 수 있습니다."
+    "No workspace linked to this one is known to use one. Tell an agent here its address and its key, and it asks for the approval. Anyone can run one on a computer that others can reach from outside.",
+    "연결된 워크스페이스에서 사용하는 서버를 찾지 못했습니다. 이 워크스페이스의 에이전트에게 서버 주소와 키를 알려 주면 승인을 요청합니다. 외부에서 접속할 수 있는 컴퓨터가 있으면 누구나 서버를 운영할 수 있습니다."
   ],
   "no_retained_facts_in_this": [
     "No retained facts in this window. Nothing is measured as zero.",
@@ -1008,24 +1008,24 @@
     "아직 소유자가 없습니다"
   ],
   "node": [
-    "node",
-    "노드"
+    "computer",
+    "컴퓨터"
   ],
   "node_key": [
-    "node key",
-    "노드 키"
+    "computer key",
+    "컴퓨터 키"
   ],
   "node_reports_its_disk_and": [
-    "A node reports its disk and history only to a client connected to it: this pane shows what the connected node hears of this one.",
-    "노드는 직접 연결한 앱에만 디스크 정보와 기록을 제공합니다. 현재 연결된 노드에서 받은 간접 정보만 표시됩니다."
+    "Only a direct connection lets you see this computer’s disk and history. Here you see what the connected computer knows about it.",
+    "디스크 정보와 기록은 해당 컴퓨터에 직접 연결해야 볼 수 있습니다. 여기에는 현재 연결된 컴퓨터가 알고 있는 정보만 표시됩니다."
   ],
   "node_this_app_is_connected": [
-    "The node this app is connected to isn't signing right now, so it can't see the validators' signatures.",
-    "이 앱이 연결된 노드는 지금 서명하지 않아, 검증인의 서명을 볼 수 없습니다."
+    "The connected computer isn’t signing right now, so it can’t see the validators’ signatures.",
+    "이 앱이 연결된 컴퓨터는 지금 서명하지 않아, 검증인의 서명을 볼 수 없습니다."
   ],
   "nodes": [
-    "Nodes",
-    "노드"
+    "Computers",
+    "컴퓨터"
   ],
   "none": [
     "none",
@@ -1040,8 +1040,8 @@
     "연결 안 됨"
   ],
   "not_connected_to_this_node": [
-    "not connected to this node",
-    "이 노드와 연결 안 됨"
+    "no link to the computer this app uses",
+    "앱에 연결된 컴퓨터와 통신하지 않음"
   ],
   "not_counted": [
     "not counted",
@@ -1049,7 +1049,7 @@
   ],
   "not_counted_refusal": [
     "Program state and the workspace could not be counted: {refusal}",
-    "프로그램 상태와 작업 공간을 세지 못했습니다: {refusal}"
+    "프로그램 상태와 데이터 폴더를 세지 못했습니다: {refusal}"
   ],
   "not_live": [
     "Not live",
@@ -1060,8 +1060,8 @@
     "나중에"
   ],
   "nothing_has_to_be_done_on_it": [
-    "Nothing has to be done on it. To add it again, use a new line, or Settings, Networks in the app there.",
-    "해당 컴퓨터에서 별도로 할 일은 없습니다. 다시 추가하려면 새 명령어를 사용하거나 해당 컴퓨터의 앱에서 ‘설정’의 ‘네트워크’를 여세요."
+    "Nothing has to be done on it. To add it again, use a new line, or Settings, Workspaces in the app there.",
+    "해당 컴퓨터에서 별도로 할 일은 없습니다. 다시 추가하려면 새 명령어를 사용하거나 해당 컴퓨터의 앱에서 ‘설정’의 ‘워크스페이스’를 여세요."
   ],
   "nothing_on_yet": [
     "Nothing on yet",
@@ -1072,8 +1072,8 @@
     "이 화면에서 기능을 켜기 전까지는 해당 컴퓨터에서 아무 작업도 실행되지 않습니다."
   ],
   "observed_observed_at_ms_node_started_node_started_at_ms": [
-    "Observed {observed_at_ms} · node started {node_started_at_ms} at height {node_started_at_height, number} · oldest remembered as slow {oldest} · threshold >{block_time_ms} ms",
-    "{observed_at_ms} 관측 · 노드 시작 {node_started_at_ms}, 높이 {node_started_at_height, number} · 가장 오래된 지연 기록 높이 {oldest} · 기준 >{block_time_ms} ms"
+    "Observed {observed_at_ms} · Ducktape started {node_started_at_ms} at height {node_started_at_height, number} · oldest remembered as slow {oldest} · threshold >{block_time_ms} ms",
+    "{observed_at_ms} 관측 · Ducktape 시작 {node_started_at_ms}, 높이 {node_started_at_height, number} · 가장 오래된 지연 기록 높이 {oldest} · 기준 >{block_time_ms} ms"
   ],
   "of_most": [
     "of {most}",
@@ -1104,28 +1104,28 @@
     "등록한 뒤 사용할 기능을 켜세요."
   ],
   "once_network_allows_it_too": [
-    "Once the network allows it too, it can {powers}.",
-    "네트워크의 허용도 필요한 권한: {powers}."
+    "Once the workspace allows it too, it can {powers}.",
+    "워크스페이스의 허용도 필요한 권한: {powers}."
   ],
   "one_validator_is_enough": [
     "One validator is enough until {enough} computers can be validators together.",
     "컴퓨터 {enough}대가 함께 검증인이 될 수 있을 때까지는 검증인 하나로 충분합니다."
   ],
   "only_validator_stays": [
-    "This is the only validator, so it can't be removed: the network would stop. Promote another computer first.",
-    "유일한 검증인은 네트워크가 멈추기 때문에 제거할 수 없습니다. 먼저 다른 컴퓨터를 검증인으로 지정하세요."
+    "This is the only validator, so it can't be removed: the workspace would stop. Promote another computer first.",
+    "유일한 검증인은 워크스페이스가 멈추기 때문에 제거할 수 없습니다. 먼저 다른 컴퓨터를 검증인으로 지정하세요."
   ],
   "only_you_see_the_log": [
     "{app} logged this on {name}. So far only you can see it.",
     "{name}에서 {app}가 남긴 로그입니다. 지금은 나에게만 보입니다."
   ],
   "open_each_to_vote": [
-    "Some of them may be off now. Turn on all that are to be validators before the first request, then open each in the list to approve it, and keep them on until the last one is in: with two or three validators the network stops whenever one is off.",
-    "지금 꺼져 있는 컴퓨터도 있을 수 있습니다. 검증인이 될 컴퓨터를 첫 요청 전에 모두 켜고, 목록에서 하나씩 열어 승인하세요. 마지막 컴퓨터가 검증인이 될 때까지 계속 켜 두세요. 검증인이 둘이나 셋이면 하나만 꺼져도 네트워크가 멈춥니다."
+    "Some of them may be off now. Turn on all that are to be validators before the first request, then open each in the list to approve it, and keep them on until the last one is in: with two or three validators the workspace stops whenever one is off.",
+    "지금 꺼져 있는 컴퓨터도 있을 수 있습니다. 검증인이 될 컴퓨터를 첫 요청 전에 모두 켜고, 목록에서 하나씩 열어 승인하세요. 마지막 컴퓨터가 검증인이 될 때까지 계속 켜 두세요. 검증인이 둘이나 셋이면 하나만 꺼져도 워크스페이스가 멈춥니다."
   ],
   "open_network_settings": [
-    "About this network",
-    "이 네트워크 보기"
+    "About this workspace",
+    "이 워크스페이스 보기"
   ],
   "open_software": [
     "Open Software",
@@ -1161,7 +1161,7 @@
   ],
   "other_residents": [
     "Other residents",
-    "다른 상주 노드"
+    "다른 상주 컴퓨터"
   ],
   "other_rounding": [
     "Other / rounding",
@@ -1188,8 +1188,8 @@
     "경로"
   ],
   "payload_across_its_lanes_since": [
-    "payload, across its lanes, since this node started",
-    "이 노드가 시작한 뒤 모든 레인으로 오간 내용"
+    "payload across all lanes since Ducktape started",
+    "Ducktape가 시작한 뒤 모든 레인으로 오간 내용"
   ],
   "peak_value_at_height": [
     "peak {value} at {height, number}",
@@ -1204,20 +1204,20 @@
     "피어"
   ],
   "physical_bytes_on_this_nodes": [
-    "physical bytes on this node's disk",
-    "이 노드의 디스크에서 실제로 차지하는 바이트"
+    "physical bytes on the connected computer's disk",
+    "연결된 컴퓨터의 디스크에서 실제로 차지하는 바이트"
   ],
   "pick_block_to_see_how": [
-    "Pick a column to see how this node processed it.",
-    "열을 고르면 이 노드가 어떻게 처리했는지 보입니다."
+    "Pick a column to see how the connected computer processed it.",
+    "열을 고르면 연결된 컴퓨터가 어떻게 처리했는지 보입니다."
   ],
   "previous_block": [
     "Previous",
     "이전"
   ],
   "processing_shows_only_slow_blocks": [
-    "Processing shows only what this node remembers as slow; a height that is absent is unknown, not fast.",
-    "처리 시간은 이 노드에 기록된 지연만 표시합니다. 표시되지 않은 높이는 처리 속도를 알 수 없습니다."
+    "Processing shows only what the connected computer remembers as slow; a height that is absent is unknown, not fast.",
+    "처리 시간은 연결된 컴퓨터에 기록된 지연만 표시합니다. 표시되지 않은 높이는 처리 속도를 알 수 없습니다."
   ],
   "processing_slow_blocks_only": [
     "Processing · slow ones only",
@@ -1257,7 +1257,7 @@
   ],
   "quiet_quiet_residents": [
     "{quiet, number} quiet · {residents, plural, one {# resident} other {# residents}}",
-    "조용함 {quiet, number} · 상주 노드 {residents}개"
+    "조용함 {quiet, number} · 상주 컴퓨터 {residents}대"
   ],
   "rate_a_second": [
     "{rate} / s",
@@ -1272,8 +1272,8 @@
     "멤버 불러오는 중"
   ],
   "reading_node_status": [
-    "Reading node status",
-    "노드 상태 불러오는 중"
+    "Reading computer status",
+    "컴퓨터 상태 불러오는 중"
   ],
   "reading_storage": [
     "Reading storage",
@@ -1324,8 +1324,8 @@
     "{name, particle, 을/를} {network}에서 제거할까요?"
   ],
   "remove_named_from_network": [
-    "Remove {named} from the network",
-    "{named, particle, 을/를} 네트워크에서 내보내기"
+    "Remove {named} from the workspace",
+    "{named, particle, 을/를} 워크스페이스에서 내보내기"
   ],
   "reported_phases_exceed_total_this": [
     "Reported phases exceed the total; this measurement is not stacked.",
@@ -1333,23 +1333,23 @@
   ],
   "resident": [
     "Resident",
-    "상주 노드"
+    "상주 컴퓨터"
   ],
   "resident_in_text": [
     "resident",
-    "상주 노드"
+    "상주 컴퓨터"
   ],
   "residents": [
     "Residents",
-    "상주 노드"
+    "상주 컴퓨터"
   ],
   "review_log": [
     "Review",
     "보기"
   ],
   "run_this_on_that_computer": [
-    "Run this on that computer, with the same --workspace its node runs with, if it has one. Then paste what it prints.",
-    "해당 컴퓨터에서 실행하고 결과를 붙여 넣으세요. 노드 실행 시 --workspace를 지정했다면 같은 옵션과 값을 사용하세요."
+    "Run this on that computer. If Ducktape was started with --workspace, use the same option and value. Then paste the output here.",
+    "해당 컴퓨터에서 실행하고 결과를 붙여 넣으세요. Ducktape 실행 시 --workspace를 지정했다면 같은 옵션과 값을 사용하세요."
   ],
   "runs_on": [
     "Runs on",
@@ -1381,7 +1381,7 @@
   ],
   "servers_and_network_link": [
     "The servers its computers meet at, and its own link.",
-    "기기 연결 서버와 네트워크 링크"
+    "기기 연결 서버와 워크스페이스 링크"
   ],
   "servers_its_computers_meet_at": [
     "Servers its computers meet at",
@@ -1396,8 +1396,8 @@
     "음영이 있는 열은 측정값이 없습니다. 열을 가리키면 모든 차트에서 같은 열이 선택됩니다."
   ],
   "share_in_use_available_bytes_available": [
-    "{share}% in use · {available_bytes} available to the node",
-    "{share}% 사용 중 · 노드가 쓸 수 있는 공간 {available_bytes}"
+    "{share}% in use · {available_bytes} available to the computer",
+    "{share}% 사용 중 · 컴퓨터가 쓸 수 있는 공간 {available_bytes}"
   ],
   "show_log_again": [
     "Show again",
@@ -1517,7 +1517,7 @@
   ],
   "this_computer_is_not_one": [
     "This computer is not one of yours here.",
-    "이 네트워크에서 본인의 컴퓨터로 등록되지 않았습니다."
+    "이 워크스페이스에서 본인의 컴퓨터로 등록되지 않았습니다."
   ],
   "this_computer_joined_network_and": [
     "This computer joined {network} and named you as its owner. Any computer can call itself what it likes, so compare the key: make it yours only if the terminal of your computer shows this one. Nothing runs on it until then.",
@@ -1529,7 +1529,7 @@
   ],
   "this_computer_votes_for_network": [
     "This computer is a validator, but its key is on no account, so a request that needs its approval reaches nobody. Whoever has an account here and can run a command on it can approve for it from then on.",
-    "이 컴퓨터는 검증인이지만 키에 연결된 계정이 없어 승인 요청을 받을 수 없습니다. 이 네트워크에 계정이 있고 해당 컴퓨터에서 명령을 실행할 수 있는 사람이 승인을 맡을 수 있습니다."
+    "이 컴퓨터는 검증인이지만 키에 연결된 계정이 없어 승인 요청을 받을 수 없습니다. 이 워크스페이스에 계정이 있고 해당 컴퓨터에서 명령을 실행할 수 있는 사람이 승인을 맡을 수 있습니다."
   ],
   "this_is_computer_you_are": [
     "This is the computer you are using now. It joined {network} and named you as its owner. Nothing runs on it until you make it yours.",
@@ -1544,52 +1544,52 @@
     "명령이 출력한 내용이 아닙니다. 첫 중괄호부터 마지막 중괄호까지 모두 복사하세요."
   ],
   "this_is_only_validator_so": [
-    "This is the only validator, so it can't be demoted or removed: the network would stop. Promote another computer first.",
-    "유일한 검증인이라 강등하거나 내보낼 수 없습니다. 그러면 네트워크가 멈춥니다. 먼저 다른 컴퓨터를 승격하세요."
+    "This is the only validator, so it can't be demoted or removed: the workspace would stop. Promote another computer first.",
+    "유일한 검증인이라 강등하거나 내보낼 수 없습니다. 그러면 워크스페이스가 멈춥니다. 먼저 다른 컴퓨터를 승격하세요."
   ],
   "this_network": [
-    "this network",
-    "이 네트워크"
+    "this workspace",
+    "이 워크스페이스"
   ],
   "this_network_names_no_server": [
-    "A link is looked up at a server that introduces devices to each other, and this network names none.",
-    "기기 연결 서버에서 링크를 조회합니다. 이 네트워크에는 지정된 서버가 없습니다."
+    "A link is looked up at a server that introduces devices to each other, and this workspace names none.",
+    "기기 연결 서버에서 링크를 조회합니다. 이 워크스페이스에는 지정된 서버가 없습니다."
   ],
   "this_node": [
-    "This node",
-    "이 노드"
+    "Connected computer",
+    "연결된 컴퓨터"
   ],
   "this_node_does_not_report": [
-    "This node does not report its traffic.",
-    "이 노드는 트래픽 정보를 제공하지 않습니다."
+    "The connected computer does not report its traffic.",
+    "연결된 컴퓨터는 트래픽 정보를 제공하지 않습니다."
   ],
   "this_node_does_not_report_its": [
-    "This node does not report its storage.",
-    "이 노드는 저장 공간 정보를 제공하지 않습니다."
+    "The connected computer does not report its storage.",
+    "연결된 컴퓨터는 저장 공간 정보를 제공하지 않습니다."
   ],
   "this_node_does_not_report_slow_blocks": [
-    "This node does not report what it was slow at.",
-    "이 노드는 지연 기록을 제공하지 않습니다."
+    "The connected computer does not report what it was slow at.",
+    "연결된 컴퓨터는 지연 기록을 제공하지 않습니다."
   ],
   "this_node_doesnt_report_its": [
-    "This node doesn't report its validators' signatures.",
-    "이 노드는 검증인 서명 정보를 제공하지 않습니다."
+    "The connected computer doesn't report its validators' signatures.",
+    "연결된 컴퓨터는 검증인 서명 정보를 제공하지 않습니다."
   ],
   "this_node_in_text": [
-    "this node",
-    "이 노드"
+    "connected computer",
+    "연결된 컴퓨터"
   ],
   "this_node_page": [
-    "This node",
-    "이 노드"
+    "Connected computer",
+    "연결된 컴퓨터"
   ],
   "this_node_remembers_no_processing": [
-    "This node remembers no processing of the column picked.",
-    "이 노드에는 고른 열을 처리한 기록이 없습니다."
+    "The connected computer remembers no processing of the column picked.",
+    "연결된 컴퓨터에는 고른 열을 처리한 기록이 없습니다."
   ],
   "this_node_row": [
-    "This node…",
-    "이 노드…"
+    "Connected computer…",
+    "연결된 컴퓨터…"
   ],
   "total_in_blocks_blocks": [
     "{total} at heights {blocks}",
@@ -1664,8 +1664,8 @@
     "검증인"
   ],
   "validator_set_of_this_network": [
-    "The validator set of this network is empty.",
-    "이 네트워크의 검증인 집합이 비어 있습니다."
+    "The validator set of this workspace is empty.",
+    "이 워크스페이스의 검증인 집합이 비어 있습니다."
   ],
   "validators": [
     "Validators",
@@ -1716,12 +1716,12 @@
     "컴퓨터를 기다리고 있습니다. 연결되면 자동으로 표시됩니다."
   ],
   "waiting_for_computer_it_shows_up": [
-    "Waiting for the computer. It shows up here once it has copied the network, in a few minutes.",
-    "컴퓨터에서 네트워크 복사를 마치면 몇 분 안에 자동으로 표시됩니다."
+    "Waiting for the computer. It shows up here once it has copied the workspace, in a few minutes.",
+    "컴퓨터에서 워크스페이스 복사를 마치면 몇 분 안에 자동으로 표시됩니다."
   ],
   "what_it_is": [
-    "The network this app talks to: its height and history, every member, with how far each validator's signature is from the newest, the reader's own computers, how one is added and what each may do, every other computer that works for the network, whose it is and what it runs, where one app runs, where a device meets the network from elsewhere, this node's storage and traffic, and asking for one computer to be promoted, demoted or removed.",
-    "연결된 네트워크의 높이와 기록, 멤버 목록, 검증인별 서명 지연, 이 노드의 저장 공간과 트래픽을 확인합니다. 컴퓨터를 추가하고 권한을 설정하거나 승격, 강등, 제거를 요청할 수 있습니다. 다른 컴퓨터의 소유자와 실행 중인 작업, 앱별 실행 위치, 외부 기기의 연결 지점도 확인할 수 있습니다."
+    "The workspace this app talks to: its height and history, every member, with how far each validator's signature is from the newest, the reader's own computers, how one is added and what each may do, every other computer that works for the workspace, whose it is and what it runs, where one app runs, where a device meets the workspace from elsewhere, the connected computer's storage and traffic, and asking for one computer to be promoted, demoted or removed.",
+    "연결된 워크스페이스의 높이와 기록, 멤버 목록, 검증인별 서명 지연, 연결된 컴퓨터의 저장 공간과 트래픽을 확인합니다. 컴퓨터를 추가하고 권한을 설정하거나 승격, 강등, 제거를 요청할 수 있습니다. 다른 컴퓨터의 소유자와 실행 중인 작업, 앱별 실행 위치, 외부 기기의 연결 지점도 확인할 수 있습니다."
   ],
   "what_it_printed": [
     "What it printed",
@@ -1756,12 +1756,12 @@
     "마지막으로 서명한 위치와 연결 방법, 이 컴퓨터에 대한 요청을 확인합니다."
   ],
   "what_whole_network_agrees_on": [
-    "What the whole network agrees on, like who may join and how often it saves, is in “About this network”.",
-    "참여 조건과 저장 간격 등 네트워크 공통 설정은 ‘이 네트워크 보기’에서 확인하세요."
+    "What the whole workspace agrees on, like who may join and how often it saves, is in “About this workspace”.",
+    "참여 조건과 저장 간격 등 워크스페이스 공통 설정은 ‘이 워크스페이스 보기’에서 확인하세요."
   ],
   "where_files_are_kept": [
-    "Where this network keeps its files is in Storage.",
-    "네트워크 파일의 저장 위치는 ‘저장 공간’에서 확인하세요."
+    "Where this workspace keeps its files is in Storage.",
+    "워크스페이스 파일의 저장 위치는 ‘저장 공간’에서 확인하세요."
   ],
   "while_it_is_off_each_program": [
     "While it is off, each program answers only the ones you name.",
@@ -1772,7 +1772,7 @@
     "{name}에서 {title, particle, 을/를} 쓸 수 있는 계정"
   ],
   "with_enough_network_goes_on": [
-    "With {enough}, the network goes on with one off, even after two are lost for good and taken out.",
+    "With {enough}, the workspace goes on with one off, even after two are lost for good and taken out.",
     "{enough}대면 복구할 수 없는 두 대를 제외한 뒤에도 한 대까지는 꺼져 있어도 됩니다."
   ],
   "with_zero_nothing_could_run": [
@@ -1792,8 +1792,8 @@
     "{network}에서 승인하면 {titles, particle, 이/가} 처리하는 작업 중 컴퓨터를 지정하지 않은 작업도 이 컴퓨터에 배정됩니다."
   ],
   "workspace_as_counted": [
-    "Workspace (allocated): {workspace} · counted {at_ms} at height {at_height, number}",
-    "작업 공간(할당): {workspace} · {at_ms}, 높이 {at_height, number}에서 셈"
+    "Data folder (allocated): {workspace} · counted {at_ms} at height {at_height, number}",
+    "데이터 폴더(할당): {workspace} · {at_ms}, 높이 {at_height, number}에서 셈"
   ],
   "you": [
     "you",
@@ -1801,7 +1801,7 @@
   ],
   "you_have_no_computer_here": [
     "You have no computer here. Whoever has one can run it there.",
-    "이 네트워크에 등록한 컴퓨터가 없습니다. 컴퓨터를 등록한 사람이 해당 컴퓨터에서 실행할 수 있습니다."
+    "이 워크스페이스에 등록한 컴퓨터가 없습니다. 컴퓨터를 등록한 사람이 해당 컴퓨터에서 실행할 수 있습니다."
   ],
   "you_vote_for_this_computer_now": [
     "You approve for this computer now. Approvals asks you for each request that waits for it.",
@@ -1816,8 +1816,8 @@
     "내 컴퓨터"
   ],
   "your_vote_is_last_one": [
-    "Your approval is the last one it needs. The network then asks this computer, and it becomes a validator once it answers that it is on and has caught up. You can take the approval back until then.",
-    "본인이 승인하면 필요한 승인이 모두 모입니다. 이 컴퓨터가 켜져 있고 동기화를 마쳤다고 네트워크에 응답하면 검증인이 됩니다. 그전까지는 승인을 취소할 수 있습니다."
+    "Your approval is the last one it needs. The workspace then asks this computer, and it becomes a validator once it answers that it is on and has caught up. You can take the approval back until then.",
+    "본인이 승인하면 필요한 승인이 모두 모입니다. 이 컴퓨터가 켜져 있고 동기화를 마쳤다고 워크스페이스에 응답하면 검증인이 됩니다. 그전까지는 승인을 취소할 수 있습니다."
   ],
   "your_vote_is_taken_back": [
     "Your approval is taken back",

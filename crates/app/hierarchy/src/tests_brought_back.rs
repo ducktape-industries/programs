@@ -336,7 +336,7 @@ fn a_private_page_whose_place_is_gone_goes_into_its_owners_own_personal_workspac
     send(&host, ORTHORY, Op::DeleteFolder { folder: first }).unwrap();
     brought_back(&host, UNDER_MINE).unwrap();
     let Some(Parent::Folder(another)) = filed(&host, ORTHORY, UNDER_MINE) else {
-        panic!("a private page with no Personal Workspace left is given one");
+        panic!("a private page with no personal folder left is given one");
     };
     assert_ne!(another, first);
     assert_eq!(kept_for(&host, UNDER_MINE), Some(ORTHORY));

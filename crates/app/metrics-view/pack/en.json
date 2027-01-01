@@ -16,7 +16,7 @@
         "chart_was_put_on": "Put on: {chart}",
         "chart_was_taken_off": "Taken off: {chart}",
         "computers": "Computers",
-        "computers_count_it": "The network's computers count it by themselves.",
+        "computers_count_it": "The workspace's computers count it by themselves.",
         "dashboards": "Dashboards",
         "did_not_read": "This did not read: {why}.",
         "each_point_is_a_day": "Each point is a day.",
@@ -90,7 +90,7 @@
         "what_moved_shows_after_two_days": "What was far from the day before shows here, once there are two whole days.",
         "what_the_list_is_of": "What the list is of",
         "what_was_changed": "What was changed",
-        "whole_network": "The whole network",
+        "whole_network": "The whole workspace",
         "whole_program": "The whole program"
     },
     "no_network_may_word": {
@@ -100,6 +100,6 @@
     },
     "the_manifest_says": {
         "metrics": "Metrics",
-        "what_it_is": "How the network, its programs and its computers are doing now, and how they did before: how much they do, how long it takes and what they keep, read every five minutes."
+        "what_it_is": "How the workspace, its programs and its computers are doing now, and how they did before: how much they do, how long it takes and what they keep, read every five minutes."
     }
 }

@@ -24,32 +24,32 @@
     "권한"
   ],
   "meeting_servers_change": [
-    "The servers this network's computers meet at change",
-    "네트워크의 컴퓨터가 만나는 서버를 바꿀까요?"
+    "The servers this workspace's computers meet at change",
+    "워크스페이스의 컴퓨터가 만나는 서버를 바꿀까요?"
   ],
   "network_is_found_by_link": [
-    "This network can be found by its link",
-    "링크로 이 네트워크를 찾을 수 있게 할까요?"
+    "This workspace can be found by its link",
+    "링크로 이 워크스페이스를 찾을 수 있게 할까요?"
   ],
   "network_no_longer_found_by_link": [
-    "This network can no longer be found by its link",
-    "링크로 이 네트워크를 찾는 기능을 끌까요?"
+    "This workspace can no longer be found by its link",
+    "링크로 이 워크스페이스를 찾는 기능을 끌까요?"
   ],
   "only_where_the_owner_allows_it": [
     "It does so only on a computer whose owner allows it.",
     "컴퓨터 주인이 허용한 컴퓨터에서만 합니다."
   ],
   "public_links_may_show_the_address": [
-    "While it is on, whoever opens a public link to a page or a file here can see the internet address of the computer this network runs on. That includes links made before. It is not so while public links are read at the network's web address.",
-    "사용 중에는 페이지나 파일의 공개 링크를 여는 사람에게 이 네트워크를 실행하는 컴퓨터의 인터넷 주소가 공개됩니다. 기존 링크도 마찬가지입니다. 공개 링크를 네트워크의 웹 주소에서 여는 동안에는 공개되지 않습니다."
+    "While it is on, whoever opens a public link to a page or a file here can see the internet address of the computer this workspace runs on. That includes links made before. It is not so while public links are read at the workspace's web address.",
+    "사용 중에는 페이지나 파일의 공개 링크를 여는 사람에게 이 워크스페이스를 실행하는 컴퓨터의 인터넷 주소가 공개됩니다. 기존 링크도 마찬가지입니다. 공개 링크를 워크스페이스의 웹 주소에서 여는 동안에는 공개되지 않습니다."
   ],
   "removed": [
     "Removed",
     "제거"
   ],
   "servers_forget_it": [
-    "Each server that kept it forgets it once one of this network's computers connects to it again.",
-    "링크를 보관하던 서버는 이 네트워크의 컴퓨터가 다시 연결되면 기록을 지웁니다."
+    "Each server that kept it forgets it once one of this workspace's computers connects to it again.",
+    "링크를 보관하던 서버는 이 워크스페이스의 컴퓨터가 다시 연결되면 기록을 지웁니다."
   ],
   "whoever_runs_it_reads_that_work": [
     "Whoever runs that computer can read that work and could send back false results.",

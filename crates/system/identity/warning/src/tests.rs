@@ -285,9 +285,9 @@ fn who_lets_someone_act_as_them_reads_who_can_and_who_decides_for_an_agent() {
     let votes = [merges, named("valset", "vote")];
     let everything = entrust(Holder::Owners, None, &votes);
     assert_eq!(everything.len(), 6, "{everything:?}");
-    assert!(everything[0].contains("whoever owns this network"));
+    assert!(everything[0].contains("whoever owns this workspace"));
     assert!(everything[1].contains("squash merge in Forge, vote in Valset,"));
-    assert!(everything[2].contains("the whole network"));
+    assert!(everything[2].contains("the whole workspace"));
     assert_eq!(
         everything[5],
         "Exact names: ducktape-industries/forge, valset."
@@ -295,7 +295,7 @@ fn who_lets_someone_act_as_them_reads_who_can_and_who_decides_for_an_agent() {
     let elsewhere = [named("harbor/council", "vote")];
     let everything = entrust(Holder::Owners, None, &elsewhere);
     assert!(
-        everything[2].contains("the whole network"),
+        everything[2].contains("the whole workspace"),
         "{everything:?}"
     );
 }

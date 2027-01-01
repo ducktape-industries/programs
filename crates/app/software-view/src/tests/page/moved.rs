@@ -8,11 +8,11 @@ use super::computers::{NEW_CORE, new_core};
 use super::*;
 
 const BEGIN: u64 = HEIGHT + 100;
-const NEEDS_NEWER_RULES: &str = "It needs newer rules than this network runs. Begin them under Core, after any new version that waits there.";
+const NEEDS_NEWER_RULES: &str = "It needs newer rules than this workspace runs. Begin them under Core, after any new version that waits there.";
 const ALL: &str = "apps-update-all";
 const CHECK: &str = "apps-check-all";
 const START: &str = "apps-update-checked";
-const NOT_IN_THE_PACK: &str = "this node's pack holds no program";
+const NOT_IN_THE_PACK: &str = "the connected computer's pack holds no program";
 
 /// The network that took the rules the new Accounts runs since, which begin at `BEGIN`.
 fn newer_rules_begin() -> (TestAppContext, Held) {

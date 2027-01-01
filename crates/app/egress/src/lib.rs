@@ -159,14 +159,14 @@ pub fn describe(op: &Op) -> describe::Description {
             vec![field("delivery", Value::text(delivered(delivery)))],
         ),
         Op::Lost { node, limit } => (
-            "End the requests a node left".to_owned(),
+            "End the requests a computer left".to_owned(),
             vec![
                 field("node", Value::Hash(node.clone())),
                 field("limit", Value::count(*limit)),
             ],
         ),
         Op::Hear => (
-            "Do nothing: halo tells egress of its nodes by itself".to_owned(),
+            "Do nothing: halo tells egress of its computers by itself".to_owned(),
             Vec::new(),
         ),
         Op::CarryOn => (

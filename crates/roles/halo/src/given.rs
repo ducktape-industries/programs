@@ -126,7 +126,7 @@ pub fn would(given: &Given) -> Vec<String> {
         .collect();
     if !given.targets.is_empty() {
         let targets = given.targets.join(", ");
-        each.push(format!("write to {targets}, signed as that node"));
+        each.push(format!("write to {targets}, signed as that computer"));
     }
     each.extend(given.folders.iter().map(|folder| {
         let does = if folder.writable { "write" } else { "read" };

@@ -21,7 +21,7 @@ use crate::{Mode, Sidebar, shape, words};
 /// A program and what is named in it.
 pub(crate) type Id = (String, String);
 
-/// What the programs told last on this device of the entries of Workspace: the title of each, with
+/// What the programs told last on this device of the entries of Folders: the title of each, with
 /// nothing in it where nobody named the thing and none where its program says nothing of it, and which
 /// go by `Nothing`. Each goes by it until its program tells it here again.
 #[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize)]
@@ -61,7 +61,7 @@ fn names_it_to_a_person(item: &str) -> bool {
 }
 
 impl Known {
-    /// How many of Workspace's entries are this program's.
+    /// How many of the folder tree's entries are this program's.
     pub(crate) fn entries_of(&self, program: &str) -> usize {
         self.titles.keys().filter(|(of, _)| of == program).count()
     }

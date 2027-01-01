@@ -1,4 +1,4 @@
-//! The lines the sidebar draws for Workspace, an app's list and the groups of Desk, and the row an item
+//! The lines the sidebar draws for Folders, an app's list and the groups of Desk, and the row an item
 //! wears in all three: raised while it is in front, its icon, title and unread dot. It holds
 //! nothing: the sidebar hands it each line as it shows (`Shown`), and hears what it raises.
 use std::rc::Rc;
@@ -14,7 +14,7 @@ const NOTHING: Words = crate::sentences::nothing_here;
 const DESK_GROUP: &str = "desk-group-";
 const FOLDER: &str = "folder-";
 
-/// One line of Workspace or of an app's list, or the head of a group of Desk.
+/// One line of Folders or of an app's list, or the head of a group of Desk.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Line {
     Group {
@@ -437,7 +437,7 @@ fn name_to_come(id: &'static str, ladder: &Ladder, theme: &Theme) -> Stateful<Di
     placeholder::region(id, words::READING, a_name(ladder, theme)).w_full()
 }
 
-/// What says that a Personal Workspace is one, on its row and while it is named.
+/// What says that a personal folder is one, on its row and while it is named.
 pub(crate) fn kept_mark(id: &str, ladder: &Ladder, theme: &Theme) -> Stateful<Div> {
     let glyph = design::icon("lock", ladder.icon_row);
     div()

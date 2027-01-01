@@ -1019,7 +1019,7 @@ fn whoever_decides_hands_an_address_to_one_who_reads_it_and_changes_it_no_more()
     picks(&mut desk, "email-new-owner", me);
     desk.sees(
         "From then on you say who reads this address, and can hand it on or close it. Nobody \
-         else who decides now can take it back, but whoever approves changes in this network \
+         else who decides now can take it back, but whoever approves changes in this workspace \
          can.",
     );
     desk.goes_back();

@@ -346,11 +346,11 @@ fn a_request_names_what_the_vote_is_for_in_one_sentence() {
     for (motion, called) in [
         (
             read_by(QueryPolicy::Open),
-            "letting anyone read this network",
+            "letting anyone read this workspace",
         ),
         (
             read_by(QueryPolicy::Signed),
-            "letting anyone with a key read this network",
+            "letting anyone with a key read this workspace",
         ),
         (
             Motion::Demote { key: key(NOBODYS) },
@@ -473,7 +473,7 @@ fn a_newer_core_is_asked_for_in_place_of_the_one_before_it() {
     passes(&chain, SETTLED);
     assert_eq!(became(&chain, &replaced), (State::Withdrawn, vec![]));
     let why = request(&chain, ADA).why;
-    let headline = "release asks for your approval to update the software this network runs\n";
+    let headline = "release asks for your approval to update the software this workspace runs\n";
     assert!(why.starts_with(headline), "{why}");
     both_approve(&chain);
     assert_eq!(outcome(&chain, &first), None);

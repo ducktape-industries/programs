@@ -508,7 +508,7 @@ impl Storages {
     }
 
     /// Gives up a storage everybody declined: its place goes, while its program stays on that computer until its owner
-    /// stops it in Nodes.
+    /// stops it in Computers.
     pub(crate) fn gives_up(&mut self, press: &str, wanted: &Storage, cx: &mut Context<Self>) {
         let at = At {
             program: wanted.program.clone(),

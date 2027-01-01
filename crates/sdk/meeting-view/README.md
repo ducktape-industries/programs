@@ -10,7 +10,7 @@ This crate is what every page that makes invites says of that.
 
 Whether a server leads a device here is asked of the halo role alone: of a program from before the question
 nothing is known. If the read fails, the page says so and offers to read again. Members still lets the reader
-make an invite. Nodes waits for the answer before offering a line. The program that keeps the list also shows
+make an invite. Computers waits for the answer before offering a line. The program that keeps the list also shows
 which server to name and how to vote on it. Other pages lead there (`halo_role::link::MEET`).
 
 An app or a node from before invites said where a computer is makes one that says it nowhere, and on a

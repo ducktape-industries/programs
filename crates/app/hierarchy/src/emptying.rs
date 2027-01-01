@@ -22,9 +22,9 @@ const ITSELF: u8 = 1;
 /// Where a thing that stays goes as the folder is deleted.
 enum Outside {
     Ungrouped,
-    /// To the top of the Personal Workspace the folder is within, so it is still one account's alone.
+    /// To the top of the personal folder the folder is within, so it is still one account's alone.
     InItsPersonalWorkspace,
-    /// Nowhere: the folder is a Personal Workspace, and everyone would read it outside.
+    /// Nowhere: the folder is a personal folder, and everyone would read it outside.
     Nowhere,
 }
 

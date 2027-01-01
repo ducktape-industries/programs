@@ -5,7 +5,7 @@ use halo_contract::{
 
 use super::{IN_ORDER, PACK, can, warning};
 
-const ALL_BESIDE: &str = "It can act in any app of this network as this computer, connect to any other computer, which then learns this one's internet address, and put files from there on this network, where everyone in it can read them.";
+const ALL_BESIDE: &str = "It can act in any app of this workspace as this computer, connect to any other computer, which then learns this one's internet address, and put files from there on this workspace, where everyone in it can read them.";
 
 fn lines(op: &Op) -> Vec<(String, Vec<String>)> {
     let shown = |part: &Value| match part {
@@ -71,7 +71,7 @@ fn placing_a_program_by_its_powers_names_asks_for_all_that_comes_with_them_too()
         (
             everyone,
             &people[..1],
-            "Let everyone in this network use o/bell on your computer?",
+            "Let everyone in this workspace use o/bell on your computer?",
         ),
     ] {
         assert_eq!(
@@ -137,17 +137,17 @@ fn each_part_of_what_a_program_is_given_is_a_line_and_the_computer_is_last_by_wh
             "Put o/bell on your computer?",
             "It can run commands that write only in its own folder. They can use the internet, your home network and the servers on this computer.",
             "It can keep files in a folder of its own.",
-            "It can put files from there on this network, where everyone in it can read them.",
+            "It can put files from there on this workspace, where everyone in it can read them.",
             "It can connect to other computers, and they to it, directly.",
-            "It can connect to computers outside this network, and they learn this computer's internet address.",
+            "It can connect to computers outside this workspace, and they learn this computer's internet address.",
             "On a Mac, it can also see what your other programs were started with, which can hold passwords.",
             "Its commands can also read /srv/films.",
             "Its commands can also change what is in /srv/cut.",
             "It can talk to 127.0.0.1:8080, 127.0.0.1:9000 on this computer.",
-            "It can act in Blobs, where this network keeps large files, as this computer.",
+            "It can act in Blobs, where this workspace keeps large files, as this computer.",
             "It can act in o/till as this computer.",
             "The computer keeps what it logs there, up to 50 MB. Others read that only once you let them.",
-            "The computer is key 2, and what the app writes to this network carries its name.",
+            "The computer is key 2, and what the app writes to this workspace carries its name.",
         ]
     );
 }
@@ -259,7 +259,7 @@ fn what_no_power_of_the_same_op_opens_is_on_the_card_and_so_is_what_has_no_words
                 powers: vec![Capability::Other(200)],
                 ..Given::default()
             },
-            "It can do something this network has no words for yet.",
+            "It can do something this workspace has no words for yet.",
         ),
     ];
     for (gives, says) in cards {
@@ -275,7 +275,7 @@ fn what_no_power_of_the_same_op_opens_is_on_the_card_and_so_is_what_has_no_words
     let card = in_english(&placing_within(of_a_later_version), &[(0, "o/bell")]);
     assert_eq!(
         card[1],
-        "It can do something this network has no words for yet."
+        "It can do something this workspace has no words for yet."
     );
 }
 
@@ -309,7 +309,7 @@ fn a_reader_of_every_log_is_let_in_by_name_and_lines_the_owner_saw_ask_nothing_m
         remove,
     };
     let everyone =
-        "What is read is then there for everyone in this network to see, and can't be deleted.";
+        "What is read is then there for everyone in this workspace to see, and can't be deleted.";
     assert_eq!(
         in_english(
             &readers(vec![21, 66], Vec::new()),
@@ -352,7 +352,7 @@ fn opening_a_computer_says_that_it_goes_for_all_that_is_there_and_all_that_comes
     assert_eq!(
         in_english(&op(true), &[(3, "key 2")]),
         [
-            "Let everyone in this network use your computer?",
+            "Let everyone in this workspace use your computer?",
             "This goes for every program on it, and for each you put there later.",
             "Where one of them can run commands, everyone can have it run some.",
             "The computer is key 2.",
@@ -386,7 +386,7 @@ fn whoever_a_slots_terms_let_in_is_named_and_nobody_is_asked_to_take_one_off() {
     }
     assert_eq!(
         in_english(&terms(None), &[(0, "5")]),
-        ["Let everyone in this network use the program in slot 5 of your computer?"]
+        ["Let everyone in this workspace use the program in slot 5 of your computer?"]
     );
     for takes_off in [change(Vec::new()), terms(Some(Vec::new()))] {
         assert_eq!(lines(&takes_off), []);

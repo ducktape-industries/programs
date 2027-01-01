@@ -76,7 +76,7 @@ fn a_no_answers_that_very_request() {
     assert_eq!(sent(&cx), [crosspond(no)]);
     hears(&cx, "Done: Keep harbor out");
     lands(&mut cx, &net, |world| world.networks.clear());
-    reads(&cx, &["No network is connected"]);
+    reads(&cx, &["No workspace is connected"]);
 }
 
 #[test]
@@ -91,7 +91,7 @@ fn accepting_takes_at_least_one_app() {
 #[test]
 fn one_that_asks_only_for_apps_this_network_lacks_can_be_told_no() {
     let (cx, _) = opened(world(vec![stranger(&["board/shared"])]));
-    reads(&cx, &["It asks for apps this network doesn’t have."]);
+    reads(&cx, &["It asks for apps this workspace doesn’t have."]);
     assert!(is_shut(&cx, "crosspond-accept"));
     assert!(!is_shut(&cx, "crosspond-decline"));
 }

@@ -151,7 +151,7 @@ keyboard in its composer and a line that says to name the agent, since a comment
 calls no agent to a page none has spoken on.
 
 The offer asks pages' own `Discussable` and stands only where anyone may read and post: an agent
-writes on nobody's `Home` page and reads no page kept in a Personal Workspace. Where no agent answers
+writes on nobody's `Home` page and reads no page kept in a personal folder. Where no agent answers
 the reader there is no offer. So the app's New and the phone's + make a `Shared` page, which people
 and agents write together, and a `Home` page is made with the + beside Mine.
 
@@ -391,7 +391,7 @@ the page's highest one and would otherwise take the next of this view's.
 
 Each page with something unsent also lies in a record on the device
 (`crates/app/pages-view/src/records.rs`, over the view crate's `Slots`) from the first letter until
-nothing of it is unsent, a page of a Personal Workspace too. It lies in parts: the words not sent
+nothing of it is unsent, a page of a personal folder too. It lies in parts: the words not sent
 yet, and the page they were written on in pieces of up to 64 blocks
 (`crates/app/pages-view/src/pieces.rs`), so a letter writes those words and the one piece it moved,
 whatever the page holds. The pieces stay for as long as the page is open, since a pause in typing
@@ -471,7 +471,7 @@ every block that shows it, and whether it stands is the app's to say. A line of 
 changes and never for each second.
 
 **A page only some may open takes no picture yet**, and says so. files hands a file to whoever asks for
-it and has no way yet to keep one to a page's readers, so a picture of a Personal Workspace's page
+it and has no way yet to keep one to a page's readers, so a picture of a personal folder's page
 would be everyone's. The view goes by the page's own `Discussable`, which it reads again as it moves
 and which the offer on an empty page goes by too: before a picker opens, once the files are seen, and
 right before step 4, as the page may be kept from others while a picture goes up.
@@ -559,14 +559,14 @@ their device as marks, never their words, under `reader/<account>/fences-settled
 The pages view (`crates/app/pages-view`) reads its side a level at a time, and only while the side
 shows. A place's top is its pages by number and title (`Titles`), the newest first, a hundred at a
 time, less those the `hierarchy` trait's `Located` puts under a page. A place says who may edit, so
-the first list, Workspace, holds the pages of the reader's Personal Workspace among those everybody
+the first list, Workspace, holds the pages of the reader's personal folder among those everybody
 reads; the trait's `Kept` tells them apart, and each has a lock, in a search too. The level under an
 unfolded page lists every entry `Beneath` returns, in workspace order, and its first row for each page
 says which of them unfold. Pages get their titles from `LinkPreviews`; other entries are links, named by
 their own program through `view::labels` and opened in their own app. Only pages can be carried. “Show
 more pages” at the top and “Show more” below a page read the rest of that level. A page opened by its link is unfolded to by the pages `Located`
 names above it. A page let go elsewhere in the side is filed there, or taken to the top, with the
-trait's `File`, which refuses what would show others something one account keeps, so a drop never shows a page of a Personal Workspace to
+trait's `File`, which refuses what would show others something one account keeps, so a drop never shows a page of a personal folder to
 others: it goes back with the reason, or to the top of that workspace. It stands where it was let go
 until the levels it left and joined are read again: under a page that is the place it was given, and
 at the top, which nobody orders by hand, the place its making gives it. An edit to a page's blocks

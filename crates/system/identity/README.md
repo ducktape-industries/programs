@@ -212,7 +212,7 @@ A computer joins to run things for the network or for its owner; a person who on
   theirs without another check. With a public line, as in a browser, the owner has to accept the computer too.
 - **You make the line**: `{"invite_node": {"key": null, "owner": null}}` for the person above you, or with `owner` for
   somebody else. The answer's `line` is whole: give it to whoever sits at that computer to paste into its terminal.
-  Everybody can read the line, so the computer waits until its owner says yes. The owner sees it on their Nodes screen
+  Everybody can read the line, so the computer waits until its owner says yes. The owner sees it on their Computers screen
   by its key, which its terminal shows too; it is compared, since the name beside it is whatever that computer calls
   itself. In ops the wait is halo's `Asking`, yes is `Claim` and no is `Unlist`.
 - **The computer is a NAS**: halo's guide, `## Bring a computer in`, has the text its container app takes, around
@@ -631,7 +631,7 @@ The card and the choice of signing key are separate. `AddReaderKey` asks on the 
 When the app itself registers reader keys for notifications or to connect by link, no page asks it to sign and no
 card appears. Where the op does need a guard, the app asks once about the op, then uses a guard to sign.
 
-A page needs the press still in hand when it submits. The pages for Nodes and Settings therefore go out before this
+A page needs the press still in hand when it submits. The pages for Computers and Settings therefore go out before this
 warning (`LANDS_AFTER` on identity, for the programs carrying those pages when both updates are offered). Members
 travels with identity itself. An older page that submits after a slow read may have to wait for its update.
 

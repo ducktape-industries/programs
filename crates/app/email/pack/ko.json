@@ -5,7 +5,7 @@
   ],
   "all_apps_send_n_a_day": [
     "The apps here together send {n, plural, one {# email} other {# emails}} a day at most from now on",
-    "이 네트워크의 앱이 모두 합쳐 하루 {n}통까지 메일을 보내도록 할까요?"
+    "이 워크스페이스의 앱이 모두 합쳐 하루 {n}통까지 메일을 보내도록 할까요?"
   ],
   "app_sends_name_from_address_no_more": [
     "{app} no longer sends the email {name} from {address}",

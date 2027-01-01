@@ -179,7 +179,7 @@ fn ask_to_let_in(ctx: &ExecCtx, at: &At, ask: &LogAsk, owner: AccountNumber) -> 
         approve: abi::encode(&readers(vec![*by], Vec::new())),
         decline: abi::encode(&readers(Vec::new(), vec![*by])),
         why: format!(
-            "{who} asks to read the logs of the apps on {computer}\nThis time it wants the log of {app}. A yes lets it read the log of every app there from now on, until you take that back on the computer's page. What it reads is then there for everyone in this network to see, and can't be deleted.\nA no tells it so. It waits until you answer."
+            "{who} asks to read the logs of the apps on {computer}\nThis time it wants the log of {app}. A yes lets it read the log of every app there from now on, until you take that back on the computer's page. What it reads is then there for everyone in this workspace to see, and can't be deleted.\nA no tells it so. It waits until you answer."
         ),
         signers: vec![owner],
         from: None,

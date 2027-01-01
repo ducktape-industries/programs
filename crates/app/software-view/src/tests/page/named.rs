@@ -25,7 +25,7 @@ fn an_app_that_runs_without_its_owner_in_its_name_is_not_offered_as_a_new_one() 
         &cx,
         &[
             "Chat",
-            "This network runs it as chat, and this node's pack names it ducktape-industries/chat. It cannot be updated here until both names are the same.",
+            "This workspace runs it as chat, and the connected computer's pack names it ducktape-industries/chat. It cannot be updated here until both names are the same.",
         ],
     );
     has_none(&cx, &["apps-add", "apps-update"]);
@@ -47,7 +47,7 @@ fn new_code_that_calls_an_app_by_a_name_the_network_does_not_run_it_by_waits() {
         press(&mut cx, "app-identity");
         press(&mut cx, "apps-update");
         let says = format!(
-            "It calls ducktape-industries/chat, which this network runs as {name}. It waits until both names are the same."
+            "It calls ducktape-industries/chat, which this workspace runs as {name}. It waits until both names are the same."
         );
         reads(&cx, &[&says]);
         has_none(&cx, &["apps-update-checked"]);

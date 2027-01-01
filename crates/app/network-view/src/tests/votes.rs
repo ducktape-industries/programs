@@ -72,7 +72,7 @@ fn an_open_vote_says_what_changes_who_asked_and_where_the_reader_answers() {
             "1 of 4 approved",
             "Save interval: 2 seconds",
             "Now: 1 second",
-            "Nothing changes until 4 of the 5 validators agree. Leaving it alone keeps the network as it is.",
+            "Nothing changes until 4 of the 5 validators agree. Leaving it alone keeps the workspace as it is.",
             YOURS,
             "Kevin says",
             "Two seconds is easier on the disks.",
@@ -117,7 +117,7 @@ fn a_vote_says_whose_answer_nobody_is_asked_for_and_leads_to_that_computer() {
     let key = abi::hex(&node_key(5));
     let short = view::design::short_hex(&key);
     let said = format!(
-        "Nobody is asked to approve for {short}: that computer is on no account. Whoever runs it can take that on in Nodes."
+        "Nobody is asked to approve for {short}: that computer is on no account. Whoever runs it can take that on in Computers."
     );
     reads(&cx, &[&said]);
     let answers = under(&cx, "Validators");
@@ -180,7 +180,7 @@ fn a_vote_for_many_things_names_each_and_its_title_leaves_none_unsaid() {
             "sketch is added",
         ],
     );
-    let allows = "Let ducktape-industries/egress, on a node whose owner also allows it, ";
+    let allows = "Let ducktape-industries/egress, on a computer whose owner also allows it, ";
     let texts = cx.texts();
     for starts in [
         "Built from duck://sealpond-1f0c9e2a/@ducktape-industries/forge/core at ",
@@ -486,7 +486,7 @@ fn a_vote_that_waits_for_new_rules_says_when_its_people_are_asked() {
         &cx,
         &[
             "Update Core and Halo",
-            "The validators are asked once the network's new rules begin.",
+            "The validators are asked once the workspace's new rules begin.",
         ],
     );
     has_none(&cx, &[&named("ask", &motion)]);
@@ -501,7 +501,7 @@ fn a_vote_for_rules_says_whether_its_people_wait_for_their_computers_or_for_the_
         ),
         (
             EPOCH,
-            "The validators are asked once the network's new rules begin.",
+            "The validators are asked once the workspace's new rules begin.",
         ),
     ] {
         let motion = Motion::Begin(Begin {

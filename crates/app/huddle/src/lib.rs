@@ -143,7 +143,7 @@ pub fn describe(op: &Op) -> describe::Description {
             "Join a call".to_owned(),
             vec![
                 field("call", Value::text(call)),
-                field("through the node", Value::Key(node.to_vec())),
+                field("through the computer", Value::Key(node.to_vec())),
             ],
         ),
         Op::Leave { call } => (

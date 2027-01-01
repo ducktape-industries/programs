@@ -1409,15 +1409,15 @@ fn a_vote_on_who_reads_says_who_may_and_not_how_a_query_is_answered() {
     let said = [
         (
             QueryPolicy::Signed,
-            "Approve · let anyone with a key read this network",
+            "Approve · let anyone with a key read this workspace",
         ),
         (
             QueryPolicy::Open,
-            "Approve · let anyone read this network, without a key too",
+            "Approve · let anyone read this workspace, without a key too",
         ),
         (
             QueryPolicy::Closed,
-            "Approve · let only the people here read this network",
+            "Approve · let only the people here read this workspace",
         ),
     ];
     for (policy, title) in said {

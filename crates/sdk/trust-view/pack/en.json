@@ -21,8 +21,8 @@
     "name_cant_post_sign_or": "{name} can’t post, sign or call until someone who runs {network} resumes the account.",
     "people_who_run_network_can": "The people who run {network} can take the message down or suspend the account.",
     "people_who_run_network_can_suspend": "The people who run {network} can suspend the account.",
-    "people_who_run_network_see": "The people who run {network} see the message, who sent it, and your name and note. Notes are kept on the network, where anyone can read them.",
-    "people_who_run_network_see_account": "The people who run {network} see the account, and your name and note. Notes are kept on the network, where anyone can read them.",
+    "people_who_run_network_see": "The people who run {network} see the message, who sent it, and your name and note. Notes are kept on the workspace, where anyone can read them.",
+    "people_who_run_network_see_account": "The people who run {network} see the account, and your name and note. Notes are kept on the workspace, where anyone can read them.",
     "report": "Report",
     "report_message": "Report message",
     "report_name": "Report {name}",
@@ -33,7 +33,7 @@
     "suspend": "Suspend",
     "suspend_name": "Suspend {name}",
     "their_messages_are_hidden_from": "Their messages are hidden from you, and they can’t message, mention or call you. Everyone else still sees them. You can unblock them in Account.",
-    "this_conversation_is_sealed_so": "This conversation is sealed, so the people who run {network} see who sent the message, and your name and note, not what it says. Notes are kept on the network, where anyone can read them.",
+    "this_conversation_is_sealed_so": "This conversation is sealed, so the people who run {network} see who sent the message, and your name and note, not what it says. Notes are kept on the workspace, where anyone can read them.",
     "unblock": "Unblock"
   }
 }

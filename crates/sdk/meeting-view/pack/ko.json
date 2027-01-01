@@ -8,24 +8,24 @@
     "초대에 {network}의 컴퓨터 주소가 없습니다. 이 기기와 해당 컴퓨터에서 Ducktape를 업데이트한 뒤 초대를 다시 만드세요."
   ],
   "invite_doesnt_say_where_here": [
-    "The invite doesn't say where this network's computer is. Update Ducktape here and on that computer, then make another one.",
-    "초대에 이 네트워크의 컴퓨터 주소가 없습니다. 이 기기와 해당 컴퓨터에서 Ducktape를 업데이트한 뒤 초대를 다시 만드세요."
+    "The invite doesn't say where this workspace's computer is. Update Ducktape here and on that computer, then make another one.",
+    "초대에 이 워크스페이스의 컴퓨터 주소가 없습니다. 이 기기와 해당 컴퓨터에서 Ducktape를 업데이트한 뒤 초대를 다시 만드세요."
   ],
   "invite_needs_a_server": [
     "A small server has to introduce a new device to one of {network}'s computers. {network} names no such server yet.",
     "새 기기가 {network}의 컴퓨터를 찾으려면 연결을 돕는 서버가 필요합니다. {network}에는 아직 서버가 지정되지 않았습니다."
   ],
   "invite_needs_a_server_here": [
-    "A small server has to introduce a new device to one of this network's computers. This network names no such server yet.",
-    "새 기기가 이 네트워크의 컴퓨터를 찾으려면 연결을 돕는 서버가 필요합니다. 아직 서버가 지정되지 않았습니다."
+    "A small server has to introduce a new device to one of this workspace's computers. This workspace names no such server yet.",
+    "새 기기가 이 워크스페이스의 컴퓨터를 찾으려면 연결을 돕는 서버가 필요합니다. 아직 서버가 지정되지 않았습니다."
   ],
   "it_has_to_be_nearby": [
     "It has to be on the same Wi-Fi as {network}'s computer, or on a private network with it, such as Tailscale.",
     "새 기기는 {network}의 컴퓨터와 같은 와이파이에 있거나, Tailscale 같은 사설 네트워크로 이어져 있어야 합니다."
   ],
   "it_has_to_be_nearby_here": [
-    "It has to be on the same Wi-Fi as this network's computer, or on a private network with it, such as Tailscale.",
-    "새 기기는 이 네트워크의 컴퓨터와 같은 와이파이에 있거나, Tailscale 같은 사설 네트워크로 이어져 있어야 합니다."
+    "It has to be on the same Wi-Fi as this workspace's computer, or on a private network with it, such as Tailscale.",
+    "새 기기는 이 워크스페이스의 컴퓨터와 같은 와이파이에 있거나, Tailscale 같은 사설 네트워크로 이어져 있어야 합니다."
   ],
   "name_server": [
     "Name a server",
@@ -36,7 +36,7 @@
     "새 기기와 {network}의 컴퓨터가 연결되도록 서버가 서로의 주소를 알려 줍니다. 서버는 양쪽의 키와 외부 주소만 확인할 수 있고 통신 내용은 볼 수 없습니다. 서버가 중단되면 새 기기에서 {network, particle, 을/를} 찾을 수 없습니다. 서버를 해제할 때도 같은 방식으로 요청하세요."
   ],
   "this_network_in_text": [
-    "this network",
-    "이 네트워크"
+    "this workspace",
+    "이 워크스페이스"
   ]
 }

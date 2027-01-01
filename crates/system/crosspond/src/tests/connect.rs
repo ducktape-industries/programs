@@ -677,7 +677,7 @@ fn a_link_to_a_networks_page_reads_as_its_name_whether_it_asks_is_connected_or_k
     let network = network_of(FOUNDERS);
     let page = abi::hex(&network);
     let nobody = abi::hex(&[9; 32]);
-    let named = Some(format!("The network {THERE_NAME}"));
+    let named = Some(format!("The workspace {THERE_NAME}"));
     let read = || labels(&chain, &[["network", &page]]).remove(0);
     assert_eq!(read(), None);
     let knocks = joins(FOUNDERS, Some(asks(&[PROTOCOL])));

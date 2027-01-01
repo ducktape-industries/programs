@@ -42,7 +42,13 @@ fn the_nodes_web_app_is_one_of_the_new_versions_and_a_part_of_the_vote_for_all()
     agreed(&mut cx, &chain);
     press(&mut cx, "app-web");
     press(&mut cx, "apps-code");
-    reads(&cx, &["Up to date with what this node offers.", &code(WEB)]);
+    reads(
+        &cx,
+        &[
+            "Up to date with what the connected computer offers.",
+            &code(WEB),
+        ],
+    );
 }
 
 #[test]
@@ -56,7 +62,7 @@ fn a_node_that_holds_the_web_app_the_network_left_offers_no_way_back_as_a_new_ve
     reads(
         &other,
         &[
-            "It comes with the ducktape this node runs: if that ducktape is an old one, so is this web app.",
+            "The web app comes with Ducktape on the connected computer. If that copy of Ducktape is out of date, so is the web app.",
         ],
     );
 }

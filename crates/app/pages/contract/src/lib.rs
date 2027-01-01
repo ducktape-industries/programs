@@ -475,12 +475,12 @@ pub struct Unread {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Documents people and agents write, read and comment on together: specs, reports, plans, minutes, notes, how-tos. Reach for it whenever somebody will read something through, edit it or come back to it, rather than for a long message or a file, and look here first for what people here have written down: {\"search\": {\"place\": \"shared\", \"text\": \"<one or two of its words>\"}} finds a page by its title or its words, {\"blocks\": {\"page\": <n>}} reads it. To write one, create_page and then write_markdown; to change words that stand, reword; to tick a to-do off, move or remove, edit. Everyone on the network reads a page, but for one in somebody's Personal Workspace, which its owner alone writes and reads, so no agent makes one for a person. Which folder a page stands in is hierarchy's, its comments are conversations' (kind page, id its number). Its guide goes through whole pieces of work: ## Write a page, ## Write so that people read it through, ## Change what stands on a page, ## See what changed, ## Show a page to somebody with no account."
+    "Documents people and agents write, read and comment on together: specs, reports, plans, minutes, notes, how-tos. Reach for it whenever somebody will read something through, edit it or come back to it, rather than for a long message or a file, and look here first for what people here have written down: {\"search\": {\"place\": \"shared\", \"text\": \"<one or two of its words>\"}} finds a page by its title or its words, {\"blocks\": {\"page\": <n>}} reads it. To write one, create_page and then write_markdown; to change words that stand, reword; to tick a to-do off, move or remove, edit. Everyone on the network reads a page, but for one in somebody's personal folder, which its owner alone writes and reads, so no agent makes one for a person. Which folder a page stands in is hierarchy's, its comments are conversations' (kind page, id its number). Its guide goes through whole pieces of work: ## Write a page, ## Write so that people read it through, ## Change what stands on a page, ## See what changed, ## Show a page to somebody with no account."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(ends = at_once, description = "Make a page. page is a number you make up, with 12 digits or more so that nobody has it: a taken one is refused, naming one that is free. place says who edits it, for good: shared is everyone, {home: <account>} that account alone, which alone may make it. title is block 0 and stands at once, so what you write next with write_markdown doesn't repeat it. With a parent, a page of the same place, the new one is filed last under it in the workspace (hierarchy) in the same act; under a page in your own Personal Workspace it is yours alone from its first moment, and where the workspace would refuse you the filing, no page is made. With none it goes last at the workspace's top level, seen by everyone at once, until someone files it (hierarchy, ## File what you make). Every comment on a page you made reaches you. Any account.", example = crate::examples::create_page)]
+    #[tool_op(ends = at_once, description = "Make a page. page is a number you make up, with 12 digits or more so that nobody has it: a taken one is refused, naming one that is free. place says who edits it, for good: shared is everyone, {home: <account>} that account alone, which alone may make it. title is block 0 and stands at once, so what you write next with write_markdown doesn't repeat it. With a parent, a page of the same place, the new one is filed last under it in the workspace (hierarchy) in the same act; under a page in your own personal folder it is yours alone from its first moment, and where the workspace would refuse you the filing, no page is made. With none it goes last at the workspace's top level, seen by everyone at once, until someone files it (hierarchy, ## File what you make). Every comment on a page you made reaches you. Any account.", example = crate::examples::create_page)]
     CreatePage {
         page: PageId,
         place: Place,
@@ -514,9 +514,9 @@ pub enum Op {
         tag: u64,
         text: String,
     } = 15,
-    #[tool_op(ends = at_once, description = "Sent by the program in the hierarchy role alone: a page, by the rest of its address, went into or came out of a Personal Workspace, so pages has conversations ask again who reads it.", example = crate::examples::kept)]
+    #[tool_op(ends = at_once, description = "Sent by the program in the hierarchy role alone: a page, by the rest of its address, went into or came out of a personal folder, so pages has conversations ask again who reads it.", example = crate::examples::kept)]
     Kept { rest: String } = 19,
-    #[tool_op(ends = at_once, description = "Sent by a page's view, once in the page's life: open the live room in which the people on the page now say which block they are on (presence names it). Each of an account's views publishes one stream track, at/<its account's number>/<a name of the view's own>, and hears every other account's. An object there is the whole place: a u32 length and then, in borsh, the block's id (u64) and whether the caret stands in its words (bool); the newest one says where that person is, a track that ends that the view is gone, and bytes past those are a later build's to read. A view says its place again whenever it is told that who listens changed. Nothing said there touches the chain. Refused for a page that is missing, removed or in a Personal Workspace, which shows nobody. Any account.", example = crate::examples::prepare_live)]
+    #[tool_op(ends = at_once, description = "Sent by a page's view, once in the page's life: open the live room in which the people on the page now say which block they are on (presence names it). Each of an account's views publishes one stream track, at/<its account's number>/<a name of the view's own>, and hears every other account's. An object there is the whole place: a u32 length and then, in borsh, the block's id (u64) and whether the caret stands in its words (bool); the newest one says where that person is, a track that ends that the view is gone, and bytes past those are a later build's to read. A view says its place again whenever it is told that who listens changed. Nothing said there touches the chain. Refused for a page that is missing, removed or in a personal folder, which shows nobody. Any account.", example = crate::examples::prepare_live)]
     PrepareLive { page: PageId } = 22,
     #[tool_op(ends = at_once, description = "Say whether the others on a page may see which block of it you are on, on every page and from each of your devices; they may until you say otherwise. It hides you from them and nothing from you. Any person, for themselves: an agent, which nobody sees on a page, is refused, and asks the person it is for to sign this.", example = crate::examples::show_place)]
     ShowPlace { shown: bool } = 23,
@@ -531,7 +531,7 @@ pub enum Op {
         tag: u64,
         changes: Vec<Rewording>,
     } = 25,
-    #[tool_op(ends = at_once, description = "Bring back a page that was removed, with all that was written on it, its versions, comments and links. The workspace puts it where it sat, with the pages it held, but for one that somebody has filed elsewhere since; where that place is gone it is Ungrouped, or, for a page of a Personal Workspace, last in its owner's. removed lists the pages an account may bring back: the ones it may remove. A page that stands stays as it is, and is not refused.", example = crate::examples::bring_back)]
+    #[tool_op(ends = at_once, description = "Bring back a page that was removed, with all that was written on it, its versions, comments and links. The workspace puts it where it sat, with the pages it held, but for one that somebody has filed elsewhere since; where that place is gone it is Ungrouped, or, for a page of a personal folder, last in its owner's. removed lists the pages an account may bring back: the ones it may remove. A page that stands stays as it is, and is not refused.", example = crate::examples::bring_back)]
     BringBack { page: PageId } = 26,
 }
 
@@ -622,17 +622,17 @@ pub enum Query {
     #[tool_query(description = "What links into pages are called, by the parts after the program: [page], [page, block], [page, block, comments], [page, v, n] and [page, run, n] each read as the page's title; null for a page that is missing or removed, or a path that names none. One unless page says more; go on with next.", example = crate::examples::link_previews)]
     LinkPreviews(::store::labels::LinkPreviews) = 18,
     #[ask(Reply::Discussable(Option<resource_trait::before::Access>))]
-    #[tool_query(description = "For conversations: a page's access, or none where pages has no such page. For a page kept in a Personal Workspace only its keeper, conversations and the chain are answered; any other reader gets none.", example = crate::examples::discussable)]
+    #[tool_query(description = "For conversations: a page's access, or none where pages has no such page. For a page kept in a personal folder only its keeper, conversations and the chain are answered; any other reader gets none.", example = crate::examples::discussable)]
     Discussable { kind: String, id: String } = 19,
     #[ask(Reply::MayPost(bool))]
-    #[tool_query(description = "For conversations: whether a sender may post on a page whose conversation asks: on a page kept in a Personal Workspace, its keeper alone; on a Home page, whoever may edit it.", example = crate::examples::may_post)]
+    #[tool_query(description = "For conversations: whether a sender may post on a page whose conversation asks: on a page kept in a personal folder, its keeper alone; on a Home page, whoever may edit it.", example = crate::examples::may_post)]
     MayPost {
         kind: String,
         id: String,
         sender: ::program::Principal,
     } = 20,
     #[ask(Reply::Label(Option<resource_trait::Label>))]
-    #[tool_query(description = "What an object of pages is called, and the parts of the link that opens it: a page <page>, a block <page>.<block> or a version <page>.v<n>, each by its page's title. Null for a missing or removed page, and for one in a Personal Workspace to anyone but its owner.", example = crate::examples::label)]
+    #[tool_query(description = "What an object of pages is called, and the parts of the link that opens it: a page <page>, a block <page>.<block> or a version <page>.v<n>, each by its page's title. Null for a missing or removed page, and for one in a personal folder to anyone but its owner.", example = crate::examples::label)]
     Label { kind: String, id: String } = 21,
     #[deprecated(note = "pages holds no comments: ask whoever keeps its conversations for them")]
     #[ask(Reply::Held(crate::Held))]
@@ -647,13 +647,13 @@ pub enum Query {
     )]
     Holds { message_id: String } = 23,
     #[ask(Reply::Hearing(Option<resource_trait::Hearing>))]
-    #[tool_query(description = "For conversations: who hears a page by default, its owner (whoever made it) at All; none where pages has no such page, and for a page kept in a Personal Workspace to any reader but its keeper, conversations and the chain.", example = crate::examples::hearing)]
+    #[tool_query(description = "For conversations: who hears a page by default, its owner (whoever made it) at All; none where pages has no such page, and for a page kept in a personal folder to any reader but its keeper, conversations and the chain.", example = crate::examples::hearing)]
     Hearing { kind: String, id: String } = 24,
     #[ask(Reply::Link(Option<resource_trait::before::Linked>))]
     #[tool_query(description = "For conversations: the page a page link's tail, <page>, names.", example = crate::examples::link)]
     Link { tail: Vec<String> } = 25,
     #[ask(Reply::Label(Option<resource_trait::Label>))]
-    #[tool_query(description = "For conversations: what a part of a page is called and pages' link to it: a block [block:<id>] reads as its first line and [page, block, comments]; none for a removed page or block, or another part, and for a page kept in a Personal Workspace to any reader but its keeper, conversations and the chain.", example = crate::examples::part_label)]
+    #[tool_query(description = "For conversations: what a part of a page is called and pages' link to it: a block [block:<id>] reads as its first line and [page, block, comments]; none for a removed page or block, or another part, and for a page kept in a personal folder to any reader but its keeper, conversations and the chain.", example = crate::examples::part_label)]
     PartLabel {
         kind: String,
         id: String,
@@ -667,7 +667,7 @@ pub enum Query {
         list: PageRequest,
     } = 27,
     #[ask(Reply::Place(Option<resource_trait::Address>))]
-    #[tool_query(description = "For conversations: the conversation place an object pages tells attribution about sits at: a page <page> and a version <page>.v<n> at the page's own conversation, a block <page>.<block> at the page's [block:<block>] part, where its comments are; null for a removed or missing page or block, and for a page kept in a Personal Workspace to any reader but its keeper, conversations and the chain.", example = crate::examples::place_of)]
+    #[tool_query(description = "For conversations: the conversation place an object pages tells attribution about sits at: a page <page> and a version <page>.v<n> at the page's own conversation, a block <page>.<block> at the page's [block:<block>] part, where its comments are; null for a removed or missing page or block, and for a page kept in a personal folder to any reader but its keeper, conversations and the chain.", example = crate::examples::place_of)]
     PlaceOf { kind: String, id: String } = 28,
     #[ask(Reply::Editing(PageResponse<crate::Editor>))]
     #[tool_query(description = "As editing, for the blocks given alone, in the order asked. For a view that reads again what a block of the chain wrote.", example = crate::examples::editing_of)]
@@ -684,7 +684,7 @@ pub enum Query {
         list: PageRequest,
     } = 32,
     #[ask(Reply::Alone(bool))]
-    #[tool_query(description = "For the program in the hierarchy role, before a page goes into an account's Personal Workspace: whether that account made the page, by the rest of its address, and nobody else has written in it. False while edits of an earlier build are still being read, and for a page kept there already to any reader but its owner, that program and the chain.", example = crate::examples::alone)]
+    #[tool_query(description = "For the program in the hierarchy role, before a page goes into an account's personal folder: whether that account made the page, by the rest of its address, and nobody else has written in it. False while edits of an earlier build are still being read, and for a page kept there already to any reader but its owner, that program and the chain.", example = crate::examples::alone)]
     Alone {
         rest: String,
         account: AccountNumber,
@@ -701,7 +701,7 @@ pub enum Query {
     #[tool_query(description = "For conversations: the conversation place a page link's tail names, read from the tail alone: a page <page> is the page's own conversation, a block <page>/<block>, or its comments <page>/<block>/comments, the page's [block:<block>] part; null for a version, a run or any other tail. It says nothing of whether the page or the block is there.", example = crate::examples::link_place)]
     LinkPlace { tail: Vec<String> } = 36,
     #[ask(Reply::Presence(Option<Open<crate::Presence>>))]
-    #[tool_query(description = "The live room where the people on a page now say which block they are on, and whether account lets the others see its own; null for a page that is missing, removed or in a Personal Workspace, which shows nobody. Who is there is in the room's live tracks and never on chain.", example = crate::examples::presence)]
+    #[tool_query(description = "The live room where the people on a page now say which block they are on, and whether account lets the others see its own; null for a page that is missing, removed or in a personal folder, which shows nobody. Who is there is in the room's live tracks and never on chain.", example = crate::examples::presence)]
     Presence {
         page: PageId,
         account: AccountNumber,
@@ -727,7 +727,7 @@ pub enum Query {
     #[tool_query(description = "The pages that text finds, for whoever looks for something without saying which program keeps it: first each of the reader's own and of the shared ones whose title holds every word of it, as its link and title, then each whose text does, as the link of its first block that holds them, that block's words from the first one found on and the page's title. A page may hold fewer than its limit, or none, and still have next.", example = crate::examples::links_found)]
     LinksFound(::store::found::LinksFound) = 41,
     #[ask(Reply::Removed(PageRows<RemovedPage>))]
-    #[tool_query(description = "The removed pages an account may bring back with bring_back, the one removed last first: each one's number and title, and when it was removed, as a block height and in milliseconds (null for one removed before pages kept the time). Asked of anyone's account, but for a page removed in a Personal Workspace, of which its owner alone is told.", example = crate::examples::removed)]
+    #[tool_query(description = "The removed pages an account may bring back with bring_back, the one removed last first: each one's number and title, and when it was removed, as a block height and in milliseconds (null for one removed before pages kept the time). Asked of anyone's account, but for a page removed in a personal folder, of which its owner alone is told.", example = crate::examples::removed)]
     Removed {
         account: AccountNumber,
         list: PageRequest,
@@ -739,7 +739,7 @@ pub enum Query {
     #[tool_query(description = "The pages pages lists for whoever asks, a page at a time: the shared ones, the one made last first, then those of the asker's own Home. A page may hold fewer than its limit, or none, and still have next. Titles answers one place's.", example = crate::examples::links_listed)]
     LinksListed(::store::things::LinksListed) = 46,
     #[ask(Reply::RemovedBy(Option<AccountNumber>))]
-    #[tool_query(description = "The account that removed page and alone may bring it back (bring_back); null for a page that stands and for a number no page has. What a reader asks whose page has gone, to know whether it was their own doing: Removed lists every page an account removed. A page removed in a Personal Workspace is its owner's to ask about.", example = crate::examples::removed_by)]
+    #[tool_query(description = "The account that removed page and alone may bring it back (bring_back); null for a page that stands and for a number no page has. What a reader asks whose page has gone, to know whether it was their own doing: Removed lists every page an account removed. A page removed in a personal folder is its owner's to ask about.", example = crate::examples::removed_by)]
     RemovedBy { page: PageId } = 47,
 }
 

@@ -8,11 +8,11 @@ use crate::runs::{Started, short};
 pub fn describe(op: &Op) -> Description {
     let (title, fields) = match op {
         Op::Enroll { repo, .. } => (
-            format!("Run {repo}'s workflows on this network"),
+            format!("Run {repo}'s workflows on this workspace"),
             vec![field("repository", Value::Text(repo.clone()))],
         ),
         Op::Withdraw { repo } => (
-            format!("Stop running {repo}'s workflows on this network"),
+            format!("Stop running {repo}'s workflows on this workspace"),
             vec![field("repository", Value::Text(repo.clone()))],
         ),
         Op::Trigger { repo, commit } => (

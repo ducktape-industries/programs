@@ -143,7 +143,7 @@ fn an_app_that_needs_newer_rules_says_where_they_begin_and_the_rest_go() {
     reads(
         &cx,
         &[
-            "It needs newer rules than this network runs. Begin them under Core, after any new version that waits there.",
+            "It needs newer rules than this workspace runs. Begin them under Core, after any new version that waits there.",
         ],
     );
     press(&mut cx, START);
@@ -259,7 +259,7 @@ fn updates_that_come_with_the_node_say_nobody_knows_them_to_be_newer() {
     reads(
         &cx,
         &[
-            "These updates come with the ducktape this node runs. Nobody can say they are newer than what this network runs: if that ducktape is an old one, so are they.",
+            "These updates come with Ducktape on the connected computer. They may be older than what this workspace runs.",
         ],
     );
 }

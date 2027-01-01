@@ -9,12 +9,12 @@ const GAINS: &[Capability] = &[Capability::Lane];
 const NEEDS: &[Capability] = &[Capability::Submit, Capability::Lane];
 const LATER: &[Capability] = &[Capability::Submit, Capability::Other(200)];
 const UNNAMED: &str = "It asks for something this page is too old to name, so it is neither allowed nor run from here.";
-const NEWLY: &str = "Newly allowed on a node";
+const NEWLY: &str = "Newly allowed on a computer";
 const CONNECTS: &str = "Connect to other computers, and take connections from them";
 const ON_PEOPLES_COMPUTERS: &str = "On people's computers";
 const SEES_THE_SCREEN: &str = "See the screen (it runs without this too)";
 const ON_A_NODE: &str = "apps-head-on-a-node";
-const UP_TO_DATE: &str = "Up to date with what this node offers.";
+const UP_TO_DATE: &str = "Up to date with what the connected computer offers.";
 
 fn lets(program: &str, does: &[Capability]) -> halo::Op {
     halo::Op::Permit {
@@ -54,7 +54,7 @@ fn an_update_that_brings_an_app_to_nodes_says_so_and_the_same_vote_allows_it() {
     reads(&cx, &[NEWLY, CONNECTS]);
     press(&mut cx, "apps-update-checked");
     let motion = with_accounts(lets("identity", NEEDS), both());
-    let note = "Let identity run on nodes and there write to the network, signed as that node, connect to other computers, and take connections from them.";
+    let note = "Let identity run on computers and there write to the workspace, signed as that computer, connect to other computers, and take connections from them.";
     assert_eq!(started(&cx), [(motion, note.to_owned())]);
     agreed(&mut cx, &chain);
     assert_eq!(chain.borrow().waiting.len(), 2, "{:?}", cx.texts());
@@ -139,7 +139,7 @@ fn an_update_lets_an_app_do_nothing_more_where_it_runs_and_that_waits_to_be_allo
         comes(&mut cx, &chain, at);
         cx.run_until_parked();
         assert_eq!(chain.borrow().row("identity"), Some(row(BEFORE)));
-        reads(&cx, &["Not allowed on a node yet"]);
+        reads(&cx, &["Not allowed on a computer yet"]);
         assert!(cx.find("apps-allow").is_some(), "{:?}", cx.texts());
     }
 }
@@ -161,7 +161,7 @@ fn a_running_app_still_waits_where_its_update_asks_for_nothing_more() {
     agreed(&mut cx, &chain);
     reads(
         &cx,
-        &["Updates around 3:41 PM", "Not allowed on a node yet"],
+        &["Updates around 3:41 PM", "Not allowed on a computer yet"],
     );
     assert!(cx.find("apps-allow").is_some(), "{:?}", cx.texts());
 }
@@ -287,18 +287,21 @@ fn a_running_app_that_lacks_something_on_a_node_is_allowed_by_a_vote_one_press_s
         press(&mut cx, "app-files");
         reads(
             &cx,
-            &["Not allowed yet", "Not allowed on a node yet", CONNECTS],
+            &["Not allowed yet", "Not allowed on a computer yet", CONNECTS],
         );
         press(&mut cx, "apps-allow");
         let motion = computers_view::motion(&gains("files"));
-        let note = "Files runs already, and needs this to do its work.\nLet files run on nodes and there connect to other computers, and take connections from them.";
+        let note = "Files runs already, and needs this to do its work.\nLet files run on computers and there connect to other computers, and take connections from them.";
         assert_eq!(started(&cx), [(motion, note.to_owned())]);
         reads(&cx, &["Waiting for approval", "0 of 1 approved"]);
         has_none(&cx, &["apps-allow"]);
 
         agreed(&mut cx, &chain);
         assert_eq!(chain.borrow().row("files"), Some(row(AFTER)));
-        reads(&cx, &["Up to date with what this node offers."]);
+        reads(
+            &cx,
+            &["Up to date with what the connected computer offers."],
+        );
     }
 }
 
@@ -365,7 +368,7 @@ fn what_a_running_app_does_its_work_without_is_offered_and_holds_nothing_up() {
         add: Grants::default(),
         optional: vec![Capability::Screen],
     };
-    let note = "Files runs already, and works without this.\nLet files, on a node whose owner also allows it, see the screen.";
+    let note = "Files runs already, and works without this.\nLet files, on a computer whose owner also allows it, see the screen.";
     assert_eq!(
         started(&cx),
         [(computers_view::motion(&op), note.to_owned())]
@@ -383,7 +386,7 @@ fn a_running_app_that_does_what_this_page_cannot_name_is_not_allowed_from_here()
         ..running_files_waits()
     });
     press(&mut cx, "app-files");
-    reads(&cx, &["Not allowed on a node yet", UNNAMED]);
+    reads(&cx, &["Not allowed on a computer yet", UNNAMED]);
     has_none(&cx, &["apps-allow"]);
 }
 

@@ -22,7 +22,7 @@ impl Program for Sidebar {
 
     fn tools() -> Tools {
         Tools {
-            about: "The app's sidebar, where a person finds everything on this network: what waits on them, what they have open (Desk), the shared folders (Workspace), every app (Resources), and search. Read its guide when somebody asks where something went, why something is not in their list, or how to keep, group or clear what is there: ## Where things are. It keeps nothing here and takes no op: what a person arranged is sealed to their own devices, so you can tell them how, never do it. To put a thing in front of somebody, file it (hierarchy) or mention them (conversations). A program is found, listed and glanced at by answering the queries in ## Have your program show here.",
+            about: "The app's sidebar, where a person finds everything on this workspace: what waits on them, what they have open (Desk), the folder tree (Folders), every app (Resources), and search. Read its guide when somebody asks where something went, why something is not in their list, or how to keep, group or clear what is there: ## Where things are. It keeps nothing here and takes no op: what a person arranged is sealed to their own devices, so you can tell them how, never do it. To put a thing in front of somebody, file it (hierarchy) or mention them (conversations). A program is found, listed and glanced at by answering the queries in ## Have your program show here.",
             ..Tools::default()
         }
     }

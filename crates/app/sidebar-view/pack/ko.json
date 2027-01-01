@@ -1,7 +1,7 @@
 {
   "add_to_workspace": [
-    "Add to Workspace",
-    "작업 공간에 추가"
+    "Add to Folders",
+    "폴더에 추가"
   ],
   "agent_agent": [
     "Agent {agent}",
@@ -168,8 +168,8 @@
     "{app} 앱의 항목 {count}개가 종료됩니다."
   ],
   "files_on_this_network_is": [
-    "Files on this network is missing or too old to share it with your other devices. Get the newest one in Software.",
-    "이 네트워크에 파일 앱이 없거나 버전이 낮아 다른 기기와 동기화할 수 없습니다. ‘소프트웨어’에서 최신 버전을 받으세요."
+    "Files on this workspace is missing or too old to share it with your other devices. Get the newest one in Software.",
+    "이 워크스페이스에 파일 앱이 없거나 버전이 낮아 다른 기기와 동기화할 수 없습니다. ‘소프트웨어’에서 최신 버전을 받으세요."
   ],
   "find_agent": [
     "Find an agent",
@@ -236,12 +236,12 @@
     "방금"
   ],
   "keep_it_in_personal_workspace": [
-    "Keep it in Personal Workspace",
-    "개인 작업 공간에 두기"
+    "Keep it in a personal folder",
+    "개인 폴더에 두기"
   ],
   "leave_personal_workspace": [
-    "Leave Personal Workspace",
-    "개인 작업 공간 밖으로 옮기기"
+    "Move out of personal folder",
+    "개인 폴더 밖으로 옮기기"
   ],
   "line_unread_inside": [
     "{line}, unread inside",
@@ -264,8 +264,8 @@
     "아래로 옮기기"
   ],
   "move_it_to_another_first": [
-    "Move it to another Personal Workspace first, then delete this one.",
-    "이 작업 공간을 지우려면 먼저 다른 개인 작업 공간으로 옮기세요."
+    "Move it to another personal folder first, then delete this one.",
+    "이 폴더를 지우려면 먼저 다른 개인 폴더로 옮기세요."
   ],
   "move_out_readable_by_others": [
     "Move out, readable by others",
@@ -288,8 +288,8 @@
     "이름"
   ],
   "name_cant_go_with_the_workspace": [
-    "{name} can’t be deleted together with the workspace. Without the workspace it would move to Ungrouped, where everyone can see it. Nothing has moved, and it is still private.",
-    "‘{name}’ 항목은 작업 공간과 함께 지울 수 없습니다. 작업 공간을 지우면 이 항목이 ‘분류 없음’으로 옮겨져 모두에게 공개됩니다. 아직 옮긴 항목은 없으며 본인만 볼 수 있습니다."
+    "You can’t delete {name} along with this folder. Deleting just the folder would move it to Ungrouped, where everyone could see it. Nothing has moved. Only you can still see it.",
+    "‘{name}’ 항목은 폴더와 함께 지울 수 없습니다. 폴더만 지우면 이 항목이 ‘분류 없음’으로 옮겨져 모두에게 공개됩니다. 아직 옮긴 항목은 없으며 본인만 볼 수 있습니다."
   ],
   "name_options": [
     "{name} options",
@@ -324,8 +324,8 @@
     "새 {label} 열기 실패: {why}"
   ],
   "new_personal_workspace": [
-    "New Personal Workspace",
-    "새 개인 작업 공간"
+    "New personal folder",
+    "새 개인 폴더"
   ],
   "new_tab": [
     "New tab",
@@ -392,8 +392,8 @@
     "최근에 연 것"
   ],
   "personal_workspace_name": [
-    "Personal Workspace name",
-    "개인 작업 공간 이름"
+    "Personal folder name",
+    "개인 폴더 이름"
   ],
   "pick_who_tidies": [
     "Pick who tidies",
@@ -584,8 +584,8 @@
     "‘앱’에서 목록이 있는 앱을 누르면 목록이 펼쳐집니다. 앱을 열려면 오른쪽 화살표를 누르세요."
   ],
   "under_them_is_workspace_networks": [
-    "Under them is Workspace, the network's folders and your direct rooms, or Resources, every program the network runs.",
-    "그 아래에는 ‘작업 공간’ 또는 ‘앱’이 표시됩니다. ‘작업 공간’에는 네트워크 폴더와 다이렉트 메시지가, ‘앱’에는 네트워크에서 실행 중인 모든 앱이 있습니다."
+    "Folders shows your workspace’s folders and direct messages. Resources lists all the apps in the workspace.",
+    "그 아래에는 ‘폴더’ 또는 ‘앱’이 표시됩니다. ‘폴더’에는 워크스페이스의 폴더와 다이렉트 메시지가, ‘앱’에는 워크스페이스의 모든 앱이 있습니다."
   ],
   "undo": [
     "Undo",
@@ -684,12 +684,12 @@
     "{why} 입력한 내용: “{words}”"
   ],
   "workspace": [
-    "Workspace",
-    "작업 공간"
+    "Folders",
+    "폴더"
   ],
   "you_cant_delete_name_yet": [
     "You can’t delete {name} yet",
-    "{name} 작업 공간은 아직 지울 수 없습니다"
+    "{name} 폴더는 아직 지울 수 없습니다"
   ],
   "your_desk_didnt_sync": [
     "Your Desk didn't sync",

@@ -519,7 +519,7 @@ fn whoever_may_not_agree_reads_whose_it_is() {
     let cx = opened(world, "8");
     says(
         &cx,
-        "An owner of this network agrees for everyone: bo or ada.",
+        "An owner of this workspace agrees for everyone: bo or ada.",
     );
     assert!(cx.find("promise-agree").is_none());
     assert!(cx.find("promise-end").is_none(), "it is not theirs");

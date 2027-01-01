@@ -1,4 +1,4 @@
-//! Pages kept in a Personal Workspace: the one boundary every op and query of pages passes, so a
+//! Pages kept in a personal folder: the one boundary every op and query of pages passes, so a
 //! page the program filling the hierarchy role keeps for an account is read and changed by that
 //! account alone; whether a page is one account's alone; and who has written each page.
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, corrupt, invalid};

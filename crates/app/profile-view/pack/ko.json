@@ -8,8 +8,8 @@
     "바꾸기…"
   ],
   "change_network_logo": [
-    "Change the network logo",
-    "네트워크 로고 바꾸기"
+    "Change the workspace logo",
+    "워크스페이스 로고 바꾸기"
   ],
   "choose_image": [
     "Choose image…",
@@ -20,8 +20,8 @@
     "이미지 파일을 고르세요."
   ],
   "choose_image_for_network_logo": [
-    "Choose image for the network logo",
-    "네트워크 로고로 쓸 이미지 고르기"
+    "Choose image for the workspace logo",
+    "워크스페이스 로고로 쓸 이미지 고르기"
   ],
   "choose_image_of_at_most": [
     "Choose an image of at most 1 MB.",
@@ -32,24 +32,24 @@
     "고르는 중"
   ],
   "everyone_on_this_network_sees": [
-    "Everyone on this network sees this logo.",
-    "로고는 이 네트워크의 모든 사람에게 표시됩니다."
+    "Everyone on this workspace sees this logo.",
+    "로고는 이 워크스페이스의 모든 사람에게 표시됩니다."
   ],
   "everyone_will_see_letter": [
-    "Everyone on this network will see the letter {letter} in its place.",
-    "이 네트워크의 모든 사람에게 로고 대신 {letter, particle, 이/가} 표시됩니다."
+    "Everyone on this workspace will see the letter {letter} in its place.",
+    "이 워크스페이스의 모든 사람에게 로고 대신 {letter, particle, 이/가} 표시됩니다."
   ],
   "introduction": [
     "Introduction",
-    "네트워크 소개"
+    "워크스페이스 소개"
   ],
   "keep": [
     "Keep",
     "그대로 두기"
   ],
   "keep_network_logo": [
-    "Keep the network logo",
-    "네트워크 로고 그대로 두기"
+    "Keep the workspace logo",
+    "워크스페이스 로고 그대로 두기"
   ],
   "logo_is_changed": [
     "The logo is changed.",
@@ -72,16 +72,16 @@
     "로고와 소개"
   ],
   "network_profile": [
-    "Network profile",
-    "네트워크 프로필"
+    "Workspace profile",
+    "워크스페이스 프로필"
   ],
   "nobody_may_change_logo_yet": [
-    "Nobody may change the logo yet: this network has named no owners. Whoever approves changes here can name them.",
-    "네트워크 소유자가 없어 로고를 변경할 수 없습니다. 네트워크 변경 승인자가 소유자를 지정할 수 있습니다."
+    "Nobody may change the logo yet: this workspace has named no owners. Whoever approves changes here can name them.",
+    "워크스페이스 소유자가 없어 로고를 변경할 수 없습니다. 워크스페이스 변경 승인자가 소유자를 지정할 수 있습니다."
   ],
   "only_networks_owners_can_change": [
-    "Only the network’s owners can change the logo.",
-    "네트워크 소유자만 로고를 바꿀 수 있습니다."
+    "Only the workspace’s owners can change the logo.",
+    "워크스페이스 소유자만 로고를 바꿀 수 있습니다."
   ],
   "reading_logo": [
     "Reading the logo",
@@ -92,8 +92,8 @@
     "지우기"
   ],
   "remove_network_logo": [
-    "Remove the network logo",
-    "네트워크 로고 지우기"
+    "Remove the workspace logo",
+    "워크스페이스 로고 지우기"
   ],
   "save": [
     "Save",
@@ -108,8 +108,8 @@
     "저장하는 중"
   ],
   "this_network_does_not_support": [
-    "This network does not support logos.",
-    "이 네트워크는 로고를 지원하지 않습니다."
+    "This workspace does not support logos.",
+    "이 워크스페이스는 로고를 지원하지 않습니다."
   ],
   "upload_did_not_return_one": [
     "The upload did not return one image.",
@@ -120,11 +120,11 @@
     "올리는 중"
   ],
   "what_is_this_network_for": [
-    "What is this network for?",
-    "어떤 네트워크인가요?"
+    "What is this workspace for?",
+    "어떤 워크스페이스인가요?"
   ],
   "what_it_is": [
-    "See the network’s logo and introduction. Owners can edit both.",
-    "네트워크 로고와 소개를 확인합니다. 소유자는 둘 다 바꿀 수 있습니다."
+    "See the workspace’s logo and introduction. Owners can edit both.",
+    "워크스페이스 로고와 소개를 확인합니다. 소유자는 둘 다 바꿀 수 있습니다."
   ]
 }

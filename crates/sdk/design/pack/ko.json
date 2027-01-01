@@ -32,8 +32,8 @@
     "컴퓨터"
   ],
   "connect_outside_the_network": [
-    "connect to computers outside this network and show them its internet address",
-    "네트워크 밖의 컴퓨터에 연결하고 인터넷 주소 공개"
+    "connect to computers outside this workspace and show them its internet address",
+    "워크스페이스 밖의 컴퓨터에 연결하고 인터넷 주소 공개"
   ],
   "connect_with_other_computers": [
     "connect with other computers",
@@ -64,8 +64,8 @@
     "사용 중단이 승인되거나 해당 컴퓨터가 모두 {days}일 동안 연결되지 않으면 삭제됩니다."
   ],
   "linked_network_link_link": [
-    "Linked network · link {link}",
-    "연결된 네트워크 · 연결 {link}"
+    "Linked workspace · link {link}",
+    "연결된 워크스페이스 · 연결 {link}"
   ],
   "move_the_mouse_and_type": [
     "move the mouse and type",
@@ -84,12 +84,12 @@
     "프로그램 · {program}"
   ],
   "public_links_show_the_address": [
-    "While it is on, whoever opens a public link to a page or a file here can see the internet address of the computer this network runs on. That includes links made before.",
-    "사용 중에는 페이지나 파일의 공개 링크를 여는 사람에게 이 네트워크를 실행하는 컴퓨터의 인터넷 주소가 공개됩니다. 기존 링크도 마찬가지입니다."
+    "While it is on, whoever opens a public link to a page or a file here can see the internet address of the computer this workspace runs on. That includes links made before.",
+    "사용 중에는 페이지나 파일의 공개 링크를 여는 사람에게 이 워크스페이스를 실행하는 컴퓨터의 인터넷 주소가 공개됩니다. 기존 링크도 마찬가지입니다."
   ],
   "put_files_on_the_network": [
-    "put files from there on this network for everyone in it to read",
-    "거기 있는 파일을 네트워크의 모두가 읽을 수 있게 올리기"
+    "put files from there on this workspace for everyone in it to read",
+    "거기 있는 파일을 워크스페이스의 모두가 읽을 수 있게 올리기"
   ],
   "read_every_folder_there": [
     "read every folder there",
@@ -128,8 +128,8 @@
     "화면 보기"
   ],
   "servers_keep_name_and_keys": [
-    "{count, plural, one {While it is on, {servers} keeps this network’s name, a fingerprint of its founding, and the public keys of the computers that run it, with each change of them. It keeps none of their addresses.} other {While it is on, {servers} keep this network’s name, a fingerprint of its founding, and the public keys of the computers that run it, with each change of them. They keep none of their addresses.}}",
-    "사용 중에는 {servers}에 네트워크 이름, 네트워크 생성 기록의 지문, 네트워크를 실행하는 컴퓨터의 공개 키와 변경 내역이 저장됩니다. 컴퓨터 주소는 저장되지 않습니다."
+    "{count, plural, one {While it is on, {servers} keeps this workspace’s name, a fingerprint of its original setup, and the public keys of the computers that run it, with each change of them. It keeps none of their addresses.} other {While it is on, {servers} keep this workspace’s name, a fingerprint of its original setup, and the public keys of the computers that run it, with each change of them. They keep none of their addresses.}}",
+    "사용 중에는 {servers}에 워크스페이스 이름, 워크스페이스 생성 기록의 지문, 워크스페이스를 실행하는 컴퓨터의 공개 키와 변경 내역이 저장됩니다. 컴퓨터 주소는 저장되지 않습니다."
   ],
   "start_commands_you_approve": [
     "start commands you approve",
@@ -164,7 +164,7 @@
     "{what} · 관리자 {manager}"
   ],
   "write_to_the_network_as_it": [
-    "write to the network as that computer",
-    "해당 컴퓨터 명의로 네트워크에 쓰기"
+    "write to the workspace as that computer",
+    "해당 컴퓨터 명의로 워크스페이스에 쓰기"
   ]
 }

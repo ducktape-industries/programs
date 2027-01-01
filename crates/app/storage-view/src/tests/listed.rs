@@ -195,13 +195,14 @@ fn bringing_every_file_back_is_asked_first_and_shows_them_come() {
     let (mut cx, _, _) = shown(listing(1, 10, 10));
     pick(&mut cx, "storage-copies", 0);
     let fetches = words::fetches(10 * GB);
+    assert!(fetches.contains("for the connected computer"), "{fetches}");
     reads(&cx, &[say!(keep_every_file_on_validators), &fetches]);
     assert!(asked(&cx).is_empty());
     press(&mut cx, YES);
     assert_eq!(asks(&cx), [vec![BlobsOp::Copies { copies: 0 }]]);
     let note = note(&cx);
     assert!(
-        !note.contains("this node"),
+        !note.contains("connected computer"),
         "read on another computer: {note}"
     );
 
@@ -344,7 +345,7 @@ fn a_page_nobody_draws_asks_its_node_nothing_and_is_read_anew_as_it_is_drawn() {
 fn another_node_of_the_network_says_its_own_amounts() {
     let (mut cx, world, _) = shown(listing(1, 10, 10));
     let heads = cx.host().stream::<ChainHeads>();
-    let run_here = "run by this node";
+    let run_here = "run by the connected computer";
     reads(&cx, &[&words::has(10 * GB, 0)]);
     assert!(!shows(&cx, run_here), "{:?}", cx.texts());
     world.borrow_mut().stowage = listing(1, 3, 0).stowage;

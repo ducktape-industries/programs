@@ -121,7 +121,7 @@ impl Pages {
         }
     }
 
-    /// Whether the page is known to be kept from others, as one in a Personal Workspace is.
+    /// Whether the page is known to be kept from others, as one in a personal folder is.
     pub(crate) fn is_kept_from_others(&self) -> bool {
         let access = self.open_page.access.ready().and_then(Option::as_ref);
         access.is_some_and(|access| access.readers != Readers::Anyone)

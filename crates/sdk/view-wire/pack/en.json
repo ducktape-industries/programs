@@ -6,20 +6,20 @@
     "italic": "Italic"
   },
   "no_network_may_word": {
-    "allows_artifact": "shows pages kept on the network, which the app draws",
-    "allows_blob": "reads blobs the node holds",
+    "allows_artifact": "shows pages kept on the workspace, which the app draws",
+    "allows_blob": "reads blobs the computer holds",
     "allows_browse": "asks for web links, which this app opens in your browser instead",
     "allows_camera": "shows your camera's picture: the app draws it, the view never sees it",
-    "allows_chain": "reads the network's record: what was sent, by whom and when, and what the node tells its readers about itself",
+    "allows_chain": "reads the workspace's record: what was sent, by whom and when, and what the computer tells its readers about itself",
     "allows_clipboard": "reads and writes the clipboard",
     "allows_clock": "wakes on a timer",
     "allows_code": "hands the app texts to colour as code, a line at a time",
     "allows_device": "asks the code of other programs on this device and answers theirs: what one of them gets of its program's it gets by that program's rules, or because you said yes; where its program hands out keys, it signs that with nobody looking",
     "allows_file": "reads the files on this device you pick for it, never where they are, and saves one where you choose",
-    "allows_host": "knows your account, network and when this view is on screen; can offer text to share on a press. You choose where it goes",
-    "allows_invite": "mints invites with the node's key",
+    "allows_host": "knows your account, workspace and when this view is on screen; can offer text to share on a press. You choose where it goes",
+    "allows_invite": "mints invites with the computer's key",
     "allows_key": "signs messages in your name, apart from any operation, when you press; opens and seals its program's encrypted groups with this device's key",
-    "allows_lane": "asks a node directly over its program's lanes, through your node: nothing it asks or hears lands on the chain",
+    "allows_lane": "asks a computer directly over its program's lanes, through your computer: nothing it asks or hears lands on the chain",
     "allows_link": "opens links in a view or the browser when you press, and hears where the browser came back; reads duck links as you, and what a web page whose address you type or paste says of itself",
     "allows_live": "sends and hears live streams in its program's rooms, as the program grants",
     "allows_microphone": "uses your microphone and speakers: the app records and plays, and the view gets no sound unless another line here says it keeps recordings",
@@ -36,7 +36,7 @@
     "allows_spotlight": "sees what you search for in Spotlight, the rows it finds and the agents you can ask, and orders them; it never sees what you ask, and cannot keep or send any of the rest",
     "allows_store": "keeps its own data on this device",
     "allows_text": "asks the app how big its text draws",
-    "allows_voice": "makes voice calls with your microphone and speakers: the app records and plays, the view never hears the call, and the sound goes to whatever service the program names, which may be outside this network",
+    "allows_voice": "makes voice calls with your microphone and speakers: the app records and plays, the view never hears the call, and the sound goes to whatever service the program names, which may be outside this workspace",
     "allows_web": "shows web pages"
   }
 }

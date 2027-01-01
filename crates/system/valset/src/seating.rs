@@ -137,7 +137,7 @@ fn seats_anyone(ctx: &QueryCtx) -> Result<(), Error> {
     let limited = rules::spending(ctx)?.stands().is_some();
     if !limited {
         return Err(wrong_state(
-            "this network has no memory limit, so two validators could come to different results: set its work limits in “About this network” first",
+            "this workspace has no memory limit, so two validators could come to different results: set its work limits in “About this workspace” first",
         ));
     }
     Ok(())

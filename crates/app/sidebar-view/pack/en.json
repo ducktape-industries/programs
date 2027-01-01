@@ -1,6 +1,6 @@
 {
   "a_network_may_word": {
-    "add_to_workspace": "Add to Workspace",
+    "add_to_workspace": "Add to Folders",
     "agent_agent": "Agent {agent}",
     "agent_did_not_tidy_words": "{agent} did not tidy: {words}",
     "agent_is_reaching_its_computer": "{agent} is reaching its computer",
@@ -29,7 +29,7 @@
     "direct_messages": "Direct Messages",
     "dismiss_this_note_about_desk": "Dismiss this note about Desk",
     "done": "Done",
-    "files_on_this_network_is": "Files on this network is missing or too old to share it with your other devices. Get the newest one in Software.",
+    "files_on_this_network_is": "Files on this workspace is missing or too old to share it with your other devices. Get the newest one in Software.",
     "find_agent": "Find an agent",
     "find_anything_by_name": "Find anything by name",
     "first_inside_name": "First inside {name}",
@@ -62,7 +62,7 @@
     "new_group": "New group",
     "new_label": "New {label, lower}",
     "new_label_didnt_open_why": "New {label, lower} didn’t open: {why}",
-    "new_personal_workspace": "New Personal Workspace",
+    "new_personal_workspace": "New personal folder",
     "new_tab": "New tab",
     "no_agent_by_that_name": "No agent by that name",
     "no_device_of_yours_could": "No device of yours could open the old one, so what only it held is gone.",
@@ -77,7 +77,7 @@
     "open_ducktape_on_one_of": "Open Ducktape on one of them once, and it comes here in place of this one.",
     "open_ducktape_on_one_of_them": "Open Ducktape on one of them once, and this one catches up.",
     "opened_lately": "Recently opened",
-    "personal_workspace_name": "Personal Workspace name",
+    "personal_workspace_name": "Personal folder name",
     "put_in_group": "Put in a group",
     "put_label_on_desk": "Put {label} on Desk",
     "put_on_desk": "Put on Desk",
@@ -154,11 +154,11 @@
     "deleted_in_app_with_a_way_back": "{count, plural, one {Deleted: # item in {app}. You can bring it back there.} other {Deleted: # items in {app}. You can bring them back there.}}",
     "ended_in_app": "{count, plural, one {Ended: # item} other {Ended: # items}} in {app}.",
     "if_you_delete_everything": "If you delete everything in it:",
-    "keep_it_in_personal_workspace": "Keep it in Personal Workspace",
-    "leave_personal_workspace": "Leave Personal Workspace",
-    "move_it_to_another_first": "Move it to another Personal Workspace first, then delete this one.",
+    "keep_it_in_personal_workspace": "Keep it in a personal folder",
+    "leave_personal_workspace": "Move out of personal folder",
+    "move_it_to_another_first": "Move it to another personal folder first, then delete this one.",
     "move_out_readable_by_others": "Move out, readable by others",
-    "name_cant_go_with_the_workspace": "{name} can’t be deleted together with the workspace. Without the workspace it would move to Ungrouped, where everyone can see it. Nothing has moved, and it is still private.",
+    "name_cant_go_with_the_workspace": "You can’t delete {name} along with this folder. Deleting just the folder would move it to Ungrouped, where everyone could see it. Nothing has moved. Only you can still see it.",
     "only_you_can_read_what": "Only you can read what is here",
     "pick_who_tidies": "Pick who tidies",
     "remove": "Remove",
@@ -178,9 +178,9 @@
     "resources": "Resources",
     "sidebar": "Sidebar",
     "under_resources_program_with_list": "Under Resources, a program with a list of its own unfolds it when clicked; the arrow at the end of its row opens the program.",
-    "under_them_is_workspace_networks": "Under them is Workspace, the network's folders and your direct rooms, or Resources, every program the network runs.",
+    "under_them_is_workspace_networks": "Folders shows your workspace’s folders and direct messages. Resources lists all the apps in the workspace.",
     "what_it_is": "What you opened and what was pushed to you.",
     "while_something_waits_for_your": "While something waits for your answer, a line between Now and Desk says how much. Press it to see the requests and answer them in Now.",
-    "workspace": "Workspace"
+    "workspace": "Folders"
   }
 }

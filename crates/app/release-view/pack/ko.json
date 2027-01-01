@@ -20,8 +20,8 @@
     "{network}의 업데이트 받기"
   ],
   "followed_as_soon_as_two": [
-    "Followed as soon as the two networks are linked",
-    "두 네트워크가 연결되면 업데이트를 받습니다"
+    "Followed as soon as the two workspaces are linked",
+    "두 워크스페이스가 연결되면 업데이트를 받습니다"
   ],
   "in_vote": [
     "Waiting for approval",
@@ -48,12 +48,12 @@
     "{network, particle, 과/와} 연결"
   ],
   "network_network": [
-    "network {network}",
-    "네트워크 {network}"
+    "workspace {network}",
+    "워크스페이스 {network}"
   ],
   "new_versions_of_this_networks": [
-    "New versions of this network’s software and apps come from the networks it follows, and wait for approval in Software. An automatic one installs new versions of apps that fit by itself.",
-    "다른 네트워크에서 받은 소프트웨어와 앱 업데이트는 ‘소프트웨어’에서 승인할 수 있습니다. ‘자동’을 선택한 네트워크에서 받은 앱 업데이트는 호환되는 경우 자동으로 설치됩니다."
+    "New versions of this workspace’s software and apps come from the workspaces it follows, and wait for approval in Software. An automatic one installs new versions of apps that fit by itself.",
+    "다른 워크스페이스에서 받은 소프트웨어와 앱 업데이트는 ‘소프트웨어’에서 승인할 수 있습니다. ‘자동’을 선택한 워크스페이스에서 받은 앱 업데이트는 호환되는 경우 자동으로 설치됩니다."
   ],
   "no_longer_linked_so_nothing": [
     "No longer linked, so nothing comes from here",
@@ -64,8 +64,8 @@
     "업데이트 받지 않음"
   ],
   "not_linked_yet_no_egress": [
-    "Not linked yet: no computer here runs Web access for this network, which reaches the other one over the internet. Run it on yours from its page in Software, then try again.",
-    "다른 네트워크에 연결하려면 인터넷에 접속하는 ‘웹 접근’ 앱이 필요합니다. 이 네트워크에서 ‘웹 접근’을 실행하는 컴퓨터가 없습니다. ‘소프트웨어’의 ‘웹 접근’ 화면에서 본인의 노드에 ‘웹 접근’을 실행한 뒤 다시 시도하세요."
+    "Not linked yet: no computer here runs Web access for this workspace, which reaches the other one over the internet. Run it on yours from its page in Software, then try again.",
+    "다른 워크스페이스에 연결하려면 인터넷에 접속하는 ‘웹 접근’ 앱이 필요합니다. 이 워크스페이스에서 ‘웹 접근’을 실행하는 컴퓨터가 없습니다. ‘소프트웨어’의 ‘웹 접근’ 화면에서 본인의 컴퓨터에 ‘웹 접근’을 실행한 뒤 다시 시도하세요."
   ],
   "not_linked_yet_why": [
     "Not linked yet. The last try failed: {why}",
@@ -92,8 +92,8 @@
     "보안 수정을 포함한 새 버전이 자동으로 설치됩니다."
   ],
   "this_network_can_take_no": [
-    "This network can take no updates from another yet.",
-    "이 네트워크는 아직 다른 네트워크의 업데이트를 받을 수 없습니다."
+    "This workspace can take no updates from another yet.",
+    "이 워크스페이스는 아직 다른 워크스페이스의 업데이트를 받을 수 없습니다."
   ],
   "title_with_more": [
     "{title}, with {more}",
@@ -136,7 +136,7 @@
     "새 버전을 더 이상 자동으로 설치할 수 없습니다"
   ],
   "what_it_is": [
-    "Choose whose new versions this network takes, and whether they install by themselves.",
-    "업데이트를 받을 네트워크와 자동 설치 여부를 선택합니다."
+    "Choose whose new versions this workspace takes, and whether they install by themselves.",
+    "업데이트를 받을 워크스페이스와 자동 설치 여부를 선택합니다."
   ]
 }

@@ -222,7 +222,7 @@ fn voted(act: &str, motion: &Motion) -> (String, Vec<describe::Field>) {
             vec![field("bytes", Value::count(*bytes))],
         ),
         Motion::CoreUpdate(update) => (
-            "move every node and halo to a new core".into(),
+            "update the core software on every computer".into(),
             match update.read() {
                 Some(update) => [field("previous decision", Value::count(update.previous))]
                     .into_iter()
@@ -238,7 +238,7 @@ fn voted(act: &str, motion: &Motion) -> (String, Vec<describe::Field>) {
         ),
         Motion::UpgradeVouched(change) => (
             format!(
-                "adopt protocol {}, which this validator's node executes",
+                "adopt protocol {}, which this validator runs",
                 change.next.version
             ),
             activation(change),
@@ -284,9 +284,9 @@ fn activation(change: &protocol::Upgrade) -> Vec<describe::Field> {
 
 fn queries_word(policy: QueryPolicy) -> &'static str {
     match policy {
-        QueryPolicy::Signed => "let anyone with a key read this network",
-        QueryPolicy::Open => "let anyone read this network, without a key too",
-        QueryPolicy::Closed => "let only the people here read this network",
+        QueryPolicy::Signed => "let anyone with a key read this workspace",
+        QueryPolicy::Open => "let anyone read this workspace, without a key too",
+        QueryPolicy::Closed => "let only the people here read this workspace",
     }
 }
 

@@ -82,9 +82,11 @@ pub fn describe(op: &Op) -> describe::Description {
             decision,
         } => {
             let title = match decision {
-                Decision::Take { role, .. } => format!("Let a linked network use {role} here"),
-                Decision::StopTaking { role } => format!("Let a network use {role} here no longer"),
-                Decision::Part => "Close every link to a network".to_owned(),
+                Decision::Take { role, .. } => format!("Let a linked workspace use {role} here"),
+                Decision::StopTaking { role } => {
+                    format!("Let a workspace use {role} here no longer")
+                }
+                Decision::Part => "Close every link to a workspace".to_owned(),
             };
             (title, vec![network(id)])
         }
@@ -103,7 +105,7 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::OpenLike { role, like } => {
             let like = like.iter().cloned().map(Value::Text).collect();
             (
-                format!("Let every network that uses a role here use {role} too"),
+                format!("Let every workspace that uses a role here use {role} too"),
                 vec![field("each that uses", Value::List(like))],
             )
         }
@@ -113,7 +115,7 @@ pub fn describe(op: &Op) -> describe::Description {
             op,
             deadline: until,
         } => (
-            format!("Send to {port} on another network"),
+            format!("Send to {port} on another workspace"),
             [
                 Some(link(to)),
                 Some(field("op", Value::bytes(op))),
@@ -131,7 +133,7 @@ pub fn describe(op: &Op) -> describe::Description {
             account,
             told: _,
         } => (
-            format!("Send to {port} on another network for account {account}"),
+            format!("Send to {port} on another workspace for account {account}"),
             [
                 Some(link(to)),
                 Some(field("account", Value::Account(*account))),
@@ -143,7 +145,7 @@ pub fn describe(op: &Op) -> describe::Description {
             .collect(),
         ),
         Op::Header { link: id, header } => (
-            "Take another network's header".to_owned(),
+            "Take another workspace's header".to_owned(),
             vec![
                 link(id),
                 kind(&header.kind),
@@ -181,7 +183,7 @@ pub fn describe(op: &Op) -> describe::Description {
             vec![link(id), field("relays", Value::count(relays.len() as u64))],
         ),
         Op::Halos { halos } => (
-            "Name this network's own halos".to_owned(),
+            "Name this workspace's own halos".to_owned(),
             vec![field("halos", Value::count(halos.len() as u64))],
         ),
         Op::Join {
@@ -216,15 +218,15 @@ pub fn describe(op: &Op) -> describe::Description {
         | Op::OpenDoor { roles, .. } => {
             let roles = roles.iter().cloned().map(Value::Text).collect();
             (
-                "Open the door to networks that join on proof".to_owned(),
+                "Open the door to workspaces that join on proof".to_owned(),
                 vec![field("roles", Value::List(roles))],
             )
         }
         Op::SetDoor { door } => {
             let title = match door {
-                Position::Shut => "Let no network connect that nobody here named",
-                Position::Ask => "Ask somebody here before another network connects",
-                Position::Open { .. } => "Let every network that asks connect",
+                Position::Shut => "Let no workspace connect that nobody here named",
+                Position::Ask => "Ask somebody here before another workspace connects",
+                Position::Open { .. } => "Let every workspace that asks connect",
             };
             let roles = match door {
                 Position::Open { roles, .. } => roles.clone(),
@@ -239,7 +241,7 @@ pub fn describe(op: &Op) -> describe::Description {
             roles,
             why,
         } => (
-            "Connect with another network by its address".to_owned(),
+            "Connect with another workspace by its address".to_owned(),
             vec![
                 field("address", Value::Text(address.clone())),
                 field("may use here", used(roles)),
@@ -249,14 +251,14 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Accept {
             network: id, roles, ..
         } => (
-            "Let another network connect and use apps here".to_owned(),
+            "Let another workspace connect and use apps here".to_owned(),
             vec![network(id), field("may use here", used(roles))],
         ),
         Op::Decline { network: id, .. } => (
-            "Turn down what another network asks for".to_owned(),
+            "Turn down what another workspace asks for".to_owned(),
             vec![network(id)],
         ),
-        Op::Refuse { network: id } => ("Keep a network out".to_owned(), vec![network(id)]),
+        Op::Refuse { network: id } => ("Keep a workspace out".to_owned(), vec![network(id)]),
         Op::AskToJoin {
             network: id,
             name,
@@ -273,25 +275,25 @@ pub fn describe(op: &Op) -> describe::Description {
             vec![network(id)],
         ),
         Op::Declined { link: id, .. } => (
-            "Keep that another network said no".to_owned(),
+            "Keep that another workspace said no".to_owned(),
             vec![link(id)],
         ),
         Op::Unreached {
             network: id, why, ..
         } => (
-            "Keep why another network was not reached".to_owned(),
+            "Keep why another workspace was not reached".to_owned(),
             vec![network(id), field("why", Value::Text(why.clone()))],
         ),
         Op::AskOwners { network: id, .. } => (
-            "Ask whoever holds this network's links about another network".to_owned(),
+            "Ask whoever holds this workspace's links about another workspace".to_owned(),
             vec![network(id)],
         ),
         Op::Voted { network: id, .. } => (
-            "Take how the vote about another network ended".to_owned(),
+            "Take how the vote about another workspace ended".to_owned(),
             vec![network(id)],
         ),
         Op::LookAgain { network: id } => (
-            "Look for another network once more".to_owned(),
+            "Look for another workspace once more".to_owned(),
             vec![network(id)],
         ),
         Op::Confirm { link: id, peer, .. } => (
@@ -299,7 +301,7 @@ pub fn describe(op: &Op) -> describe::Description {
             vec![link(id), field("its link", Value::count(*peer))],
         ),
         Op::Genesis { time, epoch_length } => (
-            "Keep this network's genesis for its relay's Join".to_owned(),
+            "Keep this workspace's genesis for its relay's Join".to_owned(),
             vec![
                 field("genesis time", Value::Time(*time)),
                 field("epoch length", Value::count(*epoch_length)),
@@ -309,7 +311,7 @@ pub fn describe(op: &Op) -> describe::Description {
             network: id,
             origin,
         } => (
-            "Link to a network this network's founding offered, asking its public node who speaks for it"
+            "Connect to a workspace offered at setup and ask its public computer who speaks for it"
                 .to_owned(),
             vec![network(id), field("origin", Value::Text(origin.clone()))],
         ),
@@ -325,7 +327,7 @@ pub fn describe(op: &Op) -> describe::Description {
             Vec::new(),
         ),
         Op::Link { network: id } => (
-            "Link to a network this network's founding offered".to_owned(),
+            "Connect to a workspace offered at setup".to_owned(),
             vec![network(id)],
         ),
         Op::SendAbout {
@@ -337,7 +339,7 @@ pub fn describe(op: &Op) -> describe::Description {
             told: _,
             about,
         } => (
-            format!("Send to {port} on another network for account {account}, with cards"),
+            format!("Send to {port} on another workspace for account {account}, with cards"),
             [
                 Some(link(to)),
                 Some(field("account", Value::Account(*account))),
@@ -359,7 +361,7 @@ pub fn describe(op: &Op) -> describe::Description {
             vec![link(id), field("height", Value::count(*height))],
         ),
         Op::Rows { link: id, rows } => (
-            "Take what another network's crosspond proves".to_owned(),
+            "Take what another workspace's crosspond proves".to_owned(),
             [link(id), field("height", Value::count(rows.height))]
                 .into_iter()
                 .chain(rows.rows.iter().map(|row| {
@@ -372,7 +374,7 @@ pub fn describe(op: &Op) -> describe::Description {
                 .collect(),
         ),
         Op::ServeRows { link: id, rows, .. } => (
-            "Keep that another network's blob requests were served, as an earlier build did"
+            "Keep that another workspace's blob requests were served, as an earlier build did"
                 .to_owned(),
             vec![
                 link(id),
@@ -394,7 +396,7 @@ pub fn describe(op: &Op) -> describe::Description {
             level,
             ..
         } => (
-            "Take what another network's crosspond reads".to_owned(),
+            "Take what another workspace's crosspond reads".to_owned(),
             vec![
                 link(id),
                 field("height", Value::count(*height)),
@@ -402,7 +404,7 @@ pub fn describe(op: &Op) -> describe::Description {
             ],
         ),
         Op::Spoken { role } => (
-            format!("Keep the versions of {role} this network speaks"),
+            format!("Keep the versions of {role} this workspace speaks"),
             Vec::new(),
         ),
         Op::Heard {
@@ -412,7 +414,7 @@ pub fn describe(op: &Op) -> describe::Description {
             height,
             ..
         } => (
-            format!("Take the versions of {role} another network speaks"),
+            format!("Take the versions of {role} another workspace speaks"),
             vec![
                 link(id),
                 field("versions", Value::count(versions.len() as u64)),
@@ -424,7 +426,10 @@ pub fn describe(op: &Op) -> describe::Description {
             port,
             blobs,
         } => (
-            format!("Offer {} blobs to another network for {port}", blobs.len()),
+            format!(
+                "Offer {} blobs to another workspace for {port}",
+                blobs.len()
+            ),
             vec![link(id)],
         ),
         Op::Withdraw {
@@ -441,7 +446,7 @@ pub fn describe(op: &Op) -> describe::Description {
             len,
             ..
         } => (
-            format!("Ask another network for a blob offered for {port}"),
+            format!("Ask another workspace for a blob offered for {port}"),
             vec![link(id), field("length", Value::count(*len))],
         ),
         Op::Claim { request } => (
@@ -451,7 +456,7 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Serve {
             link: id, asking, ..
         } => (
-            "Keep that another network's blob request was served, as an earlier build did"
+            "Keep that another workspace's blob request was served, as an earlier build did"
                 .to_owned(),
             vec![link(id), field("request", Value::count(asking.request))],
         ),
@@ -475,14 +480,16 @@ pub fn describe(op: &Op) -> describe::Description {
             role,
             versions,
         } => (
-            format!("Keep the versions of {role} told to another network, as an earlier build did"),
+            format!(
+                "Keep the versions of {role} told to another workspace, as an earlier build did"
+            ),
             vec![
                 link(id),
                 field("versions", Value::count(versions.len() as u64)),
             ],
         ),
         Op::Unspoken { link: id, role } => (
-            format!("Stop waiting to hear {role} from another network"),
+            format!("Stop waiting to hear {role} from another workspace"),
             vec![link(id)],
         ),
         Op::Period {
@@ -500,7 +507,8 @@ pub fn describe(op: &Op) -> describe::Description {
             vec![link(id)],
         ),
         Op::Meet => (
-            "Keep the coordinators this network's nodes meet at, as halo names them".to_owned(),
+            "Keep the coordinators this workspace's computers meet at, as halo names them"
+                .to_owned(),
             Vec::new(),
         ),
         Op::Meets {
@@ -509,7 +517,7 @@ pub fn describe(op: &Op) -> describe::Description {
             meeting,
             ..
         } => (
-            "Take the coordinators another network's nodes meet at".to_owned(),
+            "Take the coordinators another workspace's computers meet at".to_owned(),
             vec![
                 link(id),
                 field("height", Value::count(*height)),
@@ -538,7 +546,7 @@ pub fn describe(op: &Op) -> describe::Description {
             met,
         } => (
             match met {
-                Some(_) => "Keep the letter formats another network's relay knows".to_owned(),
+                Some(_) => "Keep the letter formats another workspace's relay knows".to_owned(),
                 None => "Keep that a link's ends know no letter format in common".to_owned(),
             },
             vec![
@@ -561,7 +569,7 @@ pub fn describe(op: &Op) -> describe::Description {
             ],
         ),
         Op::Learn { link: id, role } => (
-            format!("Ask another network what it speaks in {role}"),
+            format!("Ask another workspace what it speaks in {role}"),
             vec![link(id)],
         ),
         Op::Recorded {
@@ -569,7 +577,7 @@ pub fn describe(op: &Op) -> describe::Description {
             version,
             record,
         } => (
-            "Keep the record of a protocol version another network speaks".to_owned(),
+            "Keep the record of a protocol version another workspace speaks".to_owned(),
             vec![
                 link(id),
                 field("version", Value::Text(abi::hex(version.as_slice()))),
@@ -582,7 +590,7 @@ pub fn describe(op: &Op) -> describe::Description {
             rows,
             ..
         } => (
-            "Take how another network reads, meets and relays".to_owned(),
+            "Take how another workspace reads, meets and relays".to_owned(),
             vec![
                 link(id),
                 field("height", Value::count(*height)),
@@ -590,7 +598,7 @@ pub fn describe(op: &Op) -> describe::Description {
             ],
         ),
         Op::Stand { link: id } => (
-            "Tell a link's other end how this network reads, meets and relays".to_owned(),
+            "Tell a link's other end how this workspace reads, meets and relays".to_owned(),
             vec![link(id)],
         ),
         Op::Stuck { link: id, way, why } => (
@@ -619,22 +627,24 @@ pub fn describe(op: &Op) -> describe::Description {
             vec![link(id)],
         ),
         Op::Unpaired { link: id } => (
-            "Keep that no link of another network is paired with a closed one".to_owned(),
+            "Keep that no link of another workspace is paired with a closed one".to_owned(),
             vec![link(id)],
         ),
         Op::BringCard { account, .. } => (
-            "Bring linked networks an account's new card".to_owned(),
+            "Bring linked workspaces an account's new card".to_owned(),
             vec![field("account", Value::Account(*account))],
         ),
         Op::Run {
             link: id, account, ..
         } => (
-            "Run a linked network's packet".to_owned(),
+            "Run a linked workspace's packet".to_owned(),
             vec![link(id), field("account", Value::Account(*account))],
         ),
-        Op::Ended { link: id, .. } => ("Bring a linked network an end".to_owned(), vec![link(id)]),
+        Op::Ended { link: id, .. } => {
+            ("Bring a linked workspace an end".to_owned(), vec![link(id)])
+        }
         Op::BringCards { link: id, .. } => (
-            "Bring a linked network the cards that changed".to_owned(),
+            "Bring a linked workspace the cards that changed".to_owned(),
             vec![link(id)],
         ),
         Op::Later { message } => (
@@ -653,11 +663,11 @@ pub fn describe(op: &Op) -> describe::Description {
             vec![link(id), field("port", Value::Text(port.clone()))],
         ),
         Op::Told { link: id, .. } => (
-            "Tell another network the letter formats this one reads".to_owned(),
+            "Tell another workspace the letter formats this one reads".to_owned(),
             vec![link(id)],
         ),
         Op::Unrecorded { link: id, version } => (
-            "Keep that another network holds no record of a protocol version".to_owned(),
+            "Keep that another workspace holds no record of a protocol version".to_owned(),
             vec![
                 link(id),
                 field("version", Value::Text(abi::hex(version.as_slice()))),

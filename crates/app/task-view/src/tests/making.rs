@@ -587,7 +587,7 @@ fn a_reader_with_no_account_is_offered_nothing_to_change() {
     asked_to_make(&mut cx, 9, "Task");
     has(
         &cx,
-        &["You need an account on this network to make a task."],
+        &["You need an account on this workspace to make a task."],
     );
     type_in(&mut cx, "task-new-title", "Book the ferry");
     cx.simulate_submit("task-new-title");
@@ -606,7 +606,7 @@ fn an_ask_that_comes_before_the_app_tells_who_reads_is_made_by_them() {
     asked_to_make(&mut cx, 5, "Task");
     lacks(
         &cx,
-        &["You need an account on this network to make a task."],
+        &["You need an account on this workspace to make a task."],
     );
     cx.host().stream::<HostSession>().send(Session {
         chain_id: "example#0a1b2c3d".into(),

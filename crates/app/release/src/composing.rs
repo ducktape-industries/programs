@@ -96,7 +96,7 @@ impl Met {
 }
 
 /// What the note of a vote opens with where something in it may be older than what runs.
-const MAY_BE_OLDER: &str = "This may be older than what runs here, so it is asked for apart from the rest. Older code may not read what newer code has kept, and what this network changed for itself would be gone.";
+const MAY_BE_OLDER: &str = "This may be older than what runs here, so it is asked for apart from the rest. Older code may not read what newer code has kept, and what this workspace changed for itself would be gone.";
 
 /// An update to have the validators asked for, the arrivals it holds, each with the code whose place it
 /// takes, and which of its programs may be older than what runs, by why.

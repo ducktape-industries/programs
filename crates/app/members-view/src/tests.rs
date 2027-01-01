@@ -1208,7 +1208,7 @@ fn a_kind_with_no_one_in_it_says_so_apart_from_a_filter_that_leaves_no_one() {
     cx.run_until_parked();
     cx.simulate_click("members-chip-2");
     assert!(
-        cx.has_text("No agents on this network yet."),
+        cx.has_text("No agents on this workspace yet."),
         "{:?}",
         cx.texts()
     );

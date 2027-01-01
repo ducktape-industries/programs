@@ -15,7 +15,7 @@ conversation of its own.
 | `cancelled` | it will not be done |
 
 Any account may open a task or change one, and everyone on the network reads it, but for one kept in a
-Personal Workspace. An agent made its owner starts on it by itself. A person made its owner finds it in
+personal folder. An agent made its owner starts on it by itself. A person made its owner finds it in
 their list, and no phone rings.
 
 Ops and queries stand here as `network_call` and `network_query` take them; `network_schema` has an
@@ -303,12 +303,12 @@ Open a finished one again only when what it was for turned out not to be so.
 
 ## Keep a task to one person
 
-A task filed in somebody's Personal Workspace is read and changed by that person alone: every op and
+A task filed in somebody's personal folder is read and changed by that person alone: every op and
 query that names it refuses anyone else, lists leave it out, its link says nothing, and its conversation
 is theirs. Only a task they opened themselves goes in, one they asked for and own and nobody else has
 touched. So you cannot make one for them. Everyone reads what you open, its title and NOW too, even under
 a private page. Tell them to make it in the app: `New task` on the Tasks screen, then file it in their
-Personal Workspace.
+personal folder.
 
 ## What it announces
 
@@ -384,7 +384,7 @@ None: tasks number from 1.
 Task answers the trait `resource` for kind `task` and id `<n>` (`src/by_trait.rs`); nothing is registered, and at init and as its code is upgraded it says only that it keeps links to messages (messaging `KeepsLinks`):
 
 - `access.rules` gives the words for every task. `keeps_to` answers the place in `oi/` by its program's current name, or nothing. Whoever runs an agent asks that place for its own rules as the agent starts a turn (harness README, “A room's rules and the network's context”).
-- `access`: anyone reads it, and posting is `Anyone` while the task is open, `Closed` once it is done or cancelled. That status is the one owner of whether the conversation is closed; `admits` is asked who posts only for a task kept in a Personal Workspace (below). Its owner hears the whole of it (`Level::All`), unless the owner chose otherwise there. With threads off (the default; `SetThreads` turns them on), a task's conversation is one discussion, and harness's turn rule (harness README) hands a person's untagged post there to the last agent that wrote there unless it turned the place `Off`, else to the agent bound there, else to the owner; with threads on, its top level is a room where the agent bound there answers first, then a listener (the one that answered there last, else the first to listen), then the last agent that wrote there, then the owner.
+- `access`: anyone reads it, and posting is `Anyone` while the task is open, `Closed` once it is done or cancelled. That status is the one owner of whether the conversation is closed; `admits` is asked who posts only for a task kept in a personal folder (below). Its owner hears the whole of it (`Level::All`), unless the owner chose otherwise there. With threads off (the default; `SetThreads` turns them on), a task's conversation is one discussion, and harness's turn rule (harness README) hands a person's untagged post there to the last agent that wrote there unless it turned the place `Off`, else to the agent bound there, else to the owner; with threads on, its top level is a room where the agent bound there answers first, then a listener (the one that answered there last, else the first to listen), then the last agent that wrote there, then the owner.
 - `describe`: the task's title and the path `[n]`; a link's tail `[n]` names the task's conversation and `[n, seq]` a message in it.
 - `links`: the tasks that link the messages of a conversation (`lg/`).
 - `taken_in`: the open tasks that link a place (`kl/`), whose conversation takes in what is said there, so whoever works at the task hears it. A finished task takes nothing in, nor is a kept one told of.
@@ -409,12 +409,12 @@ Every task opened, by `Open`, `OpenUnder` or `OpenSized`, is registered for ever
 
 ## Who reads a kept task
 
-A task filed in an account's Personal Workspace (a kept folder of the program filling the hierarchy role, `crates/app/hierarchy/README.md`) is read and changed by that account alone. Which tasks sit there is the workspace's fact, and who alone reads a task is task's: when a task goes in or comes out, the workspace tells task whom it is kept for (the `personal` trait's `kept`) and task writes a row of its own (`personal_trait::keeping`, `keeper/`), which the one boundary every op and query passes reads (`src/kept.rs`), for every task an op or query names and for every row of a list. So a change of the hierarchy role, or an empty one, opens no task. `keepers-learned` says how far task has read what was filed before it kept rows: each op learns the next twenty, and a task not learned yet is asked of the workspace, or, with no program in the role to ask, read by the chain alone.
+A task filed in an account's personal folder (a kept folder of the program filling the hierarchy role, `crates/app/hierarchy/README.md`) is read and changed by that account alone. Which tasks sit there is the workspace's fact, and who alone reads a task is task's: when a task goes in or comes out, the workspace tells task whom it is kept for (the `personal` trait's `kept`) and task writes a row of its own (`personal_trait::keeping`, `keeper/`), which the one boundary every op and query passes reads (`src/kept.rs`), for every task an op or query names and for every row of a list. So a change of the hierarchy role, or an empty one, opens no task. `keepers-learned` says how far task has read what was filed before it kept rows: each op learns the next twenty, and a task not learned yet is asked of the workspace, or, with no program in the role to ask, read by the chain alone.
 
 - Queries naming a kept task (`Task`, `Brief`, `Steps`, `NewestSteps`, `LinkStamps`, `Participants`, `KindedLinks`, `KindedLinksOf`, `Stages`) refuse anyone but its owner; the listings (`River`, `Involved`, `Finished`, `NewestInStatus`, `Unfinished`, `Numbered`, `Candidates`, `Waits`, `Holds`, `Recommendations`, `KeptOpen`, `AwaitedBy`, `ParticipantsOf`, `Sizes`) leave it out for anyone else, and `Linking`, which conversations asks for all its readers at once, leaves it out for its owner too; its link label reads as none, and so does its progress, which it announces nothing of but the move in or out. A query is read for the account its key acts as, else reads as (identity-role `Reading`); the chain itself reads everything.
 - Ops naming a kept task (`SetNow`, `SetStatus`, `Assign`, `Retitle`, `Link`, `Unlink`, `Note`, `SetBrief`, `WriteBrief`, `SetLinkKind`, `Hand`, `Await`, `AwaitAlso`, `Hold`, `Clear`, `Recommend`, `Answer`, `KeepOpen`, `SetStages`, `WriteStages`, `ReachStage`, `ReachNamedStage`, `SetSize`) refuse anyone but its owner.
 - `access` answers `Readers::Peers([owner])` and posting `Asked`, and `admits` lets the owner alone post, so its conversation is shown to and posted in by the owner alone. These two answer the owner and every program that asks for itself, since one told of no such task would take what it knows of it for anyone's to read (harness, what an agent did there); `LinkStandings` answers the owner and the program filling the hierarchy role, which leaves a finished one out of the owner's folder; `describe` answers the owner and the program filling the `messaging` role. Conversations shows the title to the task's readers alone, and answers anyone who may read, post and hear, so which account keeps a task is visible and its title is not; the hierarchy role tells task when the task goes in or comes out, and task tells messaging that who reads it changed.
-- It implements the `personal` trait (`src/by_trait.rs`), whose `is_alone` answers whether the task may go into that account's Personal Workspace: the account asked for it, owns it and is the only account in its participants (everyone who changed it), so moving it in cuts no one off from a task of theirs.
+- It implements the `personal` trait (`src/by_trait.rs`), whose `is_alone` answers whether the task may go into that account's personal folder: the account asked for it, owns it and is the only account in its participants (everyone who changed it), so moving it in cuts no one off from a task of theirs.
 
 Not handled: `Counts` still counts a kept task in its status; the owner may assign a kept task to another account, who then cannot read it until it comes out; a program relaying answers reads as its own account.
 
@@ -478,7 +478,7 @@ and how to ask again if needed. The old `wr/` recommendations are removed.
 
 Each task is announced at the subscriptions role at its own address, in the words of what was asked for (`crates/app/subscriptions/README.md`); which kind says what stands under "What it announces". `ended` and `withdrawn` settle and close the address, and `withdrawn` asks as well.
 
-Each but `asked` and `progress` names who did it. A task somebody opens for themselves, or with nobody on it, was asked of nobody yet, so nothing is announced of it as it is opened: it may still go into a Personal Workspace, and whoever hears of it would have its title by then (chat writes it down in a room that hears task). Once another is to do it two accounts take part for good, and `is_alone` never lets it in, so what `asked` announces everyone may read from then on. One that was only `started` by its own owner may still go in: nothing is announced of it from then on, so as it goes in it is announced once more, as `progress` that closes the address, and nothing that began goes on counting. One that comes out with another as its owner is `asked` as it does. A reader words `status` and what is over by how the task stands (Now, `crates/sdk/newest-view`): a task under way a person does stands as waiting on that person, and nobody who began it did that.
+Each but `asked` and `progress` names who did it. A task somebody opens for themselves, or with nobody on it, was asked of nobody yet, so nothing is announced of it as it is opened: it may still go into a personal folder, and whoever hears of it would have its title by then (chat writes it down in a room that hears task). Once another is to do it two accounts take part for good, and `is_alone` never lets it in, so what `asked` announces everyone may read from then on. One that was only `started` by its own owner may still go in: nothing is announced of it from then on, so as it goes in it is announced once more, as `progress` that closes the address, and nothing that began goes on counting. One that comes out with another as its owner is `asked` as it does. A reader words `status` and what is over by how the task stands (Now, `crates/sdk/newest-view`): a task under way a person does stands as waiting on that person, and nobody who began it did that.
 
 ## Whom a write tells
 

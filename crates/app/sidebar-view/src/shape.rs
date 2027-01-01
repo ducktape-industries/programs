@@ -1,7 +1,7 @@
 //! The sidebar's own shape in the view's store, apart per device, network and account: the way picked,
-//! what was unfolded or folded in Workspace and Resources, Desk's fold and height and what it stood as,
+//! what was unfolded or folded in Folders and Resources, Desk's fold and height and what it stood as,
 //! whether something waited on the reader, the apps last opened and what
-//! Workspace's entries were called. Read once as the view starts or a new account is seated. Beside it
+//! the folder tree's entries were called. Read once as the view starts or a new account is seated. Beside it
 //! stands what was in front last (`lately.rs`), which only an empty tab reads.
 use std::collections::BTreeSet;
 

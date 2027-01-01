@@ -39,7 +39,7 @@ fn each_row_says_its_state_where_it_is_and_what_it_signed() {
         [
             "abcd",
             "In sync",
-            "this node · 10.0.0.1:4000 · signed 4,200",
+            "connected computer · 10.0.0.1:4000 · signed 4,200",
             say!(on_no_account)
         ]
     );
@@ -88,7 +88,7 @@ fn a_node_that_is_not_voting_says_so() {
         for index in 0..3 {
             assert_eq!(row(&cx, index)[1], "—", "row {index}");
         }
-        assert!(row(&cx, marked)[2].starts_with("this node"));
+        assert!(row(&cx, marked)[2].starts_with("connected computer"));
         assert!(!cx.has_text("Quiet") && !shows(&cx, "signed"));
     }
 }
@@ -175,7 +175,7 @@ fn a_closed_head_stream_explicitly_marks_live_updates_unavailable() {
     heads.close();
     cx.run_until_parked();
     assert!(cx.has_text("Not live") && reads_aloud(cx.root(), "4,200"));
-    let unavailable = "Live updates unavailable: The node stopped sending them";
+    let unavailable = "Live updates unavailable: The computer stopped sending them";
     assert!(cx.has_text(unavailable));
     let mut quiet = Vec::new();
     quiet_status_dots(&cx, cx.find("nodes-list").expect("the list"), &mut quiet);

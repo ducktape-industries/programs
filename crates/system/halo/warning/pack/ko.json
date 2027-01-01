@@ -8,32 +8,32 @@
     "이 컴퓨터에 있는 모든 앱의 로그에 적용되며, 컴퓨터 화면에서 언제든 거둘 수 있습니다."
   ],
   "everyone_sees_what_was_read": [
-    "What is read is then there for everyone in this network to see, and can't be deleted.",
-    "읽은 내용은 모든 네트워크 구성원이 볼 수 있고 삭제할 수 없습니다."
+    "What is read is then there for everyone in this workspace to see, and can't be deleted.",
+    "읽은 내용은 모든 워크스페이스 구성원이 볼 수 있고 삭제할 수 없습니다."
   ],
   "it_can_act_in_blobs": [
-    "It can act in Blobs, where this network keeps large files, as this computer.",
-    "네트워크의 큰 파일을 보관하는 Blobs에서 이 컴퓨터의 이름으로 행동할 수 있습니다."
+    "It can act in Blobs, where this workspace keeps large files, as this computer.",
+    "워크스페이스의 큰 파일을 보관하는 Blobs에서 이 컴퓨터의 이름으로 행동할 수 있습니다."
   ],
   "it_can_act_in_program": [
     "It can act in {program} as this computer.",
     "{program} 앱에서 이 컴퓨터의 이름으로 행동할 수 있습니다."
   ],
   "it_can_connect_outside": [
-    "It can connect to computers outside this network, and they learn this computer's internet address.",
-    "네트워크 밖의 컴퓨터와 연결할 수 있고, 그 컴퓨터는 이 컴퓨터의 인터넷 주소를 알게 됩니다."
+    "It can connect to computers outside this workspace, and they learn this computer's internet address.",
+    "워크스페이스 밖의 컴퓨터와 연결할 수 있고, 그 컴퓨터는 이 컴퓨터의 인터넷 주소를 알게 됩니다."
   ],
   "it_can_connect_to_computers": [
     "It can connect to other computers, and they to it, directly.",
     "다른 컴퓨터와 직접 연결할 수 있습니다."
   ],
   "it_can_do_all_in_its_name": [
-    "It can act in any app of this network as this computer, connect to any other computer, which then learns this one's internet address, and put files from there on this network, where everyone in it can read them.",
-    "네트워크의 모든 앱에서 이 컴퓨터의 이름으로 행동하고, 이 컴퓨터의 파일을 모든 구성원이 읽을 수 있게 네트워크에 올릴 수 있습니다. 다른 어떤 컴퓨터와도 연결할 수 있고, 그 컴퓨터는 이 컴퓨터의 인터넷 주소를 알게 됩니다."
+    "It can act in any app of this workspace as this computer, connect to any other computer, which then learns this one's internet address, and put files from there on this workspace, where everyone in it can read them.",
+    "워크스페이스의 모든 앱에서 이 컴퓨터의 이름으로 행동하고, 이 컴퓨터의 파일을 모든 구성원이 읽을 수 있게 워크스페이스에 올릴 수 있습니다. 다른 어떤 컴퓨터와도 연결할 수 있고, 그 컴퓨터는 이 컴퓨터의 인터넷 주소를 알게 됩니다."
   ],
   "it_can_do_what_has_no_words": [
-    "It can do something this network has no words for yet.",
-    "이 네트워크에서 아직 설명을 제공하지 않는 권한도 부여됩니다."
+    "It can do something this workspace has no words for yet.",
+    "이 워크스페이스에서 아직 설명을 제공하지 않는 권한도 부여됩니다."
   ],
   "it_can_keep_files_in_folder": [
     "It can keep files in a folder of its own.",
@@ -48,8 +48,8 @@
     "마우스와 키보드를 조작할 수 있습니다."
   ],
   "it_can_put_files_on_network": [
-    "It can put files from there on this network, where everyone in it can read them.",
-    "이 컴퓨터의 파일을 모든 구성원이 읽을 수 있게 네트워크에 올릴 수 있습니다."
+    "It can put files from there on this workspace, where everyone in it can read them.",
+    "이 컴퓨터의 파일을 모든 구성원이 읽을 수 있게 워크스페이스에 올릴 수 있습니다."
   ],
   "it_can_reach_one_place": [
     "On its own network, it can reach {place} and nothing else.",
@@ -128,16 +128,16 @@
     "명령이 {folder} 안의 모든 파일도 읽을 수 있습니다."
   ],
   "let_everyone_use_a_program": [
-    "Let everyone in this network use the program in slot {slot} of your computer?",
-    "모든 네트워크 구성원에게 내 컴퓨터의 {slot}번 슬롯에 있는 앱을 공유할까요?"
+    "Let everyone in this workspace use the program in slot {slot} of your computer?",
+    "모든 워크스페이스 구성원에게 내 컴퓨터의 {slot}번 슬롯에 있는 앱을 공유할까요?"
   ],
   "let_everyone_use_computer": [
-    "Let everyone in this network use your computer?",
-    "모든 네트워크 구성원이 내 컴퓨터를 사용하도록 허용할까요?"
+    "Let everyone in this workspace use your computer?",
+    "모든 워크스페이스 구성원이 내 컴퓨터를 사용하도록 허용할까요?"
   ],
   "let_everyone_use_program": [
-    "Let everyone in this network use {program} on your computer?",
-    "모든 네트워크 구성원이 내 컴퓨터에서 {program} 앱을 사용하도록 허용할까요?"
+    "Let everyone in this workspace use {program} on your computer?",
+    "모든 워크스페이스 구성원이 내 컴퓨터에서 {program} 앱을 사용하도록 허용할까요?"
   ],
   "let_people_read_logs_there": [
     "Let {people} read the logs of the apps on your computer?",
@@ -176,8 +176,8 @@
     "컴퓨터: {computer}"
   ],
   "what_it_writes_carries_its_name": [
-    "The computer is {computer}, and what the app writes to this network carries its name.",
-    "컴퓨터: {computer}. 앱이 네트워크에 쓰는 것은 이 컴퓨터의 이름으로 남습니다."
+    "The computer is {computer}, and what the app writes to this workspace carries its name.",
+    "컴퓨터: {computer}. 앱이 워크스페이스에 쓰는 것은 이 컴퓨터의 이름으로 남습니다."
   ],
   "who_may_run_commands_can": [
     "Where one of them can run commands, everyone can have it run some.",

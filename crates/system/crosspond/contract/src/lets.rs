@@ -106,31 +106,31 @@ pub const IN_WORDS: [InWords; 5] = [
     InWords {
         role: "crosspond/messaging",
         title: "Messages",
-        says: "One channel both networks share, and the agents who are in it.",
+        says: "One channel both workspaces share, and the agents who are in it.",
         one_sided: false,
     },
     InWords {
         role: "crosspond/forge-sync",
         title: "Repositories",
-        says: "Copies of the ones picked for that network, and nothing before that.",
+        says: "Copies of the ones picked for that workspace, and nothing before that.",
         one_sided: false,
     },
     InWords {
         role: "crosspond/release",
         title: "App updates",
-        says: "New versions of the apps this network releases.",
+        says: "New versions of the apps this workspace releases.",
         one_sided: false,
     },
     InWords {
         role: "push",
         title: "Phone notifications",
-        says: "Its notices reach phones through this network’s sender.",
+        says: "Its notices reach phones through this workspace’s sender.",
         one_sided: true,
     },
     InWords {
         role: "crosspond/profile",
         title: "Logo",
-        says: "The two networks show each other’s logo.",
+        says: "The two workspaces show each other’s logo.",
         one_sided: false,
     },
 ];

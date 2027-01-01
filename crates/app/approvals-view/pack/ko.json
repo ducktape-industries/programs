@@ -268,8 +268,8 @@
     "아직 답한 요청이 없습니다"
   ],
   "no_program_fills_role_role": [
-    "No program fills the {role} role on this network.",
-    "이 네트워크에는 {role} 역할을 맡은 프로그램이 없습니다."
+    "No program fills the {role} role on this workspace.",
+    "이 워크스페이스에는 {role} 역할을 맡은 프로그램이 없습니다."
   ],
   "no_program_runs_under_name": [
     "No program runs under the name the op names.",
@@ -524,8 +524,8 @@
     "아직 이 기기에서 승인하도록 설정하지 않았습니다. 설정의 ‘본인 확인’에서 허용하거나 다음 중 하나로 승인하세요: {keys}."
   ],
   "this_network_holds_no_approval": [
-    "This network holds no approval request by that number.",
-    "이 네트워크에 그 번호의 승인 요청이 없습니다."
+    "This workspace holds no approval request by that number.",
+    "이 워크스페이스에 그 번호의 승인 요청이 없습니다."
   ],
   "tick_count_alike_what": [
     "Tick {count} alike: {what}",
@@ -560,12 +560,12 @@
     "승인됨"
   ],
   "vote_passed_and_its_op": [
-    "approved, and the network refused it: {why}",
-    "승인됐지만 네트워크가 거부함: {why}"
+    "approved, and the workspace refused it: {why}",
+    "승인됐지만 워크스페이스가 거부함: {why}"
   ],
   "vote_passed_and_network_refused": [
-    "This was approved, and the network refused it: {why}",
-    "승인됐지만 네트워크가 거부했습니다: {why}"
+    "This was approved, and the workspace refused it: {why}",
+    "승인됐지만 워크스페이스가 거부했습니다: {why}"
   ],
   "waiting": [
     "Waiting",
@@ -632,7 +632,7 @@
     "예"
   ],
   "your_vote": [
-    "Network change",
-    "네트워크 변경"
+    "Workspace change",
+    "워크스페이스 변경"
   ]
 }

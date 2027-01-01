@@ -247,7 +247,7 @@ pub fn describe(op: &Op) -> describe::Description {
             (title.into(), vec![prefix])
         }
         Op::NameOwners { group: id } => (
-            "Name the group that owns this network".into(),
+            "Name the group that owns this workspace".into(),
             vec![group(id)],
         ),
         Op::CarryOn => (

@@ -47,7 +47,7 @@ fn pick_the_newest(cx: &mut TestAppContext) {
 #[test]
 fn slow_block_phases_and_transaction_follow_the_shared_selection_on_phone() {
     let mut cx = measuring();
-    assert!(cx.has_text("Pick a column to see how this node processed it."));
+    assert!(cx.has_text("Pick a column to see how the connected computer processed it."));
     pick_the_newest(&mut cx);
     let detail = texts_of(&cx, "nodes-processing-detail").join(" ");
     assert!(detail.contains("Height 4,200 · processing 2000 ms"));
@@ -66,7 +66,7 @@ fn slow_block_phases_and_transaction_follow_the_shared_selection_on_phone() {
     click(&mut cx, "nodes-slowest-transaction");
     assert_eq!(cx.host().requests::<ClipboardWrite>(), ["abcdef"]);
     click(&mut cx, "nodes-point-previous");
-    assert!(cx.has_text("This node remembers no processing of the column picked."));
+    assert!(cx.has_text("The connected computer remembers no processing of the column picked."));
     cx.simulate_touch(true);
     cx.simulate_resize(390., 844.);
     cx.run_until_parked();

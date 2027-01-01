@@ -120,7 +120,7 @@ pub fn describe(op: &Op) -> describe::Description {
             fields.extend(over.map(|over| field("in place of", Value::count(over))));
             ("Propose something to keep", fields)
         }
-        Op::Agree { promise } => ("Agree to a promise for the network", of(promise)),
+        Op::Agree { promise } => ("Agree to a promise for the workspace", of(promise)),
         Op::End { promise } => ("End a promise", of(promise)),
         Op::Report {
             promise,

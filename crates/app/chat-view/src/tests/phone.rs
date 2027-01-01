@@ -181,7 +181,7 @@ fn without_a_node_the_rooms_page_says_so() {
     cx.simulate_touch(true);
     cx.host().stream::<HostSession>().send(Session::default());
     cx.run_until_parked();
-    assert!(cx.has_text("Not connected to a node."));
+    assert!(cx.has_text("Not connected to a computer."));
     assert!(cx.find("chat-rooms-search").is_some());
     assert_eq!(cx.back_handler(), None);
 }

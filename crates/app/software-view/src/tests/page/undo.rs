@@ -32,7 +32,7 @@ fn the_last_update_is_undone_by_a_vote_one_press_starts_and_not_offered_again() 
         reads(
             &cx,
             &[
-                "Up to date with what this node offers.",
+                "Up to date with what the connected computer offers.",
                 "Last update",
                 "today, 3:39 PM",
                 say!(if_this_version_does_not),

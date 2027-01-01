@@ -25,7 +25,7 @@
   ],
   "egress_which_opens_web_pages_for": [
     "Web access, which opens web pages for agents, does not run here.",
-    "이 네트워크에서는 에이전트의 웹 접근을 담당하는 ‘웹 접근’ 앱이 실행되지 않습니다."
+    "이 워크스페이스에서는 에이전트의 웹 접근을 담당하는 ‘웹 접근’ 앱이 실행되지 않습니다."
   ],
   "open_egress_in_software": [
     "Open Web access in Software",
@@ -44,8 +44,8 @@
     "웹 접근 켜기 요청"
   ],
   "services_someone_registered_still_reach": [
-    "Services someone registered still reach the web. Taking a computer’s web permission away on the Nodes page stops them there.",
-    "등록된 서비스는 계속 웹에 접속할 수 있습니다. ‘노드’에서 컴퓨터의 웹 권한을 해제하면 해당 컴퓨터에서는 접속할 수 없습니다."
+    "Services someone registered still reach the web. Taking a computer’s web permission away on the Computers page stops them there.",
+    "등록된 서비스는 계속 웹에 접속할 수 있습니다. ‘컴퓨터’에서 컴퓨터의 웹 권한을 해제하면 해당 컴퓨터에서는 접속할 수 없습니다."
   ],
   "start_vote_to_turn_it": [
     "Ask to turn it off",

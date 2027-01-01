@@ -1,4 +1,4 @@
-//! Both room lists project the visible channels onto Workspace's mixed top level. A folder
+//! Both room lists project the visible channels onto the folder tree's mixed top level. A folder
 //! groups its direct rooms by name. Other channels keep chat's order and DMs come last. What the
 //! screen draws of it is laid out in `laid.rs`.
 use std::collections::BTreeMap;
@@ -67,7 +67,7 @@ impl Chat {
         channels.map(|info| info.channel.id.clone()).collect()
     }
 
-    /// `channels` in Workspace's order: each room it files in no folder by itself, and each folder with
+    /// `channels` in the folder tree's order: each room it files in no folder by itself, and each folder with
     /// its rooms by name.
     pub(crate) fn groups<'a>(&self, channels: &[&'a ChannelInfo]) -> Vec<Group<'a, '_>> {
         let mut filed = BTreeMap::new();

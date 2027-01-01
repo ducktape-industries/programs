@@ -239,7 +239,7 @@ const HOW: &str = as_is!(
 /// What an agent is asked for a new promise, with all it needs to begin.
 pub(crate) fn asks_for_one(sentence: &str) -> String {
     as_is!(
-        "Please propose this as a promise this network keeps: {sentence}\n\n{how} Send Propose, \
+        "Please propose this as a promise this workspace keeps: {sentence}\n\n{how} Send Propose, \
          then tell me here in a sentence or two what it will count, and link it.",
         how = HOW
     )

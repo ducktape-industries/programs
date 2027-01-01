@@ -86,7 +86,7 @@ fn a_result_whose_blob_could_not_be_read_says_why_and_is_asked_again_once_its_th
     let why = "Could not read this result: the read was dropped";
     assert!(cx.has_text(why), "{:?}", cx.texts());
     assert!(
-        !cx.has_text("The network no longer holds this result"),
+        !cx.has_text("The workspace no longer holds this result"),
         "{:?}",
         cx.texts()
     );

@@ -349,7 +349,7 @@ fn a_pick_that_may_have_landed_or_was_declined_is_not_said_to_have_failed() {
     });
     owner.lets_in("mina", mina);
     let in_doubt = "This may have gone through: no answer came back. \
-        What you see is read again from the node.";
+        What you see is read again from the computer.";
     owner.says_here(in_doubt);
     owner.presses("secret-delete");
     owner.presses("secret-delete-yes");

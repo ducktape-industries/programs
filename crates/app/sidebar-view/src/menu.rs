@@ -130,7 +130,7 @@ pub(crate) struct Menu {
 
 /// What a menu is opened on: a workspace folder (none for the + menu), an item's line, a program in
 /// Resources, a row of Desk, a group's head there, the groups a row of Desk may go in, or a line let go out of a
-/// Personal Workspace with where.
+/// personal folder with where.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Target {
     Folder(Option<u64>),

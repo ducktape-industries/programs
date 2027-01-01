@@ -49,7 +49,7 @@ fn one_press_runs_it_tries_the_place_and_asks_for_it_once() {
 
 #[test]
 fn the_press_that_adds_a_storage_lets_it_do_what_it_asks_for_there() {
-    let asks_for = "Running it on your node lets it use the internet and keep files in a folder of \
+    let asks_for = "Running it on your computer lets it use the internet and keep files in a folder of \
                     its own there. You are asked first.";
     for stands_there in [false, true] {
         let (mut cx, world, _) = shown(World {
@@ -75,8 +75,8 @@ fn the_press_that_adds_a_storage_lets_it_do_what_it_asks_for_there() {
 
 #[test]
 fn the_press_names_each_part_where_the_network_asks_an_owner_for_each() {
-    let asks_for = "Running it on your node lets it use the internet, keep files in a folder of its own and \
-                    write to the network as that computer there. You are asked first.";
+    let asks_for = "Running it on your computer lets it use the internet, keep files in a folder of its own and \
+                    write to the workspace as that computer there. You are asked first.";
     let (mut cx, world, _) = shown(World {
         asks: vec![Grant::Http, Grant::Workdir],
         by_parts: true,

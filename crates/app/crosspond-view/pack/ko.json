@@ -28,8 +28,8 @@
     "앱 업데이트"
   ],
   "app_updates_say": [
-    "New versions of the apps this network releases.",
-    "이 네트워크가 내놓은 앱의 새 버전입니다."
+    "New versions of the apps this workspace releases.",
+    "이 워크스페이스가 내놓은 앱의 새 버전입니다."
   ],
   "apps_asked": [
     "{apps} asked",
@@ -76,32 +76,32 @@
     "연결과 함께 닫힘"
   ],
   "compare_the_id": [
-    "Anyone can call a network {name}. To be sure it’s them, ask somebody there to read you this id from their own Crosspond, under Who can connect.",
-    "{name, particle, 이라는/라는} 이름은 누구나 붙일 수 있습니다. 확실히 하려면 그쪽 사람에게 그쪽 Crosspond의 ‘연결할 수 있는 네트워크’에 나온 ID를 읽어 달라고 하세요."
+    "Anyone can call a workspace {name}. To be sure it’s them, ask somebody there to read you this id from their own Crosspond, under Who can connect.",
+    "{name, particle, 이라는/라는} 이름은 누구나 붙일 수 있습니다. 확실히 하려면 그쪽 사람에게 그쪽 Crosspond의 ‘연결할 수 있는 워크스페이스’에 나온 ID를 읽어 달라고 하세요."
   ],
   "connect_by_link_or_give_yours": [
     "Connect with one by its link, or give {network}’s link to somebody there.",
-    "상대 네트워크의 링크로 연결하거나, {network}의 링크를 그쪽 사람에게 주세요."
+    "상대 워크스페이스의 링크로 연결하거나, {network}의 링크를 그쪽 사람에게 주세요."
   ],
   "connect_more": [
     "Connect…",
     "연결…"
   ],
   "connect_with_a_network": [
-    "Connect with a network",
-    "네트워크와 연결"
+    "Connect with a workspace",
+    "워크스페이스와 연결"
   ],
   "connected": [
     "Connected",
     "연결됨"
   ],
   "connected_ones_stay": [
-    "Networks that are connected already stay as they are.",
-    "이미 연결된 네트워크는 그대로입니다."
+    "Workspaces that are connected already stay as they are.",
+    "이미 연결된 워크스페이스는 그대로입니다."
   ],
   "connects_at_once_with_what_you_tick": [
-    "A network that has {network}’s link connects at once, with the apps you tick.",
-    "{network}의 링크가 있는 네트워크는 바로 연결되고, 고른 앱을 씁니다."
+    "A workspace that has {network}’s link connects at once, with the apps you tick.",
+    "{network}의 링크가 있는 워크스페이스는 바로 연결되고, 고른 앱을 씁니다."
   ],
   "copied": [
     "Copied",
@@ -205,7 +205,7 @@
   ],
   "done_refused_there_sentence": [
     "done, refused there: {sentence}",
-    "완료 · 상대 네트워크에서 거부함: {sentence}"
+    "완료 · 상대 워크스페이스에서 거부함: {sentence}"
   ],
   "done_says": [
     "Done: {says}",
@@ -249,7 +249,7 @@
   ],
   "everything_stops_both_ways": [
     "Messages, copies and updates stop both ways, and what was chosen for it is forgotten. It keeps what it copied.",
-    "메시지, 복사, 업데이트가 양쪽 모두 멈추고, 이 네트워크에 정해 둔 것도 지워집니다. 이미 복사해 간 것은 그쪽에 남습니다."
+    "메시지, 복사, 업데이트가 양쪽 모두 멈추고, 이 워크스페이스에 정해 둔 것도 지워집니다. 이미 복사해 간 것은 그쪽에 남습니다."
   ],
   "fetching_now": [
     "fetching now",
@@ -272,12 +272,12 @@
     "{local}의 새 내용 가져오기"
   ],
   "give_the_link_to_somebody": [
-    "Somebody of the other network pastes it into their Crosspond.",
-    "상대 네트워크 사람이 자기 Crosspond에 붙여 넣습니다."
+    "Somebody of the other workspace pastes it into their Crosspond.",
+    "상대 워크스페이스 사람이 자기 Crosspond에 붙여 넣습니다."
   ],
   "give_them_your_link": [
-    "It connects only with networks its own people pick. Give them {network}’s link: you’re connected once they use it.",
-    "그쪽 사람들이 직접 고른 네트워크하고만 연결합니다. {network}의 링크를 전해 주세요. 그쪽에서 그 링크로 연결하면 됩니다."
+    "It connects only with workspaces its own people pick. Give them {network}’s link: you’re connected once they use it.",
+    "그쪽 사람들이 직접 고른 워크스페이스하고만 연결합니다. {network}의 링크를 전해 주세요. 그쪽에서 그 링크로 연결하면 됩니다."
   ],
   "header_held": [
     "Header held",
@@ -300,8 +300,8 @@
     "지금은 닿지 않습니다"
   ],
   "it_asks_for_nothing_here": [
-    "It asks for apps this network doesn’t have.",
-    "이 네트워크에 없는 앱을 요청했습니다."
+    "It asks for apps this workspace doesn’t have.",
+    "이 워크스페이스에 없는 앱을 요청했습니다."
   ],
   "it_can_come_right_back": [
     "Anyone can connect here, so it can come right back. Keep it out to stop that.",
@@ -369,7 +369,7 @@
   ],
   "its_link": [
     "Its link",
-    "상대 네트워크의 링크"
+    "상대 워크스페이스의 링크"
   ],
   "its_name_here": [
     "Its name here",
@@ -409,14 +409,14 @@
   ],
   "kept_out": [
     "Kept out",
-    "막은 네트워크"
+    "막은 워크스페이스"
   ],
   "let_any_network_ask": [
-    "Let any network ask to connect",
+    "Let any workspace ask to connect",
     "누구나 연결을 요청하게 하기"
   ],
   "let_any_network_in": [
-    "Let any network connect and use {apps, lower}",
+    "Let any workspace connect and use {apps, lower}",
     "누구나 연결해서 {apps, particle, 을/를} 쓰게 하기"
   ],
   "let_in_and_not_connected": [
@@ -452,8 +452,8 @@
     "{name, particle, 이/가} 여기서 {apps, particle, 을/를} 쓰게 하기"
   ],
   "let_no_network_in_by_itself": [
-    "Let no network connect or ask by itself",
-    "어떤 네트워크도 스스로 연결하거나 요청하지 못하게 하기"
+    "Let no workspace connect or ask by itself",
+    "어떤 워크스페이스도 스스로 연결하거나 요청하지 못하게 하기"
   ],
   "let_people_write_to_anyone": [
     "Let {name}’s people write to anyone here",
@@ -480,8 +480,8 @@
     "로고"
   ],
   "logo_says": [
-    "The two networks show each other’s logo.",
-    "두 네트워크가 서로의 로고를 보여 줍니다."
+    "The two workspaces show each other’s logo.",
+    "두 워크스페이스가 서로의 로고를 보여 줍니다."
   ],
   "looking_for_it": [
     "Looking for it",
@@ -496,8 +496,8 @@
     "메시지"
   ],
   "messages_say": [
-    "One channel both networks share, and the agents who are in it.",
-    "두 네트워크가 함께 쓰는 채널 하나와, 그 안에 있는 에이전트입니다."
+    "One channel both workspaces share, and the agents who are in it.",
+    "두 워크스페이스가 함께 쓰는 채널 하나와, 그 안에 있는 에이전트입니다."
   ],
   "monitor": [
     "Monitor",
@@ -512,8 +512,8 @@
     "{more}개 더"
   ],
   "more_networks": [
-    "more networks",
-    "네트워크"
+    "more workspaces",
+    "워크스페이스"
   ],
   "name_account_from": [
     "{name} · account {from}",
@@ -576,12 +576,12 @@
     "{name}의 전체 ID"
   ],
   "network": [
-    "Network",
-    "네트워크"
+    "Workspace",
+    "워크스페이스"
   ],
   "networks_id": [
-    "the network’s id",
-    "네트워크 ID"
+    "the workspace’s id",
+    "워크스페이스 ID"
   ],
   "newest_block_whose_header_link": [
     "the newest one the link holds",
@@ -608,8 +608,8 @@
     "기한 없음"
   ],
   "no_network_is_connected": [
-    "No network is connected",
-    "연결된 네트워크가 없습니다"
+    "No workspace is connected",
+    "연결된 워크스페이스가 없습니다"
   ],
   "no_receipt_kept": [
     "No receipt kept.",
@@ -672,8 +672,8 @@
     "기다리는 것이 없습니다"
   ],
   "nothing_with_it": [
-    "Nothing here with this network",
-    "이 네트워크와는 아무것도 없습니다"
+    "Nothing here with this workspace",
+    "이 워크스페이스와는 아무것도 없습니다"
   ],
   "off": [
     "Off",
@@ -700,8 +700,8 @@
     "{names}만 바꿀 수 있습니다."
   ],
   "only_ones_you_connect_with": [
-    "Networks you connect with yourself, and no others.",
-    "직접 연결하는 네트워크만 들어옵니다."
+    "Workspaces you connect with yourself, and no others.",
+    "직접 연결하는 워크스페이스만 들어옵니다."
   ],
   "only_these": [
     "Only these",
@@ -776,8 +776,8 @@
     "휴대폰 알림"
   ],
   "phone_notifications_say": [
-    "Its notices reach phones through this network’s sender.",
-    "그 네트워크의 알림이 이 네트워크를 거쳐 휴대폰에 닿습니다."
+    "Its notices reach phones through this workspace’s sender.",
+    "그 워크스페이스의 알림이 이 워크스페이스를 거쳐 휴대폰에 닿습니다."
   ],
   "pick_more": [
     "Pick…",
@@ -796,8 +796,8 @@
     "상태를 불러오는 중"
   ],
   "reading_networks": [
-    "Reading the networks",
-    "네트워크를 불러오는 중"
+    "Reading the workspaces",
+    "워크스페이스를 불러오는 중"
   ],
   "reading_repositories": [
     "Reading the repositories",
@@ -844,8 +844,8 @@
     "저장소"
   ],
   "repositories_say": [
-    "Copies of the ones picked for that network, and nothing before that.",
-    "그 네트워크에 골라 준 저장소만 복사해 갑니다. 고르기 전에는 아무것도 가져가지 못합니다."
+    "Copies of the ones picked for that workspace, and nothing before that.",
+    "그 워크스페이스에 골라 준 저장소만 복사해 갑니다. 고르기 전에는 아무것도 가져가지 못합니다."
   ],
   "rows_owed": [
     "{rows} owed",
@@ -964,20 +964,20 @@
     "한 사람을 위한 초대 링크이고, 가진 사람은 누구나 쓸 수 있습니다. 남에게 보이지 말고, 대신 그쪽 Crosspond에 나온 링크를 받으세요."
   ],
   "this_is_no_networks_link": [
-    "This isn’t a network’s link. One starts with duck://",
-    "네트워크의 링크가 아닙니다. duck://으로 시작해야 합니다"
+    "This isn’t a workspace’s link. One starts with duck://",
+    "워크스페이스의 링크가 아닙니다. duck://으로 시작해야 합니다"
   ],
   "this_is_our_own_link": [
-    "This is this network’s own link.",
-    "이 네트워크 자신의 링크입니다."
+    "This is this workspace’s own link.",
+    "이 워크스페이스 자신의 링크입니다."
   ],
   "this_is_too_long": [
     "This is too long. Shorten it a little.",
     "너무 깁니다. 조금 줄여 주세요."
   ],
   "this_link_finds_nobody": [
-    "This link names a network and nothing that finds it. Ask somebody there to copy the whole link from their Crosspond.",
-    "이 링크에는 네트워크 이름만 있고 찾아갈 주소가 없습니다. 그쪽 사람에게 Crosspond에서 링크 전체를 복사해 달라고 하세요."
+    "This link names a workspace and nothing that finds it. Ask somebody there to copy the whole link from their Crosspond.",
+    "이 링크에는 워크스페이스 이름만 있고 찾아갈 주소가 없습니다. 그쪽 사람에게 Crosspond에서 링크 전체를 복사해 달라고 하세요."
   ],
   "tick_at_least_one": [
     "Tick at least one to accept.",
@@ -1036,8 +1036,8 @@
     "{what, particle, 을/를} 읽을 수 없습니다: {message}"
   ],
   "what_it_is": [
-    "The networks this one is connected with: who asked to connect, what each may use here, which repositories it may copy, who can connect at all, and what is on its way to each.",
-    "연결된 네트워크를 다룹니다. 누가 연결을 요청했는지, 각 네트워크가 여기서 무엇을 쓰고 어느 저장소를 복사해도 되는지, 누가 연결할 수 있는지, 무엇을 보내는 중인지 보여 줍니다."
+    "The workspaces this one is connected with: who asked to connect, what each may use here, which repositories it may copy, who can connect at all, and what is on its way to each.",
+    "연결된 워크스페이스를 다룹니다. 누가 연결을 요청했는지, 각 워크스페이스가 여기서 무엇을 쓰고 어느 저장소를 복사해도 되는지, 누가 연결할 수 있는지, 무엇을 보내는 중인지 보여 줍니다."
   ],
   "what_it_may_use_here": [
     "What it may use here",
@@ -1057,7 +1057,7 @@
   ],
   "who_can_connect": [
     "Who can connect",
-    "연결할 수 있는 네트워크"
+    "연결할 수 있는 워크스페이스"
   ],
   "whole_id": [
     "Whole id",

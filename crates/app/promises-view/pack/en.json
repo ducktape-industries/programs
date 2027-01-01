@@ -41,7 +41,7 @@
     "late_then_called_off": "Late, then called off",
     "minutes": "{minutes, plural, one {# minute} other {# minutes}}",
     "no_agent_here_answers_you": "No agent here answers you yet.",
-    "no_program_keeps_tasks_here": "No program keeps this network's tasks, so nobody is told of it.",
+    "no_program_keeps_tasks_here": "No program keeps this workspace's tasks, so nobody is told of it.",
     "no_promise_is_here": "No promise is here",
     "nobody_is_on_it": "Nobody is on it",
     "nobody_proposed_one_by_this": "Nobody proposed one by this number.",
@@ -74,7 +74,7 @@
     "since_when": "Since {since}",
     "stays_true_like": "Every question is answered within a day",
     "task_number": "Task {number}",
-    "tell_it_what_should_stay_true": "Tell it what should stay true and to propose it here. Quickchat, which asks from this page, does not run on this network.",
+    "tell_it_what_should_stay_true": "Tell it what should stay true and to propose it here. Quickchat, which asks from this page, does not run on this workspace.",
     "the_last_ones": "The last ones",
     "then_next": "{before}, then {next}",
     "under_a_minute": "under a minute",
@@ -95,10 +95,10 @@
     "drop_it": "Drop it",
     "drop_takes": "It is counted no more and leaves the list.",
     "leave_it_as_it_is": "Leave it as it is",
-    "nobody_can_agree_yet": "Nobody can agree yet: this network has not named its owners.",
+    "nobody_can_agree_yet": "Nobody can agree yet: this workspace has not named its owners.",
     "opens_work_once_agreed": "It opens work by itself once agreed.",
     "others_or_last": "{others} or {last}",
-    "owner_agrees_for_everyone": "An owner of this network agrees for everyone: {named}.",
+    "owner_agrees_for_everyone": "An owner of this workspace agrees for everyone: {named}.",
     "proposal_says_who_made_it": "A proposal says who made it.",
     "propose_change": "Propose a change",
     "stop_keeping_it": "Stop keeping it",
@@ -108,6 +108,6 @@
   "the_manifest_says": {
     "new_promise": "New promise",
     "promises": "Promises",
-    "what_it_is": "What this network agreed to keep: whether each holds now, who is on it where one broke, and a way to propose another in a sentence."
+    "what_it_is": "What this workspace agreed to keep: whether each holds now, who is on it where one broke, and a way to propose another in a sentence."
   }
 }

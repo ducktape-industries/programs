@@ -74,7 +74,7 @@ fn the_two_ways_in_take_an_account_and_a_device_needs_an_app_that_can_add_it() {
         ..Net::default()
     });
     has_none(&cx, &["network-add-device", "network-invite", "logo"]);
-    reads(&cx, &["Members", "Nodes"]);
+    reads(&cx, &["Members", "Computers"]);
     assert!(!cx.has_text(say!(yours_and_invited_still_get_in)));
     let mut cx = settings(Net {
         before_add_device: true,

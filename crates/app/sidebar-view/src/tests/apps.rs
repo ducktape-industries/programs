@@ -321,7 +321,7 @@ fn now_opens_by_the_name_its_screen_shows_from_every_line_that_is_the_app_itself
         let opened = cx.host().visited(LinkPlace::Here).split_off(before);
         assert_eq!(opened, std::slice::from_ref(&named), "{line}");
     };
-    opens("filed in Workspace", &[&format!("filed-{address}")]);
+    opens("filed in Folders", &[&format!("filed-{address}")]);
     let line = format!("app-{program}");
     opens("in Resources", &["mode-resources", &line]);
     let row = format!("row-{}", app_key(program));

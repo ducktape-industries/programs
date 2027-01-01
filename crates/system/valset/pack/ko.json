@@ -1,23 +1,23 @@
 {
   "any_computer_can_join": [
-    "Any computer can join this network from now on",
-    "어떤 컴퓨터든 초대 없이 이 네트워크에 참여할 수 있도록 허용할까요?"
+    "Any computer can join this workspace from now on",
+    "어떤 컴퓨터든 초대 없이 이 워크스페이스에 참여할 수 있도록 허용할까요?"
   ],
   "anyone_can_read": [
-    "Anyone at all can read this network from now on",
-    "누구나 이 네트워크의 내용을 볼 수 있도록 공개할까요?"
+    "Anyone at all can read this workspace from now on",
+    "누구나 이 워크스페이스의 내용을 볼 수 있도록 공개할까요?"
   ],
   "anyone_with_a_key_can_read": [
-    "Anyone who signs with a key can read this network from now on, even with no account here",
-    "계정이 없어도 키로 서명하면 이 네트워크의 내용을 볼 수 있도록 허용할까요?"
+    "Anyone who signs with a key can read this workspace from now on, even with no account here",
+    "계정이 없어도 키로 서명하면 이 워크스페이스의 내용을 볼 수 있도록 허용할까요?"
   ],
   "at_most_n_computers_can_be_here": [
-    "{n, plural, one {At most # computer} other {At most # computers}} can be in this network",
-    "이 네트워크에 참여할 수 있는 컴퓨터 수를 최대 {n}대로 정할까요?"
+    "{n, plural, one {At most # computer} other {At most # computers}} can be in this workspace",
+    "이 워크스페이스에 참여할 수 있는 컴퓨터 수를 최대 {n}대로 정할까요?"
   ],
   "changes_land_every_n_seconds": [
-    "This network takes in changes every {n} s",
-    "네트워크에 변경 사항을 반영하는 주기를 {n}초로 바꿀까요?"
+    "This workspace takes in changes every {n} s",
+    "워크스페이스에 변경 사항을 반영하는 주기를 {n}초로 바꿀까요?"
   ],
   "comes_for": [
     "Comes for",
@@ -28,35 +28,35 @@
     "{repo}의 {commit}"
   ],
   "computer_comes_to_keep_the_network": [
-    "{computer} becomes one of the computers that keep this network",
-    "{computer, particle, 을/를} 네트워크 검증에 참여시킬까요?"
+    "{computer} becomes one of the computers that keep this workspace",
+    "{computer, particle, 을/를} 워크스페이스 검증에 참여시킬까요?"
   ],
   "computer_no_longer_keeps_the_network": [
-    "{computer} is no longer one of the computers that keep this network",
-    "{computer, particle, 을/를} 네트워크 검증에서 제외할까요?"
+    "{computer} is no longer one of the computers that keep this workspace",
+    "{computer, particle, 을/를} 워크스페이스 검증에서 제외할까요?"
   ],
   "computers_join_by_invite_only": [
-    "Computers join this network by invite only from now on",
-    "초대받은 컴퓨터만 이 네트워크에 참여할 수 있도록 제한할까요?"
+    "Computers join this workspace by invite only from now on",
+    "초대받은 컴퓨터만 이 워크스페이스에 참여할 수 있도록 제한할까요?"
   ],
   "each_restarts_by_itself": [
-    "Each restarts by itself, and the network may pause for a moment. The version before can be brought back.",
-    "각 컴퓨터에서 코어가 자동으로 다시 시작됩니다. 이때 네트워크가 잠시 멈출 수 있습니다. 이전 버전으로 되돌릴 수 있습니다."
+    "Each restarts by itself, and the workspace may pause for a moment. The version before can be brought back.",
+    "각 컴퓨터에서 코어가 자동으로 다시 시작됩니다. 이때 워크스페이스가 잠시 멈출 수 있습니다. 이전 버전으로 되돌릴 수 있습니다."
   ],
   "every_computer_here_changes_its_core": [
-    "Every computer here changes to another version of the network's core",
-    "모든 컴퓨터에서 네트워크 코어를 다른 버전으로 변경할까요?"
+    "Every computer here changes to another version of the workspace's core",
+    "모든 컴퓨터에서 워크스페이스 코어를 다른 버전으로 변경할까요?"
   ],
   "every_n_seconds": [
     "every {n} s",
     "{n}초마다"
   ],
   "how_much_work_it_takes_changes": [
-    "How much work this network takes on at once changes",
-    "네트워크가 한 번에 처리할 수 있는 작업량을 변경할까요?"
+    "How much work this workspace takes on at once changes",
+    "워크스페이스가 한 번에 처리할 수 있는 작업량을 변경할까요?"
   ],
   "it_does_once_it_has_caught_up": [
-    "It does once it is on and has caught up. Until then the network runs as it does now.",
+    "It does once it is on and has caught up. Until then the workspace runs as it does now.",
     "컴퓨터를 켜고 최신 기록을 모두 받으면 검증에 참여합니다. 그때까지는 기존 컴퓨터들이 계속 검증합니다."
   ],
   "it_needs_no_other_approval": [
@@ -64,12 +64,12 @@
     "추가 승인은 필요하지 않습니다."
   ],
   "it_stays_as_an_ordinary_computer": [
-    "It stays in the network as an ordinary computer.",
-    "검증은 중단하지만 네트워크에는 계속 연결됩니다."
+    "It stays in the workspace as an ordinary computer.",
+    "검증은 중단하지만 워크스페이스에는 계속 연결됩니다."
   ],
   "it_takes_any_amount_of_work": [
-    "This network takes on any amount of work at once, with no limit",
-    "네트워크가 한 번에 처리하는 작업량의 제한을 없앨까요?"
+    "This workspace takes on any amount of work at once, with no limit",
+    "워크스페이스가 한 번에 처리하는 작업량의 제한을 없앨까요?"
   ],
   "n_changes_are_made_together": [
     "{n, plural, one {# change is} other {# changes are}} made together",
@@ -80,12 +80,12 @@
     "컴퓨터 {n}대"
   ],
   "n_computers_keep_it_and_none_may_be_off": [
-    "{n, plural, one {# computer keeps} other {# computers keep}} this network then, and it stops whenever one of them is off.",
-    "변경 후에는 컴퓨터 {n}대가 검증을 맡습니다. 한 대라도 꺼지면 네트워크가 멈춥니다."
+    "{n, plural, one {# computer keeps} other {# computers keep}} this workspace then, and it stops whenever one of them is off.",
+    "변경 후에는 컴퓨터 {n}대가 검증을 맡습니다. 한 대라도 꺼지면 워크스페이스가 멈춥니다."
   ],
   "n_computers_keep_it_and_one_may_be_off": [
-    "{n, plural, one {# computer keeps} other {# computers keep}} this network then. It goes on with one of them off, until {spare, plural, one {# is} other {# are}} lost for good and taken out: then the {left} left all have to be on.",
-    "변경 후에는 컴퓨터 {n}대가 검증을 맡습니다. 한 대가 꺼져도 네트워크는 계속 작동합니다. 다만 복구할 수 없는 컴퓨터 {spare}대를 제외하면 남은 {left}대는 모두 켜져 있어야 합니다."
+    "{n, plural, one {# computer keeps} other {# computers keep}} this workspace then. It goes on with one of them off, until {spare, plural, one {# is} other {# are}} lost for good and taken out: then the {left} left all have to be on.",
+    "변경 후에는 컴퓨터 {n}대가 검증을 맡습니다. 한 대가 꺼져도 워크스페이스는 계속 작동합니다. 다만 복구할 수 없는 컴퓨터 {spare}대를 제외하면 남은 {left}대는 모두 켜져 있어야 합니다."
   ],
   "n_megabytes": [
     "{n} MB",
@@ -108,12 +108,12 @@
     "{apps, particle, 을/를} 같은 요청에서 함께 변경할 수 있어야 적용됩니다."
   ],
   "only_people_here_can_read": [
-    "Only people of this network can read it from now on",
-    "네트워크 구성원만 내용을 볼 수 있도록 제한할까요?"
+    "Only people of this workspace can read it from now on",
+    "워크스페이스 구성원만 내용을 볼 수 있도록 제한할까요?"
   ],
   "rules_never_go_back": [
-    "This can't be undone. A computer still on an older version stops following the network until it is updated.",
-    "이 변경은 되돌릴 수 없습니다. 이전 버전을 쓰는 컴퓨터는 업데이트해야 네트워크와 다시 동기화됩니다."
+    "This can't be undone. A computer still on an older version stops following the workspace until it is updated.",
+    "이 변경은 되돌릴 수 없습니다. 이전 버전을 쓰는 컴퓨터는 업데이트해야 워크스페이스와 다시 동기화됩니다."
   ],
   "runs_now": [
     "Runs now",
@@ -128,16 +128,16 @@
     "출처 미표기"
   ],
   "takes_computer_out_of_the_network": [
-    "Takes {computer} out of this network",
-    "이 네트워크에서 {computer, particle, 을/를} 제외할까요?"
+    "Takes {computer} out of this workspace",
+    "이 워크스페이스에서 {computer, particle, 을/를} 제외할까요?"
   ],
   "the_first_rules_are_put_on_record": [
-    "The rules this network began with are put on record",
-    "네트워크를 만들 때 정한 규칙을 기록할까요?"
+    "The rules this workspace began with are put on record",
+    "워크스페이스를 만들 때 정한 규칙을 기록할까요?"
   ],
   "the_network_follows_other_rules": [
-    "This network goes over to another version of its rules",
-    "네트워크 규칙을 다른 버전으로 변경할까요?"
+    "This workspace goes over to another version of its rules",
+    "워크스페이스 규칙을 다른 버전으로 변경할까요?"
   ],
   "the_web_app_changes": [
     "The web app changes to another version",
@@ -157,7 +157,7 @@
   ],
   "until_whoever_approves_does": [
     "Nothing changes until whoever approves changes here does.",
-    "네트워크 변경 권한이 있는 사람의 승인이 필요합니다."
+    "워크스페이스 변경 권한이 있는 사람의 승인이 필요합니다."
   ],
   "until_you_approve": [
     "Nothing changes until you approve. The request comes to you next.",

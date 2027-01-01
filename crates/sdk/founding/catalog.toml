@@ -23,7 +23,7 @@ summary = "the roster of programs and its changes"
 [[programs]]
 id = "valset"
 title = "Operations"
-summary = "what waits for approval, and the network's settings"
+summary = "what waits for approval, and the workspace's settings"
 
 [[programs]]
 id = "identity"
@@ -48,7 +48,7 @@ summary = "lets one app hear what happens in another"
 [[programs]]
 id = "halo"
 title = "Halo"
-summary = "the lanes nodes talk over"
+summary = "how computers communicate"
 
 [[programs]]
 id = "scheduler"
@@ -64,11 +64,11 @@ summary = "owners, policies and groups"
 id = "access"
 only_where_it_runs = true
 title = "Access"
-summary = "read and write lists, in force once the network approves giving it the access role"
+summary = "read and write lists, in force once the workspace approves giving it the access role"
 
 [[programs]]
 id = "ducktape-industries/hierarchy"
-title = "Workspace folders"
+title = "Folders"
 summary = "the shared folders everyone finds rooms, pages, tasks and files in"
 
 [[programs]]
@@ -99,12 +99,12 @@ summary = "a shared disk for documents, pictures and folders, with who changed w
 [[programs]]
 id = "ducktape-industries/egress"
 title = "Web access"
-summary = "reaches web pages, APIs and other services on the internet for the network"
+summary = "reaches web pages, APIs and other services on the internet for the workspace"
 
 [[programs]]
 id = "ducktape-industries/compute"
 title = "Compute"
-summary = "builds and tests that run on the computers people lend to the network"
+summary = "builds and tests that run on the computers people lend to the workspace"
 
 [[programs]]
 id = "ducktape-industries/storage-folder"
@@ -299,13 +299,13 @@ summary = "lets agents use GLM, by a Z.ai coding plan or an API key"
 
 [[programs]]
 id = "ducktape-industries/workspace"
-title = "Workspace"
+title = "Agent commands"
 summary = "agents run commands and open files on a computer whose owner lets them"
 
 [[programs]]
 id = "crosspond"
 title = "Crosspond"
-summary = "links to other networks"
+summary = "links to other workspaces"
 
 [[programs]]
 id = "ducktape-industries/attribution"
@@ -315,7 +315,7 @@ summary = "tells people what concerns them, such as a mention, a request or a ca
 [[programs]]
 id = "ducktape-industries/push"
 title = "Phone notices"
-summary = "notices and calls on phones whose app is closed, once the network has a push route"
+summary = "notices and calls on phones whose app is closed, once the workspace has a push route"
 
 [[programs]]
 id = "ducktape-industries/approvals"
@@ -325,7 +325,7 @@ summary = "asks people to approve what only they can sign, and does it once they
 [[programs]]
 id = "ducktape-industries/release"
 title = "Releases"
-summary = "takes new versions of apps from a network you follow, and gives yours to those that follow you"
+summary = "takes new versions of apps from a workspace you follow, and gives yours to those that follow you"
 
 [[programs]]
 id = "ducktape-industries/connect"
@@ -335,7 +335,7 @@ summary = "Claude, ChatGPT and other products read and write here as agents you 
 [[programs]]
 id = "ducktape-industries/forge-sync"
 title = "Repository mirrors"
-summary = "copies of a linked network's git repositories, brought up to date when somebody asks"
+summary = "copies of a linked workspace's git repositories, brought up to date when somebody asks"
 
 [[programs]]
 id = "ducktape-industries/mls"
@@ -370,7 +370,7 @@ summary = "news from outside by itself: releases and issues, blogs (RSS), calend
 [[programs]]
 id = "ducktape-industries/harness"
 title = "Agents"
-summary = "makes the network's own AI agents and runs them"
+summary = "makes the workspace's own AI agents and runs them"
 
 [[programs]]
 id = "ducktape-industries/speech"
@@ -415,7 +415,7 @@ summary = "the app's sidebar: what you opened and what was pushed to you"
 [[programs]]
 id = "ducktape-industries/updates"
 title = "Software"
-summary = "what this network runs, from its nodes to each app, and how to ask for what is new"
+summary = "what this workspace runs, from Core to each app, and how to ask for what is new"
 
 [[programs]]
 id = "ducktape-industries/canvas"
@@ -435,8 +435,8 @@ summary = "documents that people and agents write, edit and comment on together"
 
 [[programs]]
 id = "ducktape-industries/profile"
-title = "Network profile"
-summary = "the network's own logo, introduction and the words its screens say"
+title = "Workspace profile"
+summary = "the workspace's own logo, introduction and the words its screens say"
 
 [[programs]]
 id = "ducktape-industries/sketch"

@@ -389,7 +389,7 @@ fn continue_before_the_nodes_are_read_says_so_and_sends_nothing() {
     draft.served.model_nodes = Reread::default();
     let then = draft.press(Press::Add, Some(15));
     assert!(matches!(then, Then::Stay));
-    let reading = "Still reading which nodes run model.";
+    let reading = "Still reading which computers run model.";
     assert_eq!(draft.problem, Some(reading.into()));
 }
 

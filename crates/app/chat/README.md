@@ -27,7 +27,7 @@ who is told of a message are that program's guide. A call in a room is huddle's.
    The answer names who sits there. Read it: a number that was a guess shows as a stranger's name, and
    someone left out by not being in it.
 3. **File it** where people look for things (hierarchy's `FileByPath`). Until then it stands last at
-   the top of Workspace, among all that nobody placed.
+   the top of Folders, among all that nobody placed.
 4. **Say the first thing in it**: what it is for and what you want of each. Being seated rings nobody,
    and an empty room tells its people nothing.
 
@@ -488,7 +488,7 @@ lets its holder post; seats taken while the room was open stay if it goes member
 
 chat registers each room it makes with the program filling the hierarchy role
 (`crates/app/hierarchy/README.md`) in the op that makes it, as itself: a room for everyone with the
-account that makes it, so it goes last at Workspace's top level at once and anyone moves it from there, and a direct room (its id `dm-<a>-<b>`, or `dm-<a>-<b>@<link>`
+account that makes it, so it appears last at the top level of Folders and anyone moves it from there, and a direct room (its id `dm-<a>-<b>`, or `dm-<a>-<b>@<link>`
 with a user of another network) for its two seats alone, so it shows in each one's Direct Messages and is never placed in the shared
 tree. A room linked to another network, a pond room among them, is a room for everyone like any
 other. One the network itself owns (`Principal::Root`, a pond room whose links the validators' vote

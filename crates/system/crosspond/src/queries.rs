@@ -754,7 +754,7 @@ pub(crate) fn label(ctx: &QueryCtx, path: &[String]) -> Result<Option<String>, E
     };
     let (says, name) = match kind.as_str() {
         "network" => match abi::unhex(id).and_then(|id| id.try_into().ok()) {
-            Some(network) => ("The network", name_of_network(ctx, &network)?),
+            Some(network) => ("The workspace", name_of_network(ctx, &network)?),
             None => return Ok(None),
         },
         "link" => {

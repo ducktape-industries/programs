@@ -60,16 +60,16 @@
     "전체 창으로 돌아가기"
   ],
   "browse_this_network_without_turning": [
-    "Browse this network without turning on your camera or microphone.",
-    "카메라나 마이크를 켜지 않고 이 네트워크를 둘러봅니다."
+    "Browse this workspace without turning on your camera or microphone.",
+    "카메라나 마이크를 켜지 않고 이 워크스페이스를 둘러봅니다."
   ],
   "call_agent": [
     "Call an agent",
     "에이전트 부르기"
   ],
   "call_cant_be_reached_through": [
-    "The call can't be reached through your node yet. Still trying",
-    "아직 내 노드를 통해 통화에 연결할 수 없습니다. 다시 연결하는 중"
+    "The call can't be reached through your computer yet. Still trying",
+    "아직 내 컴퓨터를 통해 통화에 연결할 수 없습니다. 다시 연결하는 중"
   ],
   "call_did_not_go_through": [
     "The call did not go through: {why}",
@@ -508,8 +508,8 @@
     "헤드폰이 필요합니다. 스피커로 들으면 소리가 울립니다."
   ],
   "network_didnt_take_it_in": [
-    "the network didn’t take it in time",
-    "네트워크가 제때 받지 못했습니다"
+    "the workspace didn’t take it in time",
+    "워크스페이스가 제때 받지 못했습니다"
   ],
   "no_answer_came_back": [
     "no answer came back",
@@ -548,8 +548,8 @@
     "아무도 받지 않았습니다."
   ],
   "no_one_else_on_this": [
-    "No one else on this network yet",
-    "아직 이 네트워크에 다른 사람이 없습니다"
+    "No one else on this workspace yet",
+    "아직 이 워크스페이스에 다른 사람이 없습니다"
   ],
   "no_one_is_rung": [
     "No one is rung. Whoever opens it sees the huddle and can join.",

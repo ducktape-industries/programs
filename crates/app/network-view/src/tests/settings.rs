@@ -38,7 +38,7 @@ fn the_page_shows_the_values_it_knows_and_leaves_the_others_to_their_own_screens
             "A club for cooks",
             "Members",
             "6, and 2 agents",
-            "Nodes",
+            "Computers",
             "11",
             "Operations",
             "Nothing waiting",
@@ -76,7 +76,7 @@ fn a_setting_another_program_keeps_is_changed_on_the_screen_of_whichever_fills_i
                 touch,
                 ..Net::default()
             });
-            for value in ["On", "No network", "Edit"] {
+            for value in ["On", "No workspace", "Edit"] {
                 assert!(!cx.has_text(value));
             }
             let asks = cx.host().requests::<view::methods::NamedQuery>();
@@ -477,7 +477,7 @@ fn a_network_only_its_people_read_says_what_stays_open_and_takes_computers_by_in
         ..Net::alone()
     });
     press(&mut cx, "reading");
-    let read = "People with an account here and this network’s computers read what is here. New people and new computers come in by invite only.";
+    let read = "People with an account here and this workspace’s computers read what is here. New people and new computers come in by invite only.";
     reads(
         &cx,
         &["Only people here", read, "Still open to people here"],
@@ -496,7 +496,7 @@ fn only_people_here_waits_for_the_rules_every_computer_enforces_it_by() {
     });
     press(&mut cx, "reading");
     has_none(&cx, &["network-reading-turn"]);
-    let waits = "It stays as it was set when this network began. Changing it needs the newer rules that Core in Software begins.";
+    let waits = "It stays as it was set when this workspace began. Changing it needs the newer rules that Core in Software begins.";
     reads(&cx, &["Anyone", waits]);
 }
 
@@ -647,7 +647,7 @@ fn a_setting_whose_rules_have_not_begun_says_what_it_waits_for() {
         protocol: RUNNING,
         ..Net::default()
     });
-    let waits = "It stays as it was set when this network began. Changing it needs the newer rules that Core in Software begins.";
+    let waits = "It stays as it was set when this workspace began. Changing it needs the newer rules that Core in Software begins.";
     for row in ["computer-limit", "block-time", "work-limits"] {
         press(&mut cx, row);
         reads(&cx, &[waits]);
@@ -673,7 +673,7 @@ fn a_valset_too_old_to_say_leaves_what_it_can_say() {
     });
     reads(&cx, &["Anyone", "Not known"]);
     press(&mut cx, "block-time");
-    let first = "The part of this network that counts approvals is from before this could be changed. Update Operations in Software first.";
+    let first = "The part of this workspace that counts approvals is from before this could be changed. Update Operations in Software first.";
     reads(&cx, &[first]);
     press(&mut cx, BACK);
     press(&mut cx, "new-computers");

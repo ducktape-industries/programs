@@ -50,13 +50,13 @@ pub fn describe(op: &Op) -> describe::Description {
             vec![],
         ),
         Op::Set { name, value } => (
-            format!("Set the network's {name}"),
+            format!("Set the workspace's {name}"),
             vec![field("value", shown(value))],
         ),
-        Op::Clear { name } => (format!("Clear the network's {name}"), vec![]),
-        Op::Exchange { .. } => ("Exchange with linked networks".to_owned(), vec![]),
+        Op::Clear { name } => (format!("Clear the workspace's {name}"), vec![]),
+        Op::Exchange { .. } => ("Exchange with linked workspaces".to_owned(), vec![]),
         Op::Answered { link, .. } => (
-            format!("What link {link} answered to this network's logo"),
+            format!("What link {link} answered to this workspace's logo"),
             vec![],
         ),
         Op::Carried { link, .. } => (format!("Bytes of link {link}'s logo"), vec![]),
@@ -65,11 +65,11 @@ pub fn describe(op: &Op) -> describe::Description {
             vec![],
         ),
         Op::Linked { link: None } => (
-            "Exchange logos with every linked network".to_owned(),
+            "Exchange logos with every linked workspace".to_owned(),
             vec![],
         ),
         Op::Say { language, lines } => (
-            format!("What the network's screens say in {language}"),
+            format!("What the workspace's screens say in {language}"),
             lines.iter().map(worded).collect(),
         ),
     };

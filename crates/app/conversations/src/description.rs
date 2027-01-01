@@ -114,7 +114,7 @@ pub fn describe(op: &Op) -> Description {
             let mut fields = vec![resource_field(resource)];
             fields.extend(at.map(seq));
             fields.extend(note.as_ref().map(|note| field("note", Value::text(note))));
-            ("Report to the network's operators", fields)
+            ("Report to the workspace's operators", fields)
         }
         Op::SettleReport { number } => (
             "Settle a report",
@@ -317,15 +317,15 @@ pub fn describe(op: &Op) -> Description {
         }
         Op::RegisterSealing { .. } => ("Say which resources take sealed posts alone", vec![]),
         Op::AskKeys { resource } => (
-            "Ask another network for a person's invite key",
+            "Ask another workspace for a person's invite key",
             vec![resource_field(resource)],
         ),
         Op::TakeNews { resource, .. } => (
-            "Take another network's news of a sealed conversation",
+            "Take another workspace's news of a sealed conversation",
             vec![resource_field(resource)],
         ),
         Op::NewsRefused { resource, .. } => (
-            "Undo what another network refused of a sealed conversation",
+            "Undo what another workspace refused of a sealed conversation",
             vec![resource_field(resource)],
         ),
         Op::AnswerAsks { program, account } => (

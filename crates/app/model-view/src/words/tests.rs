@@ -261,13 +261,13 @@ fn a_node_is_called_by_whom_it_belongs_to_with_its_name_beside() {
     assert_eq!(
         node(&key, Some("orthory"), false, true),
         (
-            "orthory's node".to_owned(),
-            Some(format!("{theirs} · this app's node"))
+            "orthory's computer".to_owned(),
+            Some(format!("{theirs} · connected computer"))
         )
     );
     assert_eq!(
         node(&key, Some("orthory"), true, false),
-        ("Your node".to_owned(), Some("4188 29D3".to_owned()))
+        ("Your computer".to_owned(), Some("4188 29D3".to_owned()))
     );
     assert_eq!(node(&key, None, false, false), (theirs, None));
 }

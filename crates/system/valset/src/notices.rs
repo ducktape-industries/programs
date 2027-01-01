@@ -237,7 +237,7 @@ pub(crate) fn stops_with(few: Few) -> String {
     let enough = format!(
         "With {LOSES_TWO_AND_SPARES_ONE} it goes on with one off, even after two are lost for good and taken out."
     );
-    format!("With {validators} validators the network {stops} {enough}")
+    format!("With {validators} validators the workspace {stops} {enough}")
 }
 
 pub(crate) fn proposed(ctx: &QueryCtx, motion: &Motion) -> Result<Proposed, Error> {
@@ -245,7 +245,7 @@ pub(crate) fn proposed(ctx: &QueryCtx, motion: &Motion) -> Result<Proposed, Erro
     let (called, instead) = match motion {
         Motion::Promote { key } => (format!("{} as a validator", computer(ctx, key)?), None),
         Motion::Demote { key } => {
-            let instead = "It stays in the network as an ordinary computer.";
+            let instead = "It stays in the workspace as an ordinary computer.";
             let computer = computer(ctx, key)?;
             (
                 format!("taking {computer} out of the validators"),
@@ -260,11 +260,11 @@ pub(crate) fn proposed(ctx: &QueryCtx, motion: &Motion) -> Result<Proposed, Erro
             None => return Ok(Proposed::does(sent_out(role, op))),
         },
         Motion::Queries { policy } => called(match policy {
-            QueryPolicy::Signed => "letting anyone with a key read this network",
-            QueryPolicy::Open => "letting anyone read this network",
-            QueryPolicy::Closed => "letting only the people here read this network",
+            QueryPolicy::Signed => "letting anyone with a key read this workspace",
+            QueryPolicy::Open => "letting anyone read this workspace",
+            QueryPolicy::Closed => "letting only the people here read this workspace",
         }),
-        Motion::ImportProtocol(_) => called("recording this network's first rules"),
+        Motion::ImportProtocol(_) => called("recording this workspace's first rules"),
         Motion::Upgrade(change) | Motion::UpgradeVouched(change) => (
             "new rules".to_owned(),
             Some(begins(ctx, change, "from now")?),
@@ -277,7 +277,7 @@ pub(crate) fn proposed(ctx: &QueryCtx, motion: &Motion) -> Result<Proposed, Erro
             ("new rules".to_owned(), Some(begins))
         }
         Motion::Core(_) | Motion::CoreUpdate(_) => {
-            called("a new version of the network's software")
+            called("a new version of the workspace's software")
         }
         Motion::Web { .. } | Motion::WebUpdate(_) => called("a new web app"),
         Motion::Together(parts) => return Ok(Proposed::does(carried_out(parts))),
@@ -334,7 +334,7 @@ pub(crate) fn carried_out(parts: &[Part]) -> String {
                 Some(op) if !op.changes().is_empty() => ops.push(op),
                 _ => match taken_out(role, op) {
                     Some(key) => out.push(format!(
-                        "take the computer {} out of the network",
+                        "take the computer {} out of the workspace",
                         first_digits(&key)
                     )),
                     None => *settings.entry(role).or_default() += 1,
@@ -442,7 +442,10 @@ fn voter(ctx: &QueryCtx, key: &[u8]) -> Result<String, Error> {
 }
 
 fn removing(ctx: &QueryCtx, key: &[u8]) -> Result<String, Error> {
-    Ok(format!("removing {} from the network", computer(ctx, key)?))
+    Ok(format!(
+        "removing {} from the workspace",
+        computer(ctx, key)?
+    ))
 }
 
 pub(crate) fn first_digits(key: &[u8]) -> String {

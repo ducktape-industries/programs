@@ -104,7 +104,7 @@ pub fn describe(op: &Op) -> describe::Description {
         | Op::Deleted { .. }
         | Op::Moved { .. }
         | Op::Register => (
-            "Keep a value in a vault, which no network does any more".to_owned(),
+            "Keep a value in a vault, which no workspace does any more".to_owned(),
             Vec::new(),
         ),
         Op::Ask { .. }

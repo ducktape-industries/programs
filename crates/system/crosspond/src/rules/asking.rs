@@ -371,7 +371,7 @@ fn why(ctx: &QueryCtx, network: NetworkId, request: &Request) -> Result<String, 
                 false => format!(" It says: “{said}”"),
             };
             format!(
-                "Connect with the network {name}\nIt asks to use {apps} here.{says}\nIts id begins with {first_digits}. A yes lets it use what it asks for, and its page lets you choose. A no keeps it out. Either can be changed later."
+                "Connect with the workspace {name}\nIt asks to use {apps} here.{says}\nIts id begins with {first_digits}. A yes lets it use what it asks for, and its page lets you choose. A no keeps it out. Either can be changed later."
             )
         }
         None => {

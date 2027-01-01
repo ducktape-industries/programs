@@ -454,13 +454,13 @@ fn an_app_that_does_something_on_a_node_leads_to_where_it_is_chosen_which_one_ru
         });
         press(&mut cx, "app-chat");
         let asks_there = [
-            "On a node",
+            "On a computer",
             "Call out to the web",
-            "Write to the network, signed as that node",
+            "Write to the workspace, signed as that computer",
         ];
         reads(&cx, &asks_there);
         assert_eq!(
-            cx.has_text("Needs a node"),
+            cx.has_text("Needs a computer"),
             runs_nowhere,
             "{:?}",
             cx.texts()
@@ -547,7 +547,7 @@ fn asked_to_add_rank(hosting: Hosting) -> (Motion, String) {
 }
 
 const LETTERS: &str = "crosspond/letters";
-const REACHES_RANK: &str = "Every linked network will reach rank by the crosspond/letters role, and so will each one linked later.";
+const REACHES_RANK: &str = "Every linked workspace will reach rank by the crosspond/letters role, and so will each one linked later.";
 
 fn rank_takes_letters_from_every_link() -> Network {
     Network {
@@ -566,7 +566,7 @@ fn rank_takes_letters_from_every_link() -> Network {
 fn its_note_says_who_reaches_rank(cx: &TestAppContext) {
     let notes = started(cx).into_iter().map(|(_, note)| note);
     let notes: Vec<String> = notes.collect();
-    let says = format!("This adds rank to the network.\n{REACHES_RANK}");
+    let says = format!("This adds rank to the workspace.\n{REACHES_RANK}");
     assert_eq!(notes, [says]);
 }
 
@@ -615,14 +615,14 @@ fn an_app_whose_code_is_not_read_once_it_is_put_asks_for_no_vote() {
 }
 
 fn with_its_note(update: &Update) -> (Motion, String) {
-    let note = update.note("This adds rank to the network.");
+    let note = update.note("This adds rank to the workspace.");
     (update.motion().unwrap(), note)
 }
 
 #[test]
 fn an_app_that_runs_is_allowed_by_one_vote_what_its_code_states_and_the_network_lacks() {
     let lacks_all = (
-        "Not allowed on a node yet",
+        "Not allowed on a computer yet",
         "apps-allow",
         "chat runs already, and needs this to do its work.",
     );
@@ -675,7 +675,7 @@ fn what_an_app_newly_needs_where_the_reader_runs_it_already_is_allowed_by_them_a
     });
     press(&mut cx, "app-chat");
     let asks_you = "Your own computer runs it already, so you are first asked to allow this there.";
-    reads(&cx, &["Not allowed on a node yet", asks_you]);
+    reads(&cx, &["Not allowed on a computer yet", asks_you]);
     press(&mut cx, "apps-allow");
     let sent = cx.host().requests::<Submit<Halo>>();
     let place = halo::Op::Place {
@@ -761,7 +761,7 @@ fn an_app_is_added_with_what_it_needs_by_one_vote_anyone_with_an_account_starts(
         let blobs = vec![file.clone(), file];
         assert_eq!(cx.host().requests::<OpPut>(), [PutBlobs { blobs }]);
         let motion = tour_with_sessions().motion().unwrap();
-        let note = "This adds sessions and tour to the network.";
+        let note = "This adds sessions and tour to the workspace.";
         assert_eq!(started(&cx), [(motion, note.to_owned())]);
         assert!(cx.host().requests::<Submit<Programs>>().is_empty());
         for app in ["app-ducktape-industries/tour", "app-sessions"] {
@@ -907,7 +907,7 @@ fn an_app_whose_need_runs_by_another_name_waits_until_both_names_are_the_same() 
         ..Network::default()
     });
     press(&mut cx, "app-ducktape-industries/tour");
-    let why = "It needs chat as ducktape-industries/chat, and this network runs that as chat. It can be added once both names are the same.";
+    let why = "It needs chat as ducktape-industries/chat, and this workspace runs that as chat. It can be added once both names are the same.";
     reads(&cx, &[why, "not by the name it asks for"]);
     has_none(&cx, &["apps-add"]);
 }
@@ -950,7 +950,10 @@ fn an_app_whose_block_has_come_waits_to_start_and_is_not_added_again() {
         ..Network::default()
     });
     press(&mut cx, "app-ducktape-industries/rank");
-    reads(&cx, &["Adding", "Starts once the network is ready for it"]);
+    reads(
+        &cx,
+        &["Adding", "Starts once the workspace is ready for it"],
+    );
     has_none(&cx, &["apps-add"]);
     assert!(cx.find("apps-take-back").is_some(), "{:?}", cx.texts());
 }

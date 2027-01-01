@@ -7,14 +7,14 @@ elsewhere changes what they see in it.
 
 ## Where things are
 
-From the top down, on a computer; on a phone the dock switches between Desk, Workspace and Resources.
+From the top down, on a computer; on a phone the dock switches between Desk, Folders and Resources.
 
 | Part | What is in it | What puts something there |
 |---|---|---|
 | Now | the last three things others did here | anything anyone does that this person may see |
 | What waits on you | questions, and requests to sign, only this person can answer | approvals, task and any program that keeps such a list |
 | Desk | what this person opened, starred or was told of | opening it, a mention, a direct message, a request |
-| Workspace | the network's folders with the rooms, pages and tasks filed in them, the same for everybody, and this person's direct messages | filing it in hierarchy |
+| Folders | the network's folders with the rooms, pages and tasks filed in them, the same for everybody, and this person's direct messages | filing it in hierarchy |
 | Resources | every app that has a screen here, with a word on how each stands | adding the program |
 
 A new tab on a computer shows a field that finds anything by its name, then what this person last had in front of them on
@@ -22,7 +22,7 @@ that computer and shows in no tab now, then the apps.
 
 What people ask most:
 
-- *"I can't find the page you made."* It is filed nowhere, or they never opened it. File it in Workspace, and give
+- *"I can't find the page you made."* It is filed nowhere, or they never opened it. File it in Folders, and give
   them its link.
 - *"How do I send someone its link?"* Right-click the item or app, or hold a finger on it, and choose Copy link.
   The link opens the thing itself. Sending it gives nobody permission to read it.
@@ -35,15 +35,15 @@ What people ask most:
   filed under it, and only a starred row of it stays. Search finds it by its name, marked Archived: at the top for
   whoever types how its name begins, below the rest under Chat for another word of it. Whoever may change the room
   opens it again there with Unarchive, and it is back where it was.
-- *"Where did my page go? It was in Workspace."* The room or the task it was filed under was archived or finished, most
-  likely, which takes everything under it out of Workspace. hierarchy's `trails` says what it is under. Search still finds
+- *"Where did my page go? It was in Folders."* The room or the task it was filed under was archived or finished, most
+  likely, which takes everything under it out of Folders. hierarchy's `trails` says what it is under. Search still finds
   the page by its name, and filed elsewhere it is listed again.
 - *"How do I search?"* ⌘K on a Mac, the magnifier beside a place's name on a phone. It finds things by name and by what
   they say.
 
 ## Put something in front of somebody
 
-File what should last: a page or a room in the Workspace folder it belongs to is found by everyone, next month too.
+File what should last: a page or a room in the folder it belongs to is found by everyone, next month too.
 Mention the person for what they should see today: it lights a row on their Desk, and a phone (attribution's
 `## Reach a person who is away`). Doing both for every small thing teaches people to ignore the second.
 
@@ -157,7 +157,7 @@ answered on `slot.*`:
   holds something new, tagged or not (`involved.rs`). The centre keeps a read position of every place
   the reader ever took part in (`host.read_places`, per rail program), thousands over the years, so the view
   asks `messaging`'s `Heads` (`Places::Unread`) only about those under a row on the screen: Desk's rows, the
-  entries of the Workspace levels unfolded and the list of the app a finger is in. A place is asked
+  entries of the Folders levels unfolded and the list of the app a finger is in. A place is asked
   about from when its row comes until it leaves, as its position moves or its head does, so a row that
   has just come wears its dot once that is answered. A lit place is filed under the item its `Label`
   names: only its program knows which row that is. Which places go with a row is first told by their
@@ -177,7 +177,7 @@ answered on `slot.*`:
   centre owns reads, so a read anywhere on the device takes the dot away. Neither source of dots
   raises a row: a row comes from a notice the person was told (below). A host before
   level 65 refuses `slot.unread` `unknown_request`, and only involved places are dotted.
-  Pressing a row, in Desk or Workspace, by tap, click, Enter or Space (each reaches the view's one
+  Pressing a row, in Desk or Folders, by tap, click, Enter or Space (each reaches the view's one
   press), puts out the light of everything its item holds, threads included, and of every involved place
   lit under it (`read.rs`): for each row that shows as new under it in the centre, the view asks the
   oldest such link (`slot.oldest_unread`), and tells that link's conversation read through its own
@@ -194,7 +194,7 @@ answered on `slot.*`:
 - `slot.rail`: the programs the app offers, with their labels, groups, unread badges and faces (the
   icon and tint each one's view manifest names).
 - `slot.findable`: the view hands the host the rows Search can find by nothing else. An app itself is
-  left out, on Desk or filed in Workspace: Search finds every app by itself. From level 116 what a
+  left out, on Desk or filed in Folders: Search finds every app by itself. From level 116 what a
   program answers `links_found` for is left out too, since that program is asked (below), but for a thing
   the program says it finds by no such title (`Thing::is_found`), as an HTML page of Files, which is found
   by its name and called by the title inside it. A host before it is handed every row.
@@ -225,9 +225,9 @@ answered on `slot.*`:
   query is read of each code once and kept (`view::schema::part_in`), at the first text on a network no
   view of which is seated. A host before level 116 refuses both `unknown_request`.
 - `slot.trails` (level 85): the view hands the host, for each item Desk or a pane shows that sits within
-  something in Workspace, the names of what it sits within, outermost first, and the host draws
+  something in Folders, the names of what it sits within, outermost first, and the host draws
   them muted after the item's title in the title strip of a pane that shows it
-  (`Pages  Title  Specs / Workspace`): a folder by its name, an entry as Workspace calls it (below)
+  (`Pages  Title  Specs / Launch`): a folder by its name, an entry as Folders calls it (below)
   and an app itself by the rail's name for it. A trail is handed once every name in it is read,
   and one of an item on Desk before any pane shows it, so a pane that turns to it changes its folders and its title at once. The view reads them, by the `hierarchy` trait's `Located`, for
   every item Desk or a pane shows, in one live read. On a computer Desk gives an item one
@@ -246,7 +246,7 @@ answered on `slot.*`:
 - `slot.create` (level 57): asks the view of a row's program to make one thing of its label. The
   host opens that program and hands its view the ask (`host.create_asks`); the view answers once
   (`host.created`), and the sidebar hears `Made` with the item or `Cancelled`.
-- `link.visit`: a press on a Workspace line opens it with a number, where the host names one back
+- `link.visit`: a press on a row in Folders opens it with a number, where the host names one back
   (`host.methods` lists `slot.showing_from`), so the change it makes is known for a look. Elsewhere
   the line opens as any link does.
 - `clipboard.write`: Copy link sends the address the line would have opened when its menu was asked for
@@ -306,10 +306,10 @@ first Desk of a device holds no room, since nothing is known of it yet.
 
 From these the view keeps the user's rows on the device, in the view's store, which is their one
 owner: a row is added only by an opening the host tells (`slot.showing_from`) other than the sidebar's own looks, a notice the person was told
-(below), by Desk itself as it begins (below), or a double click on an item line of Workspace, or Put on Desk or Star in an item
+(below), by Desk itself as it begins (below), or a double click on an item line of Folders, or Put on Desk or Star in an item
 line's menu. The app itself can be a row too, one that names a program and no item (`OpenItem::is_an_app`):
 only the person puts it there, from Resources (below) or by the same two acts on an app filed in
-Workspace, never an opening of it, and it leaves by the person's own acts alone. A row is taken over only by an
+Folders, never an opening of it, and it leaves by the person's own acts alone. A row is taken over only by an
 opening that turns a pane away from the row's item (the new item takes its place; a starred row
 or one in a Desk group stays, and the new item gets a row of its own, in no group), renamed only by a
 retitle of its own item or a title its program tells (What a program says of its things, below), never by being
@@ -321,7 +321,7 @@ label the rail gives that app (`name_apps_as_the_rail_does`, on this device and 
 the user (its × removes one row, Desk's Clear every unstarred row that is not open, Tidy those its agent names that
 are not open), or when its program says that nothing is left there for them (`leaves_lists`), unless the row is
 starred. An app's row names no item, so no program is asked its title, its end or where it belongs, there or where
-it is filed in Workspace, whose line and trails call it as the rail does (`model.rs`'s `names_an_app` says which
+it is filed in Folders, whose line and trails call it as the rail does (`model.rs`'s `names_an_app` says which
 they are).
 
 A row is open while a pane of this device shows what it names, in any window, tab or split (`slot.windows`;
@@ -396,7 +396,7 @@ notices sends `Received { through }`, so another device catching up raises no ba
 sender knows that a device is up here: it gives an alert a minute to be seen before it wakes the phone,
 and wakes no phone for one that was. While no sidebar is open nothing is told, a notifier sending no op,
 and the push sender wakes the phone at once. A page Desk takes in tells nothing by itself. Beside a notice and how Desk begins, nothing raises a row by itself: not the centre's unread list, and
-not an entry filed in Workspace.
+not an entry filed in Folders.
 
 ### What a program says of its things
 
@@ -404,7 +404,7 @@ Which thing a link belongs to, what a line calls it and whether the line stands 
 say, never the sidebar's: it cuts no address and matches no title. By the names of places it only saves
 questions (`rows_shown.rs`, above). It asks the program itself, by a
 question any program may answer (`link_things`, the contract `store::things`), of every row of Desk, every
-entry of Workspace and of a trail, every address with something unread, and each thing those were
+entry of Folders and of a trail, every address with something unread, and each thing those were
 said to be in (`said.rs`). Whether a program answers is read off the schema its code carries
 (`view::labels::Things`), so the sidebar knows none by name, a program registers nowhere, and one added to
 the network by anybody is asked as the rest are. The questions stand: the node answers again as the
@@ -414,7 +414,7 @@ not theirs to read is told by who asks. What was said last is kept with the view
 draws by it at once.
 
 - A program that says nothing of a link, as one without the question, leaves its line as it stands: a
-  row of Desk keeps its title, and an entry of Workspace goes by its link's label. Only a program's own
+  row of Desk keeps its title, and an entry of Folders goes by its link's label. Only a program's own
   word takes a line away: a question that is refused is no such word, so what the program said last
   stands through it, and a thing it never said anything of goes by its label meanwhile.
 - A row whose link belongs to another thing, which the program also says is one of its own, folds into
@@ -425,7 +425,7 @@ draws by it at once.
 - A thing that leaves lists (`leaves_lists`: removed, put away, or not theirs to read) takes its row
   off Desk, unless it is starred, and only while an account is seated, since that is whom the answer is for.
   A program that will not name such a thing leaves the title empty: a starred row keeps the title it had, and
-  Workspace draws no line of it. A finished task is no such thing: it is still there to read, and keeps its row.
+  Folders draws no line of it. A finished task is no such thing: it is still there to read, and keeps its row.
 - A thing can have a title that is encrypted, as a conversation with an agent does. Its program then says
   that the title it answers is a label (`is_a_label`), and the pane gives Desk the title itself, for example
   the first line it opened or a name the reader gave the conversation. The sidebar asks for no key or message
@@ -435,7 +435,7 @@ draws by it at once.
   When the pane or another device gives Desk a title that such a program doesn't say, what it said before
   that change no longer decides: Desk asks it once more what the thing is called, and keeps the new title
   until the answer is there.
-- A thing nobody named keeps an empty title, on Desk and in what this device remembers of Workspace, and is
+- A thing nobody named keeps an empty title, on Desk and in what this device remembers of Folders, and is
   worded where it is drawn, `Untitled`: that word is never written, or two devices of the account in two
   languages would rename a row at each other.
 
@@ -471,7 +471,7 @@ of its own because a sidebar from before it asks which item a row under
 `desk/row/` belongs to, hears none and takes the row off for every device; a field it does not declare
 it keeps and never shows. A group is
 only the rows that name it: there is no list of groups, and one goes when its last row leaves it.
-A row under `desk/row/` with no item, as a double click on an app filed in Workspace once made, is read as
+A row under `desk/row/` with no item, as a double click on an app filed in Folders once made, is read as
 the app's too. The fields go together whenever a row leaves Desk, and when a device joins the account they give
 way together, with the folds and with what Tidy keeps of those rows (`Field::joins_with`), so no
 star, group or fold stays without its row. A write carries only the fields that moved. A row is in a
@@ -500,7 +500,7 @@ press one; once it stands, what is said may change in its place. A screen reader
 opens and shuts by its height (`design::unfolded`), so the rows go along with it.
 
 A row's dot shows while `slot.unread` names its item or a place filed under it has new activity
-for the reader. Both Desk and Workspace use that same mark.
+for the reader. Both Desk and Folders use that same mark.
 
 Tidy asks an agent to tidy Desk's unstarred rows. It asks by the trait `questions`, which nothing may fill
 on a network, so Desk offers it only while something does (`view::Seat`), and
@@ -634,13 +634,13 @@ The device store keeps four kinds of key:
   (above): set as it joins an account that has a Desk, or once it has caught up from its own.
 - `shape/…`: the sidebar's own shape, which every sidebar built anew (an app launch, another
   network, another account seated) reads back once as it starts: `shape/mode` the way picked below
-  the picker, `shape/held/<hex>` each Workspace folder or entry the user last unfolded,
+  the picker, `shape/held/<hex>` each folder or entry the user last unfolded,
   `shape/closed/<hex>` each one they last folded and `shape/node/<hex>` each Resources group, or a program's Ungrouped in its list, left unfolded (the hex
   of its borsh), `shape/desk-folded` while Desk is folded, `shape/desk-height` the height set for it
   and `shape/recent` the apps last opened
   from Resources. Each is written as the user changes
   it. `shape/lately` is what stood in front last ("In an empty tab"). `shape/waited` is no choice of theirs: it stands while something waited on them as that line was drawn
-  last, and is written as what was read is drawn, never for a read that was refused. Nor is `shape/known`: for each entry of the levels Workspace shows, the title its
+  last, and is written as what was read is drawn, never for a read that was refused. Nor is `shape/known`: for each entry of the levels Folders shows, the title its
   program told last, or that it has none, or that it left every list and is not named to who asks, so
   that such a one is not drawn before its program answers either. It is written whole as one of
   these moves once every level shown is read, and each entry
@@ -650,15 +650,14 @@ The device store keeps four kinds of key:
   sidebar swapped in from code that kept none), the shape the view holds is kept whole; a read the
   host refuses neither applies nor writes anything.
 The per-device groups this view once kept (`group/` and `in/` keys) are removed as it loads: which
-folder a thing sits in is the network's one Workspace, the hierarchy program, and no title or
-device says it. So are the `pushed/` marks and the `arrived` point of the unread posts and
-Workspace arrivals that raised rows before only notices did, the `tidy/asked` mark Tidy kept
+folder a thing sits in is for the hierarchy program to say, not a title or a device. So are the `pushed/` marks and the `arrived` point of the unread posts and
+new items in Folders that raised rows before only notices did, the `tidy/asked` mark Tidy kept
 while only the device that asked read the answer, and the lists of programs a computer's Resources once
 unfolded in place (`shape/node/01…`). A row's section is whether it is starred.
 
 Desk sits at the top, above the mode picker, the same in every mode: every row, the starred ones
 pinned first, then the rest in the order they came, each group gathered where its first row comes
-and drawn as Workspace draws a folder, by the same `resources::line`: a head that a press folds and
+and drawn as Folders draws a folder, by the same `resources::line`: a head that a press folds and
 unfolds, then its rows one step in. So the row after a group that is in none stands back at the
 edge, a gap below. A folded group's head wears the unread dot while a row in it is unread. A row
 dragged onto another of its section takes its place and, when
@@ -682,7 +681,7 @@ group, named in place over the row (the name of a group there is puts the row in
 there is, which takes the row last, and Take out of its group, which leaves the row right after it. All of this only rewrites the rows' groups and places
 (`crates/app/sidebar-view/src/groups.rs`), so it follows the account, and it ends a tidy's Undo as any move does.
 
-Every row a pointer can carry, here and in Workspace, is
+Every row a pointer can carry, here and in Folders, is
 carried by the view SDK's `design::CarriedRows`, which keeps it as it was drawn until what it shows
 moves and clicks under the hand (`Haptic::Tick`) at each new place it would land. Keys carry the same
 rows to the same places (Keys and a screen reader, below). Desk's head folds it (kept in the store) and offers Clear
@@ -714,18 +713,18 @@ one that stood, and it reads all of it again from there (`go_on` in `lib.rs`): w
 empties to fill again, and a Desk with no row that nothing was on its way to gets no shapes (`desk_rested`). Each row has a star and a ×, in
 the columns a group's gear and fold stand in. Below the
 picker the view shows one of two ways, picked there and kept in the store (a view state saved with
-the Linear way this view once had reads as Workspace). An item line of either opens its menu by a right press or the
-Menu key: Put on Desk while Desk holds no row of it and it has not left every list, Add to Workspace while the hierarchy holds it
-Ungrouped (filed last at the top, and Workspace shows), and Star or Unstar. A line that can be carried
+the Linear way this view once had reads as Folders). An item line of either opens its menu by a right press or the
+Menu key: Put on Desk while Desk holds no row of it and it has not left every list, Add to Folders while the hierarchy holds it
+Ungrouped (filed last at the top, and Folders shows), and Star or Unstar. A line that can be carried
 has Move up and Move down there too, each while there is a place that way: they are for whoever has no
 drag, and go past a folded head, not into it (`design::moves_beside`). An app's line in Resources opens its
 own the same ways: Open, Put on Desk while Desk holds no row of it, and Star or Unstar. Copy link follows
 Star on every item or app with an address, on Desk too. A folder or a group that only unfolds has no link.
-A row of Desk offers Add to Workspace too: what `Located` answers of it says as well whether it is Ungrouped (`Stands::Loose`). A room's name, a
+A row of Desk offers Add to Folders too: what `Located` answers of it says as well whether it is Ungrouped (`Stands::Loose`). A room's name, a
 page's or a task's is its program's own, renamed in that item's view. What the hierarchy refuses
 shows as one line at the top:
 
-- Workspace (the default): the top level, as everyone sees it, of whatever program fills the role
+- Folders (the default): the top level, as everyone sees it, of whatever program fills the role
   `hierarchy` (all of it is asked and sent by the `hierarchy` trait), its folders (folding
   heads) and entries in the one order the hierarchy keeps; pressing a head unfolds that folder's level one step in, in place,
   every line above and below staying. An entry shows its program's icon and the title its program
@@ -741,14 +740,14 @@ shows as one line at the top:
   page of one of the level under it, so a chevron shows only there) unfolds the same way. Each level shown is one standing
   `Beneath` read for as many lines as the column fits, that many more each time it is scrolled near
   where it goes on, and a row two shown levels both hold is drawn only under the one hierarchy
-  read at the later block. The folders at the top, a Personal Workspace among them, start unfolded, and all
+  read at the later block. The folders at the top, a personal folder among them, start unfolded, and all
   else, a page or a room at the top too, starts folded, until the user
   folds or unfolds it: their last word on each folder or entry is kept in the store, per device, network
   and account, and holds wherever it is moved. Once shown, its levels stay read while Resources
   is, so it stands as it was left when the reader comes back. Direct Messages follows: the reader's own
   direct rooms, one standing read of the level `Few` for the seated account, newest first, shown at once and never filed in the shared tree.
   Its head shows for every seated account, with no room under it as with many, and a read that
-  fails says so under it as any level does. Workspace
+  fails says so under it as any level does. Folders
   holds no Ungrouped and reads no program's own list; what is filed nowhere is found in its program's own
   view, and is filed from its row on Desk once it was opened there.
   A line or a folder's head dragged and let go lands
@@ -758,7 +757,7 @@ shows as one line at the top:
   after it, in the level it sits in; the quarters are every tree's
   (`Lands::on_a_holder` in `crates/sdk/view/src/design/carried.rs`). Let go where it stands, nothing is sent. An entry and a folder are filed there by one op
   (`File`); while a filed line is carried a Move to Ungrouped line shows last, and the line
-  let go on it is taken out (`Place::Out`). What leaves a Personal Workspace is asked about first, and only then does the
+  let go on it is taken out (`Place::Out`). What leaves a personal folder is asked about first, and only then does the
   op say that others may read it (`shown`), without which it is refused. Nothing lands in itself or in what it holds, a folder never
   lands under an entry, and a direct room is not carried. A line let go is drawn there at once,
   whatever else is read meanwhile, until its op is answered and each level it left or went into has
@@ -768,24 +767,24 @@ shows as one line at the top:
   after a folder's lines, and nothing nested gets one (the view SDK's `design::sidebar_gaps`, which
   chat's room list draws by too). The + offers New folder, made last at the top; a folder's head, by a right press or the Menu key, offers New folder inside it and a
   New for each creatable, made and filed there (by two ops, so what is made stands last at the top until the second lands), then Rename, Describe and Delete; a new or renamed
-  folder is named in place, in a field that says what is named and keeps a Personal Workspace's lock beside it,
+  folder is named in place, in a field that says what is named and keeps a personal folder's lock beside it,
   and Escape there drops the name. Delete (`deleting.rs`) first reads what is in the folder from the
   hierarchy (`Emptying`). Where a person would see nothing in it, it goes at once. Otherwise a
   popover under its line, or a sheet under a finger, says what is deleted, cancelled or closed, what
   stays and where that goes, and offers two ways: with everything in it, or the folder alone. Either
   sends the ops the hierarchy named for it, a page of things to an act, and stops at the first refused.
   Pages, tasks and channels are worded as their apps word them, and the things of any other app by
-  its name. A Personal Workspace that holds what would still stand without it is not deleted: the
+  its name. A personal folder that holds what would still stand without it is not deleted: the
   question names the thing and offers to open it, since everyone could read it outside.
-  Any account of this network writes the Workspace; an account of a
+  Any account of this network writes to Folders; an account of a
   linked network is refused by the hierarchy. What the hierarchy refuses (a filing, a move, a
-  folder op) shows as one line at the Workspace's top until there was time to read it, it is pressed or the next op is
+  folder op) shows as one line at the top of Folders until there was time to read it, it is pressed or the next op is
   sent, and one that holds a name or a description the person wrote, which is nowhere else by then, stays until it is pressed;
   where several were refused, each is said in turn, and one op going through takes back none.
 - Resources (`apps.rs`): the apps, which is every program `slot.rail` names, each standing once, and a press
   on one opens its own view. A group named `Settings` is left to the app's Settings, and a program
   `slot.doorless` names is left out: its view has no door of its own (`manifest::doorless`), such as
-  Conversations or Network profile, and a link opens it; a host before wire level 90 refuses
+  Conversations or Workspace profile, and a link opens it; a host before wire level 90 refuses
   `slot.doorless`, and every program on its rail is listed. No program's list unfolds here: what an app holds is
   found in its own view.
 
@@ -816,7 +815,7 @@ shows as one line at the top:
   time.
 
 Scrolling on: nothing in the sidebar is pressed for more rows. Where a list goes on past the rows it
-shows (Desk, a level of Workspace wherever it sits in the tree, a program's list), it ends in a mark
+shows (Desk, a level of Folders wherever it sits in the tree, a program's list), it ends in a mark
 whose sensor reaches one column's height above it: the next rows are asked for as the scroll comes
 that near, before the lines after the mark are in view, so rows that land do not move what is on
 screen. The mark is named by how many rows it follows. While more are on their way the list ends in
@@ -828,9 +827,9 @@ refusal with Try again; only a press on it asks again.
 A thing made from a folder's menu is filed there: when `slot.create` answers `Made`, the view files
 the item's address last in that folder.
 
-What was made here, by the + or a folder's menu, and what Add to Workspace put there, stands last where
+What was made here, by the + or a folder's menu, and what Add to Folders put there, stands last where
 it went, mostly out of sight, so the list goes to it (`made.rs`). On a computer the sidebar turns to
-Workspace. On a phone the new page covers it, so it stays at the place the person was at. The folder it
+Folders. On a phone the new page covers it, so it stays at the place the person was at. The folder it
 went into unfolds, and the level is read on until the row is there. Once that is drawn where the person
 can see it, with no menu over it, the row is picked, which brings it into sight, and lit once. Whoever
 opens another thing before then has gone on, and nothing is lit.
@@ -838,7 +837,7 @@ opens another thing before then has gone on, and nothing is lit.
 ### Keys and a screen reader
 
 Desk and the list are each one keyboard stop, a `Tree` whose rows say their depth and whether they are
-unfolded: ↑ ↓ pick a row, and Enter presses it. Workspace
+unfolded: ↑ ↓ pick a row, and Enter presses it. Folders
 and Resources walk their lines the same way: → unfolds a folder or a group of apps and, on an unfolded one, picks
 its first line; ← and Escape fold an unfolded line, and on any other pick the line it sits under.
 On Desk they do the same with a group. The apps are walked as they are read, down one column and then the next, and
@@ -912,14 +911,14 @@ The draw only reads, and lowers again only the rows of which something shown mov
 - `made.rs`: what was last made here, until the person has gone on from it.
 - `apps.rs`: the apps of Resources, drawn one way under a pointer and under a finger, whether a press puts
   one on Desk, and which stand on top: `recent.rs` keeps those last opened and `glances.rs` what each says of itself.
-- `lists.rs`: the list of the app a finger is in. `resources.rs` draws its lines and those of Workspace, and
+- `lists.rs`: the list of the app a finger is in. `resources.rs` draws its lines and those of Folders, and
   holds nothing.
-- `rows.rs`: a row of Desk, Workspace or an app's list as it is drawn, from what it is handed alone, and
+- `rows.rs`: a row of Desk, Folders or an app's list as it is drawn, from what it is handed alone, and
   what a press on it does: it holds its own spot, never its place in the list, which moves under it.
 - `said.rs`: what each program says of the things the sidebar keeps something of, and how Desk's rows follow
   it. `answering.rs`: which programs answer one question, read off their code.
 - `titles.rs`: what each thing is called: the title a pane's view wrote, the one its program said or told last
-  on this device, the labels asked where a program says nothing, what each app on Desk or in Workspace is
+  on this device, the labels asked where a program says nothing, what each app on Desk or in Folders is
   called, and the icons. `local_titles.rs` keeps a title that is encrypted over the label everybody is shown.
 - `new_tab.rs`: what an empty tab shows, how much of it goes by the size of its pane, and which choice is
   picked. `lately.rs` is what was in front on this device and when it was left. `find.rs` finds by name, for an
@@ -939,7 +938,7 @@ The draw only reads, and lowers again only the rows of which something shown mov
 When another account is seated, or this one on another network, the sidebar begins again from nothing:
 `begin_again` names what stays, so what one reader read, asked or was refused never reaches the next. An
 opening told before any key was seated is the first key's. While no account is told the rows are read
-again, and a name being typed, what Tidy asks and what is on its way or refused in Workspace wait for the
+again, and a name being typed, what Tidy asks and what is on its way or refused in Folders wait for the
 account they are of.
 
 ### In an empty tab
@@ -964,7 +963,7 @@ it never files a notice nor writes Desk, as the copy in the sidebar slot does.
   other one. Each is a row as those of Recently opened are, its icon and its name, and beside the name what it
   says of itself as in Resources (`glances.rs`), or under it where the two don't fit: no name is cut. In use is
   an app in no group of the rail that is in a pane now, then left lately, then opened from Resources, then by
-  how much of it stands in Workspace, then what makes things that go there (`slot.creatables`), such as Chat
+  how much of it stands in Folders, then what makes things that go there (`slot.creatables`), such as Chat
   and Pages on anybody's first day. They stand by name, in columns read down, and fill whole lines, as many as
   those in use begin: the last one is filled up with the next apps by name. Where none is in use yet, any app is
   as good as another and they fill what fits.
@@ -980,13 +979,13 @@ it never files a notice nor writes Desk, as the copy in the sidebar slot does.
 ### On a phone
 
 Under a finger (`window.touch()`) the view is the phone's main screen and shows one place at a
-time (`phone.rs`): Desk, Workspace or Resources, which its manifest names (`View::PLACES`) for the
+time (`phone.rs`): Desk, Folders or Resources, which its manifest names (`View::PLACES`) for the
 app's dock.
 
 - `host.route` turns the view to the place the dock hands it (`desk`, `workspace`, `resources`; any
   other route is passed), and the view tells the place it shows as `host.showing`, so the dock
   lights the cell of what is on screen, also when the view turned by itself: a new folder asked for
-  on Desk is named in Workspace.
+  on Desk is named in Folders.
 - Each place opens with its name as a large title and scrolls whole, and the name goes up into the
   app's bar as it does (`TitleRow.rises`), in place of the network's name, with the button beside it.
   The app says the network and the account small under it, and opens the networks where it is pressed.
@@ -1004,7 +1003,7 @@ app's dock.
   Now stands above them, one row until it is pressed, then three, each as tall as a finger, under a head
   that opens Now's own screen. The same count of requests stands under Now, over the tabs. A tap opens
   the requests in Now.
-- Workspace is the same tree. A tap opens a line for a look, which puts nothing on Desk.
+- Folders is the same tree. A tap opens a line for a look, which puts nothing on Desk.
 - In large letters a line's words take the next line rather than end in "…", each place's buttons stand
   under its name, and the apps of Resources go one across, so a program's name is always whole.
 - Resources is the same apps, each as tall as a finger, with Put on Desk beside the place's name. An app on top

@@ -33,7 +33,7 @@
   ],
   "from_the_start": [
     "from the start",
-    "네트워크 생성 당시부터"
+    "워크스페이스 생성 당시부터"
   ],
   "full_name": [
     "Full name",
@@ -41,7 +41,7 @@
   ],
   "hears_of_everything": [
     "told of everything done here",
-    "네트워크의 모든 활동을 전달받음"
+    "워크스페이스의 모든 활동을 전달받음"
   ],
   "holder_alone_adds_under": [
     "Only {holder} can add apps under {namespace}/ from now on",
@@ -49,7 +49,7 @@
   ],
   "it_may_once_they_let_it": [
     "It can once whoever approves changes here lets it.",
-    "네트워크 변경 권한이 있는 사람의 승인이 필요합니다."
+    "워크스페이스 변경 권한이 있는 사람의 승인이 필요합니다."
   ],
   "it_stays_as_it_is_now": [
     "It stays as it is now.",
@@ -73,11 +73,11 @@
   ],
   "no_longer_hears": [
     "no longer told of everything done here",
-    "네트워크 전체 활동 수신 중단"
+    "워크스페이스 전체 활동 수신 중단"
   ],
   "no_record_of_it_here": [
     "no record of it here",
-    "이 네트워크에서 실행한 기록 없음"
+    "이 워크스페이스에서 실행한 기록 없음"
   ],
   "none_from_now_on": [
     "none from now on",
@@ -120,8 +120,8 @@
     "삭제"
   ],
   "takes_title_off": [
-    "Takes {title} off this network",
-    "이 네트워크에서 {title} 앱을 삭제할까요?"
+    "Takes {title} off this workspace",
+    "이 워크스페이스에서 {title} 앱을 삭제할까요?"
   ],
   "the_app_named": [
     "The app {app}",
@@ -164,8 +164,8 @@
     "{title} 앱을 이전 버전으로 되돌릴까요?"
   ],
   "title_hears_of_everything": [
-    "{title} is told of everything done on this network",
-    "이 네트워크의 모든 활동을 {title} 앱에 전달할까요?"
+    "{title} is told of everything done on this workspace",
+    "이 워크스페이스의 모든 활동을 {title} 앱에 전달할까요?"
   ],
   "title_is_renamed": [
     "{title} is renamed from {from} to {to}",
@@ -176,8 +176,8 @@
     "{title} 앱은 현재 버전을 유지합니다"
   ],
   "title_no_longer_hears": [
-    "{title} is no longer told of everything done on this network",
-    "{title} 앱에 네트워크 전체 활동을 전달하지 않도록 설정할까요?"
+    "{title} is no longer told of everything done on this workspace",
+    "{title} 앱에 워크스페이스 전체 활동을 전달하지 않도록 설정할까요?"
   ],
   "version": [
     "Version",
@@ -193,7 +193,7 @@
   ],
   "who_asks_to_update_every_app": [
     "{who} asks to change the version of every app here",
-    "{who, particle, 이/가} 이 네트워크의 모든 앱을 업데이트할 권한을 요청합니다"
+    "{who, particle, 이/가} 이 워크스페이스의 모든 앱을 업데이트할 권한을 요청합니다"
   ],
   "who_may_no_longer_update": [
     "{who} can no longer change the version of every app here",
@@ -201,11 +201,11 @@
   ],
   "who_may_update_every_app": [
     "{who} can change the version of every app here from now on",
-    "{who}에게 이 네트워크의 모든 앱을 업데이트할 권한을 줄까요?"
+    "{who}에게 이 워크스페이스의 모든 앱을 업데이트할 권한을 줄까요?"
   ],
   "whoever_approves_changes_here": [
     "whoever approves changes here",
-    "네트워크 승인 담당자"
+    "워크스페이스 승인 담당자"
   ],
   "whoever_has_a_key": [
     "whoever has one key",

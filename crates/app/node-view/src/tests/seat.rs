@@ -133,11 +133,11 @@ fn what_its_node_said_stands_beside_the_press() {
 #[test]
 fn a_computer_the_network_refuses_is_offered_no_vote_and_says_why() {
     let cx = page_of_the_resident(alone(Seating {
-        refused: Some("this computer hasn't said yet that it follows this network".into()),
+        refused: Some("this computer hasn't said yet that it follows this workspace".into()),
         caught_up: None,
         awaited: None,
     }));
-    let why = "This computer hasn't said yet that it follows this network.";
+    let why = "This computer hasn't said yet that it follows this workspace.";
     assert_eq!(texts_of(&cx, "nodes-seat"), [why]);
     assert!(!is_offered(&cx));
 }
@@ -231,12 +231,12 @@ fn a_computer_that_follows_is_said_to_need_no_vote_and_is_seated_only_by_whoever
 #[test]
 fn a_computer_that_needs_no_vote_and_could_have_none_says_why_and_offers_no_press() {
     let refused = Seating {
-        refused: Some("this network has no memory limit".into()),
+        refused: Some("this workspace has no memory limit".into()),
         ..follows(4100, None)
     };
     let cx = page_of_the_resident(where_few_could(refused));
     assert!(cx.find("nodes-needs-no-vote").is_some());
-    let why = "This network has no memory limit.";
+    let why = "This workspace has no memory limit.";
     assert_eq!(texts_of(&cx, "nodes-seat"), [why]);
     assert!(cx.find("nodes-promote").is_none());
 }

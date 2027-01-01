@@ -400,8 +400,8 @@
     "“{text}” 검색 결과가 없습니다"
   ],
   "node_took_none_of_it": [
-    "The node took none of it.",
-    "노드가 하나도 받지 않았습니다."
+    "The computer took none of it.",
+    "컴퓨터가 하나도 받지 않았습니다."
   ],
   "opacity": [
     "Opacity",

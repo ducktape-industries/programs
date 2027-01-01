@@ -181,7 +181,7 @@ fn an_app_that_may_update_every_app_or_no_longer_is_called_by_its_name_beside_it
     for words in [&lets, &asks, &ends] {
         assert_eq!(rows(words), [("Full name", APP)], "{}", words.title);
     }
-    let korean = "pages 앱에게 이 네트워크의 모든 앱을 업데이트할 권한을 줄까요?";
+    let korean = "pages 앱에게 이 워크스페이스의 모든 앱을 업데이트할 권한을 줄까요?";
     assert_eq!(said(by_the_vote(), 7, true, "ko").title, korean);
     let ada = said(by_the_vote(), 8, true, "en");
     let may = "Ada can change the version of every app here from now on";
@@ -263,7 +263,7 @@ fn an_app_that_comes_new_is_named_by_its_whole_id_too() {
 fn what_is_taken_off_with_all_it_keeps_says_so() {
     let (store, ..) = two_versions();
     let words = said(&store, &now(Change::Remove(APP.into())), "en");
-    assert_eq!(words.title, "Takes Pages off this network");
+    assert_eq!(words.title, "Takes Pages off this workspace");
     let lost = "Everything it keeps here is deleted for good.";
     assert_eq!(words.follows, [lost]);
 }

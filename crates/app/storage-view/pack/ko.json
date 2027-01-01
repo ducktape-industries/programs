@@ -13,19 +13,19 @@
   ],
   "adds_storage_name": [
     "Add storage {name}, which gets a copy of every file here",
-    "스토리지 {name, particle, 을/를} 추가해 이 네트워크의 모든 파일을 한 부 더 보관합니다"
+    "스토리지 {name, particle, 을/를} 추가해 이 워크스페이스의 모든 파일을 한 부 더 보관합니다"
   ],
   "app_runs_and_keeps_nothing": [
-    "{app} runs on {computers} and keeps no files there. It can be stopped in Nodes.",
-    "{app, particle, 이/가} {computers}에서 실행 중이지만 보관 중인 파일은 없습니다. ‘노드’에서 중지할 수 있습니다."
+    "{app} runs on {computers} and keeps no files there. It can be stopped in Computers.",
+    "{app, particle, 이/가} {computers}에서 실행 중이지만 보관 중인 파일은 없습니다. ‘컴퓨터’에서 중지할 수 있습니다."
   ],
   "ask_again": [
     "Ask again",
     "다시 요청하기"
   ],
   "back_on_this_node": [
-    "Back on this node",
-    "이 노드로 돌아온 양"
+    "Back on the connected computer",
+    "연결된 컴퓨터로 돌아온 양"
   ],
   "blobs_answered_another_question": [
     "blobs answered another question",
@@ -48,8 +48,8 @@
     "{name} 설정 바꾸기"
   ],
   "computer_of_this_network": [
-    "A computer of this network",
-    "이 네트워크의 컴퓨터 한 대"
+    "A computer of this workspace",
+    "이 워크스페이스의 컴퓨터 한 대"
   ],
   "copies_storages_have_it": [
     "Once {copies} storages have it",
@@ -80,16 +80,16 @@
     "각 검증인이 스토리지로 옮긴 파일을 다시 가져옵니다."
   ],
   "each_validator_fetches_files_it": [
-    "Each validator fetches the files it let go of from the storage, {back} for this node.",
-    "각 검증인이 스토리지로 옮긴 파일을 다시 가져옵니다. 이 노드에서 가져올 용량은 {back}입니다."
+    "Each validator fetches the files it let go of from the storage, {back} for the connected computer.",
+    "각 검증인이 스토리지로 옮긴 파일을 다시 가져옵니다. 연결된 컴퓨터에서 가져올 용량은 {back}입니다."
   ],
   "everything_works_as_usual_meanwhile": [
     "Everything works as usual meanwhile.",
     "그동안 모두 평소처럼 작동합니다."
   ],
   "files_moved_off_this_node": [
-    "Files moved off this node",
-    "이 노드에서 옮긴 파일"
+    "Files moved off the connected computer",
+    "연결된 컴퓨터에서 옮긴 파일"
   ],
   "files_open_as_usual_meanwhile": [
     "Files open as usual meanwhile, and the storage can be taken out once all of them are back.",
@@ -132,8 +132,8 @@
     "스토리지에 있음"
   ],
   "it_runs_on_your_node": [
-    "It runs on your node. You are asked first.",
-    "본인의 노드에서 실행하기 전에 허가를 요청합니다."
+    "It runs on your computer. You are asked first.",
+    "본인의 컴퓨터에서 실행하기 전에 허가를 요청합니다."
   ],
   "keep_every_file_on_validators": [
     "Keep every file on validators again?",
@@ -184,16 +184,16 @@
     "{names, particle, 은/는} 스토리지로 옮긴 파일을 읽을 수 없습니다. ‘소프트웨어’에서 업데이트한 뒤 스토리지를 추가하세요."
   ],
   "network_has_yet_to_let_app": [
-    "This network has yet to let {app} do what it needs on a computer. Update it in Software first, then come back.",
-    "이 네트워크는 {app, particle, 이/가} 컴퓨터에서 필요한 일을 하도록 아직 허락하지 않았습니다. ‘소프트웨어’에서 먼저 업데이트한 뒤 돌아오세요."
+    "This workspace has yet to let {app} do what it needs on a computer. Update it in Software first, then come back.",
+    "이 워크스페이스는 {app, particle, 이/가} 컴퓨터에서 필요한 일을 하도록 아직 허락하지 않았습니다. ‘소프트웨어’에서 먼저 업데이트한 뒤 돌아오세요."
   ],
   "network_keeps_running_and_new": [
-    "The network keeps running and new files still upload. They stay on validators until this works again. {older}",
-    "네트워크는 정상 작동하며 새 파일도 업로드할 수 있습니다. 복구될 때까지 검증인이 파일을 보관합니다. {older}"
+    "The workspace keeps running and new files still upload. They stay on validators until this works again. {older}",
+    "워크스페이스는 정상 작동하며 새 파일도 업로드할 수 있습니다. 복구될 때까지 검증인이 파일을 보관합니다. {older}"
   ],
   "network_keeps_running_with_free": [
-    "The network keeps running and new files still upload. They stay on validators until this works again, and this node has {free} free. {older}",
-    "네트워크는 정상 작동하며 새 파일도 업로드할 수 있습니다. 복구될 때까지 검증인이 파일을 보관합니다. 이 노드의 여유 공간은 {free}입니다. {older}"
+    "The workspace keeps running and new files still upload. They stay on validators until this works again, and the connected computer has {free} free. {older}",
+    "워크스페이스는 정상 작동하며 새 파일도 업로드할 수 있습니다. 복구될 때까지 검증인이 파일을 보관합니다. 연결된 컴퓨터의 여유 공간은 {free}입니다. {older}"
   ],
   "never_validators_keep_every_file": [
     "Never, validators keep every file",
@@ -208,40 +208,40 @@
     "여기에는 {name, particle, 이라는/라는} 스토리지가 없습니다."
   ],
   "node_by_key": [
-    "node {key}",
-    "노드 {key}"
+    "computer {key}",
+    "컴퓨터 {key}"
   ],
   "node_found_something_this_page": [
-    "The node found something this page is too old to read. Update Storage in Software, then try again.",
-    "현재 버전에서는 노드의 응답을 읽을 수 없습니다. ‘소프트웨어’에서 ‘저장 공간’을 업데이트한 뒤 다시 시도하세요."
+    "The computer found something this page is too old to read. Update Storage in Software, then try again.",
+    "현재 버전에서는 컴퓨터의 응답을 읽을 수 없습니다. ‘소프트웨어’에서 ‘저장 공간’을 업데이트한 뒤 다시 시도하세요."
   ],
   "node_is_trying_it_it": [
-    "The node is trying it: it writes, reads and deletes one file there.",
-    "노드가 시험하는 중입니다. 거기에 파일 하나를 쓰고, 읽고, 지웁니다."
+    "The computer is trying it: it writes, reads and deletes one file there.",
+    "컴퓨터가 시험하는 중입니다. 거기에 파일 하나를 쓰고, 읽고, 지웁니다."
   ],
   "node_node": [
-    "node {node}",
-    "노드 {node}"
+    "computer {node}",
+    "컴퓨터 {node}"
   ],
   "node_stopped_answering_before_it": [
-    "The node stopped answering before it said whether the place works.",
-    "그곳이 쓸 만한지 알리기 전에 노드의 답이 끊겼습니다."
+    "The computer stopped answering before it said whether the place works.",
+    "그곳이 쓸 만한지 알리기 전에 컴퓨터의 답이 끊겼습니다."
   ],
   "nodes_key_is_bytes": [
-    "a node's key is {bytes} bytes",
-    "노드의 키는 {bytes}바이트입니다"
+    "a computer's key is {bytes} bytes",
+    "컴퓨터의 키는 {bytes}바이트입니다"
   ],
   "none_of_your_nodes_can": [
-    "None of your nodes can run it. A storage runs on a node you own, one of each kind on a node.",
-    "본인의 노드 중에서 실행할 수 있는 노드가 없습니다. 스토리지는 본인의 노드에서만 실행할 수 있고 노드당 종류별로 하나만 등록할 수 있습니다."
+    "None of your computers can run it. A storage runs on a computer you own, one of each kind on a computer.",
+    "본인의 컴퓨터 중에서 실행할 수 있는 컴퓨터가 없습니다. 스토리지는 본인의 컴퓨터에서만 실행할 수 있고 컴퓨터당 종류별로 하나만 등록할 수 있습니다."
   ],
   "not_moved_yet": [
     "Not moved yet",
     "아직 옮기지 않음"
   ],
   "off_this_nodes_disk": [
-    "off this node's disk",
-    "이 노드의 디스크 밖"
+    "off the connected computer's disk",
+    "연결된 컴퓨터의 디스크 밖"
   ],
   "older_files_are_still_being": [
     "Older files are still being looked at, so these numbers still grow.",
@@ -256,8 +256,8 @@
     "오래된 파일은 {name}에서 열립니다."
   ],
   "on_this_node": [
-    "On this node",
-    "이 노드에 있음"
+    "On the connected computer",
+    "연결된 컴퓨터에 있음"
   ],
   "only_in_storage": [
     "Only in storage",
@@ -268,8 +268,8 @@
     "이 파일들은 {name}에만 있습니다. 그곳을 잃으면 파일도 잃습니다."
   ],
   "open_nodes": [
-    "Open Nodes",
-    "노드 열기"
+    "Open Computers",
+    "컴퓨터 열기"
   ],
   "open_software": [
     "Open Software",
@@ -288,8 +288,8 @@
     "{program, particle, 은/는} 스토리지 응답 형식을 따르지 않습니다"
   ],
   "running_it_there_lets_it": [
-    "Running it on your node lets it {asks} there. You are asked first.",
-    "본인의 노드에서 실행하려면 다음 권한이 필요합니다: {asks}. 실행 전에 허가를 요청합니다."
+    "Running it on your computer lets it {asks} there. You are asked first.",
+    "본인의 컴퓨터에서 실행하려면 다음 권한이 필요합니다: {asks}. 실행 전에 허가를 요청합니다."
   ],
   "runs_on": [
     "Runs on",
@@ -312,8 +312,8 @@
     "다시 채우지 않으면 원래 값이 유지됩니다."
   ],
   "still_on_this_node": [
-    "still on this node",
-    "아직 이 노드에 있음"
+    "still on the connected computer",
+    "아직 연결된 컴퓨터에 있음"
   ],
   "stopped": [
     "Stopped",
@@ -328,8 +328,8 @@
     "나중에 ‘저장 공간’에서 다시 뺄 수 있습니다."
   ],
   "storage_is_added_by_validators": [
-    "A storage is added once the people who approve changes here agree, and this network has no way to ask them yet.",
-    "스토리지를 추가하려면 네트워크 변경 승인자의 동의가 필요합니다. 이 네트워크에서는 아직 승인을 요청할 수 없습니다."
+    "A storage is added once the people who approve changes here agree, and this workspace has no way to ask them yet.",
+    "스토리지를 추가하려면 워크스페이스 변경 승인자의 동의가 필요합니다. 이 워크스페이스에서는 아직 승인을 요청할 수 없습니다."
   ],
   "storage_keeps_contents_of_files": [
     "A storage keeps the contents of files, so a validator needs only a small disk. It can be a bucket such as R2 or S3, a folder on a NAS or another computer, or any other kind someone has made.",
@@ -364,20 +364,20 @@
     "파일을 받는 중"
   ],
   "this_network_has_none_every": [
-    "This network has none: every validator keeps every file.",
-    "이 네트워크에는 스토리지가 없습니다. 모든 검증인이 모든 파일을 보관합니다."
+    "This workspace has none: every validator keeps every file.",
+    "이 워크스페이스에는 스토리지가 없습니다. 모든 검증인이 모든 파일을 보관합니다."
   ],
   "this_node": [
-    "This node",
-    "이 노드"
+    "The connected computer",
+    "연결된 컴퓨터"
   ],
   "this_node_has_free_free": [
-    "This node has {free} free, which is not enough.",
-    "이 노드의 빈 공간은 {free}뿐이어서 모자랍니다."
+    "The connected computer has {free} free, which is not enough.",
+    "연결된 컴퓨터의 빈 공간은 {free}뿐이어서 모자랍니다."
   ],
   "this_node_in_text": [
-    "this node",
-    "이 노드"
+    "the connected computer",
+    "연결된 컴퓨터"
   ],
   "this_one_takes_disk_of": [
     "This one takes the disk of a validator, so that validator frees none of it.",
@@ -428,8 +428,8 @@
     "저장된 파일은 그대로 남습니다."
   ],
   "what_it_is": [
-    "Keep what this network’s files hold in a bucket or on another computer, so that a validator needs only a small disk.",
-    "이 네트워크의 파일 내용을 버킷이나 다른 컴퓨터에 두어, 검증인이 작은 디스크만 있으면 되게 합니다."
+    "Keep what this workspace’s files hold in a bucket or on another computer, so that a validator needs only a small disk.",
+    "이 워크스페이스의 파일 내용을 버킷이나 다른 컴퓨터에 두어, 검증인이 작은 디스크만 있으면 되게 합니다."
   ],
   "when_validators_delete_file": [
     "When validators delete a file",

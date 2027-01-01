@@ -1,5 +1,5 @@
 //! What the sidebar draws: Now, what waits on the reader, Desk, then the mode picker and the + button
-//! over the lines of Workspace or the apps of Resources, and the menu or what Tidy asks.
+//! over the lines of Folders or the apps of Resources, and the menu or what Tidy asks.
 use std::collections::HashMap;
 use std::rc::Rc;
 

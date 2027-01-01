@@ -12,8 +12,8 @@
     "계정 {agent}"
   ],
   "account_agent_isnt_run_here": [
-    "Account {agent} isn't run on this network: its manager took it back, or never handed it over.",
-    "이 네트워크에서 {agent}번 계정을 실행하지 않습니다. 관리자가 실행을 맡기지 않았거나 위임을 철회했습니다."
+    "Account {agent} isn't run on this workspace: its manager took it back, or never handed it over.",
+    "이 워크스페이스에서 {agent}번 계정을 실행하지 않습니다. 관리자가 실행을 맡기지 않았거나 위임을 철회했습니다."
   ],
   "account_agent_managed_by_manager": [
     "account {agent} · managed by {manager}",
@@ -180,12 +180,12 @@
     "{at}의 목록에 따라 누구나 바꿀 수 있습니다"
   ],
   "anyone_until_first_addition": [
-    "Until you add a person or program, anyone on the network can give this agent work.",
-    "사람이나 프로그램을 추가하기 전까지는 이 네트워크에서 누구나 에이전트에게 일을 맡길 수 있습니다."
+    "Until you add a person or program, anyone on the workspace can give this agent work.",
+    "사람이나 프로그램을 추가하기 전까지는 이 워크스페이스에서 누구나 에이전트에게 일을 맡길 수 있습니다."
   ],
   "anyone_on_network_can_tell": [
-    "Anyone on the network can tell this agent what to do.",
-    "이 네트워크의 모든 사용자가 에이전트에게 작업을 요청할 수 있습니다."
+    "Anyone on the workspace can tell this agent what to do.",
+    "이 워크스페이스의 모든 사용자가 에이전트에게 작업을 요청할 수 있습니다."
   ],
   "apply": [
     "Apply",
@@ -844,8 +844,8 @@
     "파일에 프롬프트를 쓸 머리말이 없습니다: {why}."
   ],
   "file_names_provider_provider_which": [
-    "The file names provider {provider}, which no node holds an account for: pick one above.",
-    "파일에 지정한 공급자({provider})의 계정이 있는 노드가 없습니다. 위에서 다른 공급자를 선택하세요."
+    "The file names provider {provider}, which no computer holds an account for: pick one above.",
+    "파일에 지정한 공급자({provider})의 계정이 있는 컴퓨터가 없습니다. 위에서 다른 공급자를 선택하세요."
   ],
   "file_takes_no_new_front": [
     "The file takes no new front matter: {malformed}.",
@@ -933,7 +933,7 @@
   ],
   "have_it_run_here": [
     "Have it run here",
-    "이 네트워크에 실행 맡기기"
+    "이 워크스페이스에 실행 맡기기"
   ],
   "hide_what_it_reads": [
     "Hide what it reads and thinks",
@@ -1064,12 +1064,12 @@
     "모델을 호출할 때마다 읽습니다. 본인만 수정할 수 있습니다."
   ],
   "it_runs_outside_and_records": [
-    "It runs outside this network and records its conversations here; no model is asked for it here",
-    "외부에서 실행되는 에이전트입니다. 이 네트워크에는 대화만 기록하고 모델을 호출하지 않습니다."
+    "It runs outside this workspace and records its conversations here; no model is asked for it here",
+    "외부에서 실행되는 에이전트입니다. 이 워크스페이스에는 대화만 기록하고 모델을 호출하지 않습니다."
   ],
   "it_runs_outside_this_network": [
-    "It runs outside this network, with a prompt of its own.",
-    "이 네트워크 외부에서 자체 프롬프트로 실행됩니다."
+    "It runs outside this workspace, with a prompt of its own.",
+    "이 워크스페이스 외부에서 자체 프롬프트로 실행됩니다."
   ],
   "it_stops_answering_its_conversations": [
     "It stops answering. Its conversations and its configuration file stay.",
@@ -1080,8 +1080,8 @@
     "영구 중지하면 누구도 다시 시작할 수 없습니다."
   ],
   "its_account_stays_as_it": [
-    "Its account stays as it is; this network runs it from here on.",
-    "기존 계정은 유지하고 실행은 이 네트워크에서 맡습니다."
+    "Its account stays as it is; this workspace runs it from here on.",
+    "기존 계정은 유지하고 실행은 이 워크스페이스에서 맡습니다."
   ],
   "its_accounts_answer_agent_models": [
     "The agent uses this provider’s accounts. See them in AI accounts.",
@@ -1100,8 +1100,8 @@
     "관리자는 언제나 할 수 있습니다."
   ],
   "its_manager_and_networks_owners": [
-    "Its manager and the network's owners",
-    "관리자와 네트워크 소유자"
+    "Its manager and the workspace's owners",
+    "관리자와 워크스페이스 소유자"
   ],
   "its_manager_called": [
     "Its manager, {called}",
@@ -1517,7 +1517,7 @@
   ],
   "name_isnt_agent_of_yours": [
     "{name} isn't an agent of yours waiting to run here.",
-    "{name, particle, 은/는} 이 네트워크에서 실행 대기 중인 내 에이전트가 아닙니다."
+    "{name, particle, 은/는} 이 워크스페이스에서 실행 대기 중인 내 에이전트가 아닙니다."
   ],
   "name_stopped_on_error": [
     "{name} stopped on an error",
@@ -1528,16 +1528,16 @@
     "{name, particle, 이/가} 내 답을 기다립니다"
   ],
   "network": [
-    "Network",
-    "네트워크"
+    "Workspace",
+    "워크스페이스"
   ],
   "network_no_longer_holds_this": [
-    "The network no longer holds this result",
-    "네트워크에 더 이상 이 결과가 남아 있지 않습니다"
+    "The workspace no longer holds this result",
+    "워크스페이스에 더 이상 이 결과가 남아 있지 않습니다"
   ],
   "network_rules": [
-    "Network instructions",
-    "네트워크 지침"
+    "Workspace instructions",
+    "워크스페이스 지침"
   ],
   "new_agent_account_managed_by": [
     "A new agent account, managed by you.",
@@ -1561,7 +1561,7 @@
   ],
   "no_account_agent_to_run": [
     "No account {agent} to run here.",
-    "이 네트워크에서 실행할 {agent}번 계정이 없습니다."
+    "이 워크스페이스에서 실행할 {agent}번 계정이 없습니다."
   ],
   "no_account_is_ready": [
     "no account is ready",
@@ -1580,8 +1580,8 @@
     "이름이나 번호가 일치하는 계정 또는 프로그램이 없습니다."
   ],
   "no_agent_runs_on_this": [
-    "No agent runs on this network. A manager creates one here; people then talk to it in chat.",
-    "이 네트워크에서 실행 중인 에이전트가 없습니다. 관리자가 에이전트를 만들면 채팅에서 대화할 수 있습니다."
+    "No agent runs on this workspace. A manager creates one here; people then talk to it in chat.",
+    "이 워크스페이스에서 실행 중인 에이전트가 없습니다. 관리자가 에이전트를 만들면 채팅에서 대화할 수 있습니다."
   ],
   "no_agents_here": [
     "No agents run here yet",
@@ -1592,8 +1592,8 @@
     "아직 에이전트가 없습니다"
   ],
   "no_ai_accounts_here": [
-    "This network has no program to manage AI accounts.",
-    "이 네트워크에는 AI 계정을 관리하는 프로그램이 없습니다."
+    "This workspace has no program to manage AI accounts.",
+    "이 워크스페이스에는 AI 계정을 관리하는 프로그램이 없습니다."
   ],
   "no_answer": [
     "no answer",
@@ -1632,12 +1632,12 @@
     "아직 AI 계정을 보관하는 컴퓨터가 없습니다. AI 계정 탭에서 추가하세요."
   ],
   "no_node_holds_ready_provider": [
-    "No node holds a ready {provider} account",
-    "준비된 {provider} 계정을 가진 노드가 없습니다"
+    "No computer holds a ready {provider} account",
+    "준비된 {provider} 계정을 가진 컴퓨터가 없습니다"
   ],
   "no_node_holds_ready_provider_account": [
-    "No node holds a ready {provider} account. The model is not asked, and the agent stays silent in chat.",
-    "사용 가능한 {provider} 계정이 있는 노드가 없습니다. 모델을 호출할 수 없어 에이전트가 채팅에 답하지 않습니다."
+    "No computer holds a ready {provider} account. The model is not asked, and the agent stays silent in chat.",
+    "사용 가능한 {provider} 계정이 있는 컴퓨터가 없습니다. 모델을 호출할 수 없어 에이전트가 채팅에 답하지 않습니다."
   ],
   "no_open_conversation_mention_or": [
     "No open conversation: a mention or a direct message opens one.",
@@ -1733,7 +1733,7 @@
   ],
   "not_run_here": [
     "Not run here",
-    "이 네트워크에서 실행하지 않음"
+    "이 워크스페이스에서 실행하지 않음"
   ],
   "not_shown_in_full": [
     "Not shown in full",
@@ -2104,8 +2104,8 @@
     "최근 며칠간의 기록을 불러오는 중"
   ],
   "reading_this_result_from_network": [
-    "Reading this result from the network",
-    "네트워크에서 이 결과를 불러오는 중"
+    "Reading this result from the workspace",
+    "워크스페이스에서 이 결과를 불러오는 중"
   ],
   "reads_count": [
     "{count, plural, one {# read} other {# reads}}",
@@ -2289,15 +2289,15 @@
   ],
   "run_here": [
     "Run here",
-    "이 네트워크에서 실행"
+    "이 워크스페이스에서 실행"
   ],
   "run_it_here_ellipsis": [
     "Run it here…",
-    "이 네트워크에서 실행…"
+    "이 워크스페이스에서 실행…"
   ],
   "run_name_here": [
     "Run {name} here",
-    "{name, particle, 을/를} 이 네트워크에서 실행"
+    "{name, particle, 을/를} 이 워크스페이스에서 실행"
   ],
   "running_count": [
     "{count, number} running",
@@ -2380,7 +2380,7 @@
     "팀 꾸리기"
   ],
   "set_up_team_network_starts": [
-    "Set up the team a network starts with: {members}. Or make one agent of your own. People talk to them in chat.",
+    "Set up the team a workspace starts with: {members}. Or make one agent of your own. People talk to them in chat.",
     "첫 팀을 만들거나 에이전트를 하나씩 직접 만드세요. 팀 구성은 다음과 같습니다: {members}. 만든 에이전트와는 채팅에서 대화할 수 있습니다."
   ],
   "setting_up": [
@@ -2565,7 +2565,7 @@
   ],
   "stop_running_it_here": [
     "Stop running it here",
-    "이 네트워크에서 실행 중단"
+    "이 워크스페이스에서 실행 중단"
   ],
   "stopped": [
     "Stopped",
@@ -2744,8 +2744,8 @@
     "공개된 API 요금으로 계산한 금액입니다. 구독 계정에는 이 금액이 청구되지 않습니다."
   ],
   "this_network": [
-    "This network",
-    "이 네트워크"
+    "This workspace",
+    "이 워크스페이스"
   ],
   "this_provider_lists_no_model": [
     "This provider lists no model yet. Check its accounts in AI accounts.",
@@ -3068,7 +3068,7 @@
     "이 에이전트의 관리자가 읽고 생각한 내용을 숨기도록 설정했습니다. 이 단계의 내용은 에이전트가 실행되는 컴퓨터에만 있습니다."
   ],
   "what_it_is": [
-    "The agents this network runs, and how each one worked: threads, tool calls and usage.",
+    "The agents this workspace runs, and how each one worked: threads, tool calls and usage.",
     "에이전트별로 어떤 대화에서 무슨 도구를 썼는지, 사용량은 얼마인지 확인합니다."
   ],
   "what_it_is_asked_and": [

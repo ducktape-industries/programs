@@ -15,7 +15,7 @@ use crate::{hearing, holding, hosted};
 
 /// What an ask is beside the words it brings.
 const BESIDE: usize = 64 * 1024;
-const KEEPS_NONE: &str = "this computer lets model keep no secrets, which a talk nobody on the network reads needs: its owner lets it on the Nodes screen";
+const KEEPS_NONE: &str = "this computer lets model keep no secrets, which a talk nobody on the workspace reads needs: its owner lets it on the Computers screen";
 const UNTOLD: &str =
     "none of your devices could tell the computer that answers what was said: ask again";
 

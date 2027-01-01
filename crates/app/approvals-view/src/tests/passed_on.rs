@@ -135,7 +135,7 @@ fn a_pass_that_is_refused_itself_says_why_and_can_be_pressed_again() {
 fn where_nobody_can_be_named_only_declining_is_left() {
     let cx = refused(&needs(builds(), 3, NEEDS_A_VOTE));
     let texts = cx.texts();
-    let vote = "Whoever approves changes in this network has to approve this.";
+    let vote = "Whoever approves changes in this workspace has to approve this.";
     assert!(cx.has_text(vote), "{texts:?}");
     let offered = [PASS_ON, "approval-verb-0", "approval-verb-1"].map(|verb| shows(&cx, verb));
     assert_eq!(offered, [false, false, true], "{texts:?}");

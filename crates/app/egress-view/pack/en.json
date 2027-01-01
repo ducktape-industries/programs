@@ -15,7 +15,7 @@
     "other_changes": "{more, plural, one {# other change} other {# other changes}}",
     "request_to_turn_web_access_off": "Request to turn web access off",
     "request_to_turn_web_access_on": "Request to turn web access on",
-    "services_someone_registered_still_reach": "Services someone registered still reach the web. Taking a computer’s web permission away on the Nodes page stops them there.",
+    "services_someone_registered_still_reach": "Services someone registered still reach the web. Taking a computer’s web permission away on the Computers page stops them there.",
     "start_vote_to_turn_it": "Ask to turn it off",
     "start_vote_to_turn_it_on": "Ask to turn it on",
     "they_go_through_every_computer": "They go through every computer that runs Web access with the web permission, and not for its owner alone, other people’s among them.",

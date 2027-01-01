@@ -40,7 +40,7 @@ fn everybody_sees_a_storage_that_is_asked_for() {
     };
     let (cx, _, _) = opened(empty(), waits_for(listing_r2(), nobody), |_| {});
     let key = design::short_hex(&abi::hex(&node_key()));
-    let run_by = format!("Bucket (R2, S3), run by node {key}");
+    let run_by = format!("Bucket (R2, S3), run by computer {key}");
     reads(&cx, &["r2", say!(vote_gathering), &run_by]);
 }
 

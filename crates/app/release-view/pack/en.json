@@ -2,16 +2,16 @@
   "a_network_may_word": {
     "automatic": "Automatic",
     "by_hand": "By hand",
-    "followed_as_soon_as_two": "Followed as soon as the two networks are linked",
+    "followed_as_soon_as_two": "Followed as soon as the two workspaces are linked",
     "in_vote": "Waiting for approval",
     "it_does_not_send_its": "It does not send its updates here: {why}",
-    "new_versions_of_this_networks": "New versions of this network’s software and apps come from the networks it follows, and wait for approval in Software. An automatic one installs new versions of apps that fit by itself.",
+    "new_versions_of_this_networks": "New versions of this workspace’s software and apps come from the workspaces it follows, and wait for approval in Software. An automatic one installs new versions of apps that fit by itself.",
     "no_longer_linked_so_nothing": "No longer linked, so nothing comes from here",
     "not_followed": "Not followed",
-    "not_linked_yet_no_egress": "Not linked yet: no computer here runs Web access for this network, which reaches the other one over the internet. Run it on yours from its page in Software, then try again.",
+    "not_linked_yet_no_egress": "Not linked yet: no computer here runs Web access for this workspace, which reaches the other one over the internet. Run it on yours from its page in Software, then try again.",
     "not_linked_yet_why": "Not linked yet. The last try failed: {why}",
     "open_egress_in_software": "Open Web access in Software",
-    "this_network_can_take_no": "This network can take no updates from another yet.",
+    "this_network_can_take_no": "This workspace can take no updates from another yet.",
     "try_again": "Try again",
     "updates_from": "Updates from"
   },
@@ -23,7 +23,7 @@
     "install_updates_from_network_by": "Install updates from {network} by hand",
     "link_link": "link {link}",
     "link_with_network": "Link with {network}",
-    "network_network": "network {network}",
+    "network_network": "workspace {network}",
     "other_changes": "{more, plural, one {# other change} other {# other changes}}",
     "sent_does": "Sent: {does}",
     "they_install_by_themselves": "New versions, security fixes among them, install here by themselves.",
@@ -38,6 +38,6 @@
   },
   "the_manifest_says": {
     "releases": "Releases",
-    "what_it_is": "Choose whose new versions this network takes, and whether they install by themselves."
+    "what_it_is": "Choose whose new versions this workspace takes, and whether they install by themselves."
   }
 }

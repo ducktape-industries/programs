@@ -449,7 +449,7 @@ impl Sidebar {
     }
 
     /// The apps in no group of the rail, those in use first: in a pane now, left lately, opened from
-    /// Resources lately, then by how much of theirs stands in Workspace, then those that make what goes
+    /// Resources lately, then by how much of theirs stands in Folders, then those that make what goes
     /// there, which is what anybody's first day begins with. Beside them, how many that is: those after
     /// them are next by name alone.
     fn apps_by_use(&self) -> (Vec<&SlotRow>, usize) {

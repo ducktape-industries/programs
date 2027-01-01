@@ -1,6 +1,6 @@
 //! A page's address in the workspace, which says what page sits under which, and a page moved by
 //! filing it there: drawn where it was let go until the workspace answers and is read again. A drop
-//! never takes a page out of a Personal Workspace, which the workspace itself refuses.
+//! never takes a page out of a personal folder, which the workspace itself refuses.
 use std::collections::BTreeSet;
 
 use hierarchy_trait::{Child, Place, Spot, act};

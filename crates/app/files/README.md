@@ -30,7 +30,7 @@ the top is soon one nobody looks through. This has worked for people and agents 
 - **Look before you make a folder.** `find_by_name` with one word of the subject says whether it has one.
 - **Give a file one job and a name that says it.** `prices.csv` beside `prices-2026-11.csv` can be opened
   without asking. `final_v2_new.csv` can't, and neither can one file that is notes, a list and a log.
-- **Put the folder in the Workspace** as you make it, since that is what people browse:
+- **Put the folder in Folders** as you make it, since that is what people browse:
   `{"file_by_path": {"address": "@ducktape-industries/files/shared/launch", "folders": ["Launch"]}}`, sent
   to hierarchy. The entry follows the folder when it is moved.
 - **Say whom it is for while you make it.** Whoever writes the first file of a folder owns the folder, so

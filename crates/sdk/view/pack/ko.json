@@ -276,8 +276,8 @@
     "다음 결과(Enter)"
   ],
   "no_account_on_this_network": [
-    "No account on this network",
-    "이 네트워크에 계정이 없습니다"
+    "No account on this workspace",
+    "이 워크스페이스에 계정이 없습니다"
   ],
   "no_matches": [
     "No matches",
@@ -292,12 +292,12 @@
     "불러온 내용에 없음 · Enter로 더 찾기"
   ],
   "not_sent_node_cant_be": [
-    "Not sent: the node can’t be reached. Check the connection, then try again.",
-    "보내지 못했습니다. 노드에 연결할 수 없습니다. 연결을 확인한 뒤 다시 시도하세요."
+    "Not sent: the computer can’t be reached. Check the connection, then try again.",
+    "보내지 못했습니다. 컴퓨터에 연결할 수 없습니다. 연결을 확인한 뒤 다시 시도하세요."
   ],
   "not_sent_not_connected_to": [
-    "Not sent: not connected to a node.",
-    "보내지 못했습니다. 노드에 연결되어 있지 않습니다."
+    "Not sent: not connected to a computer.",
+    "보내지 못했습니다. 컴퓨터에 연결되어 있지 않습니다."
   ],
   "not_sent_that_press_is_spent": [
     "Not sent: it took too long to get ready. Press once more.",
@@ -432,8 +432,8 @@
     "{start}, 끝은 {end}"
   ],
   "that_didnt_go_through_network": [
-    "That didn’t go through: the network didn’t take it in time. Try again.",
-    "네트워크에서 제때 받지 못해 반영되지 않았습니다. 다시 시도하세요."
+    "That didn’t go through: the workspace didn’t take it in time. Try again.",
+    "워크스페이스에서 제때 받지 못해 반영되지 않았습니다. 다시 시도하세요."
   ],
   "that_didnt_go_through_why": [
     "That didn’t go through: {why}",
@@ -460,28 +460,28 @@
     "이 기기의 키가 잠겨 있습니다"
   ],
   "this_may_have_gone_through": [
-    "This may have gone through: no answer came back. What you see is read again from the node.",
-    "응답이 없어 반영됐는지 알 수 없습니다. 화면 내용은 노드에서 다시 불러왔습니다."
+    "This may have gone through: no answer came back. What you see is read again from the computer.",
+    "응답이 없어 반영됐는지 알 수 없습니다. 화면 내용은 컴퓨터에서 다시 불러왔습니다."
   ],
   "this_needs_name_s_approval": [
     "This needs {name}’s approval.",
     "{name}의 승인이 필요합니다."
   ],
   "this_needs_vote_of_networks": [
-    "Whoever approves changes in this network has to approve this.",
-    "네트워크 변경 승인자의 승인이 필요합니다."
+    "Whoever approves changes in this workspace has to approve this.",
+    "워크스페이스 변경 승인자의 승인이 필요합니다."
   ],
   "this_network_cant_take_these": [
-    "This network can’t take these changes as one yet. It can from protocol {began}, once that is approved here.",
-    "이 네트워크는 아직 여러 변경 사항을 한 번에 처리할 수 없습니다. 프로토콜 버전 {began} 이상이 승인되면 가능합니다."
+    "This workspace can’t take these changes as one yet. It can from protocol {began}, once that is approved here.",
+    "이 워크스페이스는 아직 여러 변경 사항을 한 번에 처리할 수 없습니다. 프로토콜 버전 {began} 이상이 승인되면 가능합니다."
   ],
   "this_network_runs_no_program": [
-    "This network runs no program called {id}.",
-    "이 네트워크에는 {id} 프로그램이 없습니다."
+    "This workspace runs no program called {id}.",
+    "이 워크스페이스에는 {id} 프로그램이 없습니다."
   ],
   "this_node_doesnt_hold_program": [
-    "This node doesn’t hold {program}’s code.",
-    "이 노드에는 {program} 코드가 없습니다."
+    "The connected computer doesn’t hold {program}’s code.",
+    "연결된 컴퓨터에는 {program} 코드가 없습니다."
   ],
   "time_of_its_length": [
     "{at} of {length}",

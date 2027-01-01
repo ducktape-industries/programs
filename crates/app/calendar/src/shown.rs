@@ -147,7 +147,7 @@ fn read(one: &Occasion, zone: &Zone) -> Read_ {
     }
 }
 
-const STOOD_STILL: &str = "the network stood still as this time came";
+const STOOD_STILL: &str = "the workspace stood still as this time came";
 const WENT_ON: &str = "it said nothing before the next time came";
 const SAID_NOTHING: &str = "it stopped and said nothing";
 

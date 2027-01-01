@@ -182,7 +182,7 @@ fn a_page_says_in_plain_words_only_what_the_code_newly_asks() {
         row.asks(),
         [
             "Connect to other computers, and take connections from them",
-            "Write to identity, signed as that node",
+            "Write to identity, signed as that computer",
             "Run commands in a sandbox there, which can use the internet and the network it is on (it runs without this too)",
         ]
     );
@@ -229,12 +229,12 @@ fn a_vote_says_what_it_adds_and_no_more() {
     assert_eq!(
         words(permit(grants(vec![Http], &["identity"]), Vec::new())),
         [format!(
-            "Let {MODEL} run on nodes and there call out to the web; it also writes to identity, \
-             signed as that node"
+            "Let {MODEL} run on computers and there call out to the web; it also writes to identity, \
+             signed as that computer"
         )]
     );
     let only_there = words(permit(Grants::default(), Vec::new()));
-    assert_eq!(only_there, [format!("Let {MODEL} run on nodes")]);
+    assert_eq!(only_there, [format!("Let {MODEL} run on computers")]);
 }
 
 #[test]

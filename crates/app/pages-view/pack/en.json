@@ -63,13 +63,13 @@
     "in_your_own_words": "In your own words",
     "it_was_deleted_or_its": "It was deleted, or its link is wrong.",
     "italic": "Italic",
-    "keep_this_page_as_board": "Keep this page as the board for our next release: what is left to do, who has it and what is stuck, as lists that read the network live where they can, then a checklist I can tick and a draft of the release notes. Keep it current as work lands. Ask me here which release it is.",
-    "keep_this_page_as_my": "Keep this page as my morning board. At the top, what waits on me and what was finished for me, as lists that read the network live, so they are right whenever I open the page. Under them, the few things that need me today, which you write again each morning. Ask me here what to watch if you can't tell.",
+    "keep_this_page_as_board": "Keep this page as the board for our next release: what is left to do, who has it and what is stuck, as lists that read the workspace live where they can, then a checklist I can tick and a draft of the release notes. Keep it current as work lands. Ask me here which release it is.",
+    "keep_this_page_as_my": "Keep this page as my morning board. At the top, what waits on me and what was finished for me, as lists that read the workspace live, so they are right whenever I open the page. Under them, the few things that need me today, which you write again each morning. Ask me here what to watch if you can't tell.",
     "keep_this_page_as_notes": "Keep this page as notes on one subject: what we know with its sources, what is still open, and what changed since the last time you looked, newest first. Ask me here what to look into.",
     "keep_this_page_as_our": "Keep this page as our customer inbox: what customers ask and report, each with who said it, where, and what became of it, the unanswered ones first. Ask me here where our customers write to us.",
     "keep_this_page_as_our_weekly": "Keep this page as our weekly review. Each week, add a section at the top: what we finished, what slipped and why, what we learned and what comes next. Ask me here which day suits us and whose work it covers.",
     "keep_what_you_write_here": "keep what you write here",
-    "last_edit_never_reached_network": "The last edit never reached the network",
+    "last_edit_never_reached_network": "The last edit never reached the workspace",
     "link": "Link",
     "link_address": "Link address",
     "many_chosen": "{many} chosen",
@@ -119,7 +119,7 @@
     "pages_to_link": "Pages to link",
     "items_under_title": "Items under {title}",
     "people": "People",
-    "pictures_cant_go_in_this": "Pictures can't go in this page yet. Only you can open it, but everyone on the network could open the picture.",
+    "pictures_cant_go_in_this": "Pictures can't go in this page yet. Only you can open it, but everyone on the workspace could open the picture.",
     "quote": "Quote",
     "reading_page": "Reading the page",
     "reading_pages": "Reading the pages",
@@ -168,7 +168,7 @@
     "undo": "Undo",
     "undo_delete": "Undo delete",
     "untitled": "Untitled",
-    "upload_stopped_before_network_held": "The upload stopped before the network held the picture",
+    "upload_stopped_before_network_held": "The upload stopped before the workspace held the picture",
     "view": "View",
     "view_n": "View {n}",
     "weekly_review": "Weekly review",
@@ -189,6 +189,6 @@
   "the_manifest_says": {
     "page": "Page",
     "pages": "Pages",
-    "what_it_is": "The network's pages, edited together block by block, with their history, versions and comments."
+    "what_it_is": "The workspace's pages, edited together block by block, with their history, versions and comments."
   }
 }

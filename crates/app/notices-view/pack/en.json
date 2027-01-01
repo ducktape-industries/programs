@@ -29,6 +29,6 @@
   "no_network_may_word": {},
   "the_manifest_says": {
     "notifications": "Notifications",
-    "what_it_is": "What the bell and a phone's Notifications tab show: every notice this device holds for the reader on this network, the newest first."
+    "what_it_is": "What the bell and a phone's Notifications tab show: every notice this device holds for the reader on this workspace, the newest first."
   }
 }

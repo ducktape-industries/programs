@@ -109,7 +109,7 @@ fn an_owner_is_told_what_a_power_opens_beside_it_where_the_computer_opens_it() {
     }
     let refused = gives(&old, OPERATOR_KEY, NODE, EGRESS, &named).unwrap_err();
     assert_eq!(refused.code, code::WRONG_STATE);
-    for told in ["outside this network", r#""abroad""#, "is updated"] {
+    for told in ["outside this workspace", r#""abroad""#, "is updated"] {
         assert!(refused.message.contains(told), "{refused}");
     }
     gives(&old, OPERATOR_KEY, NODE, EGRESS, &opened).unwrap();
@@ -147,7 +147,7 @@ fn what_a_program_is_to_do_in_the_computers_name_waits_for_the_owner_who_gives_t
         (
             row(&[Process, Workdir, Submit]),
             powers(&[Submit]),
-            "write to the network",
+            "write to the workspace",
         ),
         (
             row(&[Process, Workdir, Lane]),
@@ -160,7 +160,7 @@ fn what_a_program_is_to_do_in_the_computers_name_waits_for_the_owner_who_gives_t
                 ..row(&BUILDS)
             },
             targets(&["blobs"]),
-            "write to blobs, signed as that node",
+            "write to blobs, signed as that computer",
         ),
     ];
     for (needs, more, told) in more {

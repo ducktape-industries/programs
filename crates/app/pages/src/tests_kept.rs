@@ -1,4 +1,4 @@
-//! Pages kept in a Personal Workspace over a MockHost: the owner alone reads and changes one, its
+//! Pages kept in a personal folder over a MockHost: the owner alone reads and changes one, its
 //! conversation is read by the owner alone, the workspace's Kept retells it, and a page is one
 //! account's alone only when that account made it and alone has written it.
 use std::collections::BTreeMap;

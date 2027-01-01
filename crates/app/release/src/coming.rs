@@ -431,9 +431,9 @@ fn how_to_be_asked_no_more(
         return Ok(None);
     }
     let called = crosspond_trait::called(ctx, key.0)?;
-    let from = called.unwrap_or_else(|| "that network".to_owned());
+    let from = called.unwrap_or_else(|| "that workspace".to_owned());
     Ok(Some(format!(
-        "This request is for these versions alone. Later versions of apps from {from} can go in by themselves, so that nobody here is asked each time: turn that on in “About this network”, under Updates from, or have an agent here ask for it. These then go in too. What could go wrong or gives somebody a power still waits for a yes."
+        "This request is for these versions alone. Later versions of apps from {from} can go in by themselves, so that nobody here is asked each time: turn that on in “About this workspace”, under Updates from, or have an agent here ask for it. These then go in too. What could go wrong or gives somebody a power still waits for a yes."
     )))
 }
 

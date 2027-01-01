@@ -1,6 +1,6 @@
 # computers-view
 
-What a page says of a program on computers, for every page but Nodes: what the network lets the program do there, what its code states beside that, and the vote on the rest. Where a program runs, and putting it on a computer or taking it off, is Nodes' own, and a page that speaks of it links there (`halo/run/<program>`, whose path `runs_at` answers).
+What a page says of a program on computers, for every page but Computers: what the network lets the program do there, what its code states beside that, and the vote on the rest. Where a program runs, and putting it on a computer or taking it off, is Computers' own, and a page that speaks of it links there (`halo/run/<program>`, whose path `runs_at` answers).
 
 It asks whichever program fills the role `halo`, by the role's own crate (`crates/roles/halo`), and the program's code by its `ducktape.requires` section (`statement`).
 
@@ -19,4 +19,4 @@ A vote that lets a program do more on a computer, or in its name, is taken only 
 
 `door` answers where a halo answers this app and which halo that is: the one at the address the app reaches the network by, or the one this computer runs for it, its node's or the app's (`HaloAt`). A halo has a key of its own, which is not its node's (`chain.status`), so a page names "this app's node" by comparing with `Door::halo` alone. The first may wait until that halo is listed, so a page asks it in a slot of its own; the second is answered at once.
 
-A computer of the reader's is called by the fingerprint of its key (`called`), the name the app's own card asks about it by and Nodes shows on its page, so whoever is asked can tell which computer it is. Anybody else's, which no card asks about, is called by its key as Nodes shortens it.
+A computer of the reader's is called by the fingerprint of its key (`called`), the name the app's own card asks about it by and Computers shows on its page, so whoever is asked can tell which computer it is. Anybody else's, which no card asks about, is called by its key as Computers shortens it.

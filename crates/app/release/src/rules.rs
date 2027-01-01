@@ -48,7 +48,7 @@ use crate::{
 
 pub(crate) const PAGE: u64 = crosspond_trait::MAX_PAGE as u64;
 
-const TO_BE_LET: &str = "Updates from a network this one follows then go in by themselves, with nobody here looking at each one first. Until this passes they come and wait, though they were set to go in by themselves.";
+const TO_BE_LET: &str = "Updates from a workspace this one follows then go in by themselves, with nobody here looking at each one first. Until this passes they come and wait, though they were set to go in by themselves.";
 
 pub(crate) fn channel_name(channel: &str) -> Result<(), Error> {
     if is_name(channel) {
@@ -1101,10 +1101,10 @@ pub(crate) fn may_be_older(arrived: &Arrival, origin: Origin) -> Option<judge::R
             )))
         }
         Origin::Never => Some(judge::Reason::says(
-            "The network it came from never released what runs here, so nobody knows which of the two is newer.",
+            "The workspace it came from never released what runs here, so nobody knows which of the two is newer.",
         )),
         Origin::Unsaid { why } => Some(judge::Reason::says(format!(
-            "The network it came from does not say whether it released what runs here, so nobody knows which of the two is newer: {why}."
+            "The workspace it came from does not say whether it released what runs here, so nobody knows which of the two is newer: {why}."
         ))),
     }
 }
@@ -1704,8 +1704,8 @@ fn reads_why(why: &Why, program: &str) -> String {
         Why::Cancelled { by: Some(account) } => {
             format!("account {account} cancelled it before it landed")
         }
-        Why::Cancelled { by: None } => "the network cancelled it before it landed".into(),
-        Why::Overruled => format!("the network changed {program} another way instead"),
+        Why::Cancelled { by: None } => "the workspace cancelled it before it landed".into(),
+        Why::Overruled => format!("the workspace changed {program} another way instead"),
     }
 }
 
@@ -2969,7 +2969,7 @@ fn of_what(what: &What) -> String {
     match what {
         What::Program { name, .. } => name.clone(),
         What::View { name, .. } => format!("{name}'s view"),
-        What::Core { .. } => "the network's core".to_owned(),
+        What::Core { .. } => "the workspace's core".to_owned(),
         What::Web { .. } => "the web app".to_owned(),
     }
 }
@@ -2977,7 +2977,7 @@ fn of_what(what: &What) -> String {
 /// How a core that may be older than what runs stands: nobody has anything to do about it.
 fn asked_for_by_nobody(why: &str) -> String {
     format!(
-        "No vote is asked for it, since it may be older than the core that runs here. {why} The Software page offers the newest one that this network's own computer knows of"
+        "No vote is asked for it, since it may be older than the core that runs here. {why} The Software page offers the newest one that this workspace's own computer knows of"
     )
 }
 
@@ -2994,12 +2994,12 @@ fn reads(arrived: &Arrival) -> Option<(String, String)> {
         State::Review { why, .. } if is_a_held_core(arrived) => asked_for_by_nobody(why),
         State::Review { why, .. } => format!("It waits for your review. {why}"),
         State::Scheduled { .. } => "It goes in by itself soon".to_owned(),
-        State::Landed if by_vote => "The network approved it and took it up".to_owned(),
+        State::Landed if by_vote => "The workspace approved it and took it up".to_owned(),
         State::Landed => "It runs now".to_owned(),
         State::SetRefused { why } => format!("It could not be applied: {why}"),
         State::NotLanded { why } => format!("It was scheduled and did not land: {why}"),
         State::ReadyToSet if by_vote => {
-            "It is fetched and waits for the network's approval".to_owned()
+            "It is fetched and waits for the workspace's approval".to_owned()
         }
         State::ReadyToSet => {
             "It is fetched, and changes more than code: it waits for you to choose it".to_owned()

@@ -207,7 +207,7 @@ its size tells the relay and the provider nothing of what it says, and seals it 
 holds: the phone's system draws the card with the app closed, and may read no key kept anywhere else
 then. A thing that is over is told as such, and its card's end is sent in the next batch, since the
 relay hands one batch's wakes out together, to come down after as long as the program says it `stays`;
-one that no longer answers, because it went into a Personal Workspace say, ends at once with no words.
+one that no longer answers, because it went into a personal folder say, ends at once with no words.
 A program that refuses or answers in another shape moves no card.
 
 Each push of a card carries a time later than the last one sent, since a phone passes over an older

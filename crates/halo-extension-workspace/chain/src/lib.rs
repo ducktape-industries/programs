@@ -67,7 +67,7 @@ impl Program for Workspace {
     const LANDS_AFTER: &'static [&'static str] = &["halo"];
 
     const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
-        title: "Workspace",
+        title: "Agent commands",
         says: "Agents run commands on it for anyone they answer, each in a folder of its own. They can use its network, and cannot open other files on it.",
         works_for: WorksFor::Named,
     });
@@ -711,7 +711,7 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::RouteTo { node, want, .. } | Op::RouteAsking { node, want, .. } => (
             match node {
                 None => "Make a tool call on a machine that takes it".to_owned(),
-                Some(node) => format!("Make a tool call on node {}", abi::hex(node)),
+                Some(node) => format!("Make a tool call on computer {}", abi::hex(node)),
             },
             vec![field("labels", Value::text(want.labels.join(", ")))],
         ),
@@ -770,7 +770,7 @@ pub fn describe(op: &Op) -> describe::Description {
                     &[],
                 ),
                 Some(Reach::Full { opened, connect }) => (
-                    "Own folder and system files. No other processes. Network limited to this node and any listed ports",
+                    "Own folder and system files. No other processes. Network limited to Ducktape on this computer and any listed ports",
                     opened,
                     connect,
                 ),
@@ -787,19 +787,19 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Withdraw { .. } => ("End the call delivered as named".to_owned(), Vec::new()),
         #[allow(deprecated)]
         Op::Hear => (
-            "Do nothing: halo tells workspace of its nodes by itself".to_owned(),
+            "Do nothing: halo tells workspace of its computers by itself".to_owned(),
             Vec::new(),
         ),
         Op::Stopped { call: id, .. } => call(format!("Say call {id}'s command is stopped"), *id),
         Op::Lost { node, limit } => (
-            "End the calls a node left".to_owned(),
+            "End the calls a computer left".to_owned(),
             vec![
                 field("node", Value::Hash(node.clone())),
                 field("limit", Value::count(*limit)),
             ],
         ),
         Op::Unroutable { limit, .. } => (
-            "Refuse the queued calls no node takes any more".to_owned(),
+            "Refuse the queued calls no computer takes any more".to_owned(),
             vec![field("limit", Value::count(*limit))],
         ),
         Op::Rejoin { .. } => (

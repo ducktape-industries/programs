@@ -12,8 +12,8 @@
     "허용"
   ],
   "allow_this_and_anyone_on": [
-    "Allow this, and anyone on this network can connect products through a computer of their own.",
-    "허용하면 이 네트워크의 누구나 자기 컴퓨터로 외부 제품을 연결할 수 있습니다."
+    "Allow this, and anyone on this workspace can connect products through a computer of their own.",
+    "허용하면 이 워크스페이스의 누구나 자기 컴퓨터로 외부 제품을 연결할 수 있습니다."
   ],
   "allowed": [
     "Allowed.",
@@ -84,8 +84,8 @@
     "https 주소"
   ],
   "if_you_have_none_make": [
-    "If you have none, make a tunnel to {address} and open only the path below. Open all of it, and anyone who knows the address can read what is not encrypted on this network.",
-    "주소가 없으면 터널을 만들어 {address}에 연결하고, 아래 경로만 여세요. 전부 열면 주소를 아는 사람은 누구나 이 네트워크의 암호화되지 않은 글을 읽을 수 있습니다."
+    "If you have none, make a tunnel to {address} and open only the path below. Open all of it, and anyone who knows the address can read what is not encrypted on this workspace.",
+    "주소가 없으면 터널을 만들어 {address}에 연결하고, 아래 경로만 여세요. 전부 열면 주소를 아는 사람은 누구나 이 워크스페이스의 암호화되지 않은 글을 읽을 수 있습니다."
   ],
   "if_you_have_none_open": [
     "If you have none, open this page on that computer to see how to make one.",
@@ -128,8 +128,8 @@
     "https://로 시작하는 주소만 쓸 수 있습니다."
   ],
   "open_nodes": [
-    "Open Nodes",
-    "‘노드’ 열기"
+    "Open Computers",
+    "‘컴퓨터’ 열기"
   ],
   "outside_agents": [
     "Outside agents",
@@ -156,8 +156,8 @@
     "지금은 읽을 수 없습니다."
   ],
   "to_connect_one_open_this": [
-    "To connect one, open this page in the app on a computer of yours that is on this network. Nodes shows which ones are.",
-    "이 네트워크에 참여 중인 본인의 컴퓨터에서 앱을 열고 이 화면에서 연결하세요. 해당 컴퓨터는 ‘노드’에서 확인할 수 있습니다."
+    "Open this page in Ducktape on one of your computers in this workspace. You can find them under Computers.",
+    "이 워크스페이스에 참여 중인 본인의 컴퓨터에서 앱을 열고 이 화면에서 연결하세요. 해당 컴퓨터는 ‘컴퓨터’에서 확인할 수 있습니다."
   ],
   "try_again": [
     "Try again",
@@ -168,27 +168,27 @@
     "앱을 업데이트하면 여기서 연결할 수 있습니다."
   ],
   "what_it_is": [
-    "Connects an agent product you already use, such as Claude, ChatGPT, Claude Code or Codex, to this network as an agent account of yours, and disconnects it.",
-    "Claude, ChatGPT, Claude Code, Codex 등 외부 제품을 이 네트워크에 연결하거나 연결을 끊습니다. 연결한 제품은 본인이 관리하는 에이전트 계정으로 작업합니다."
+    "Connects an agent product you already use, such as Claude, ChatGPT, Claude Code or Codex, to this workspace as an agent account of yours, and disconnects it.",
+    "Claude, ChatGPT, Claude Code, Codex 등 외부 제품을 이 워크스페이스에 연결하거나 연결을 끊습니다. 연결한 제품은 본인이 관리하는 에이전트 계정으로 작업합니다."
   ],
   "where_this_address_leads_has": [
     "Where this address leads has not been checked. Once connected, it shows below.",
     "주소의 연결 대상은 확인하지 않았습니다. 연결이 완료되면 아래에 표시됩니다."
   ],
   "whoever_runs_this_network_has": [
-    "Whoever runs this network has to allow this first. Ask them to open this page and press Allow.",
-    "네트워크 운영자의 허용이 필요합니다. 운영자에게 이 화면에서 ‘허용’을 눌러 달라고 요청하세요."
+    "Whoever runs this workspace has to allow this first. Ask them to open this page and press Allow.",
+    "워크스페이스 운영자의 허용이 필요합니다. 운영자에게 이 화면에서 ‘허용’을 눌러 달라고 요청하세요."
   ],
   "you_can_connect_one_here": [
-    "You can connect one here once this network is updated.",
-    "이 네트워크가 업데이트되면 여기서 연결할 수 있습니다."
+    "You can connect one here once this workspace is updated.",
+    "이 워크스페이스가 업데이트되면 여기서 연결할 수 있습니다."
   ],
   "you_can_connect_one_once": [
-    "You can connect one once a computer of yours is on this network.",
-    "연결하려면 먼저 본인의 컴퓨터가 이 네트워크에 참여해야 합니다."
+    "You can connect one once a computer of yours is on this workspace.",
+    "연결하려면 먼저 본인의 컴퓨터가 이 워크스페이스에 참여해야 합니다."
   ],
   "yours_is_in_others_who": [
-    "Yours is in. The others who run this network have to allow it too.",
-    "본인은 허용했습니다. 함께 네트워크를 운영하는 사람들도 허용해야 합니다."
+    "Yours is in. The others who run this workspace have to allow it too.",
+    "본인은 허용했습니다. 함께 워크스페이스를 운영하는 사람들도 허용해야 합니다."
   ]
 }

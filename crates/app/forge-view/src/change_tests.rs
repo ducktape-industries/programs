@@ -1586,7 +1586,7 @@ fn a_change_in_doubt_holds_its_form_until_no_block_can_carry_it() {
     });
     cx.run_until_parked();
     assert!(
-        says(&cx, "the network didn’t take it in time"),
+        says(&cx, "the workspace didn’t take it in time"),
         "{:?}",
         cx.texts()
     );

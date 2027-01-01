@@ -1,11 +1,11 @@
 {
   "allows_artifact": [
-    "shows pages kept on the network, which the app draws",
-    "네트워크에 저장된 페이지를 표시합니다. 화면은 앱에서 그립니다"
+    "shows pages kept on the workspace, which the app draws",
+    "워크스페이스에 저장된 페이지를 표시합니다. 화면은 앱에서 그립니다"
   ],
   "allows_blob": [
-    "reads blobs the node holds",
-    "노드에 저장된 블롭을 읽습니다"
+    "reads blobs the computer holds",
+    "컴퓨터에 저장된 블롭을 읽습니다"
   ],
   "allows_browse": [
     "asks for web links, which this app opens in your browser instead",
@@ -16,8 +16,8 @@
     "카메라 영상을 표시합니다. 앱에서 직접 표시하므로 뷰는 영상을 볼 수 없습니다"
   ],
   "allows_chain": [
-    "reads the network's record: what was sent, by whom and when, and what the node tells its readers about itself",
-    "네트워크에서 누가 언제 무엇을 보냈는지 기록과 노드가 공개한 정보를 읽습니다"
+    "reads the workspace's record: what was sent, by whom and when, and what the computer tells its readers about itself",
+    "워크스페이스에서 누가 언제 무엇을 보냈는지 기록과 컴퓨터가 공개한 정보를 읽습니다"
   ],
   "allows_clipboard": [
     "reads and writes the clipboard",
@@ -40,20 +40,20 @@
     "사용자가 선택한 파일의 내용만 읽고 파일 위치는 알 수 없습니다. 파일을 저장할 때는 사용자가 위치를 선택합니다"
   ],
   "allows_host": [
-    "knows your account, network and when this view is on screen; can offer text to share on a press. You choose where it goes",
-    "사용자 계정과 접속한 네트워크, 이 화면이 표시되는 시점을 확인합니다. 화면을 누르면 공유할 글을 띄울 수 있습니다. 어디로 보낼지는 직접 정하십니다"
+    "knows your account, workspace and when this view is on screen; can offer text to share on a press. You choose where it goes",
+    "사용자 계정과 접속한 워크스페이스, 이 화면이 표시되는 시점을 확인합니다. 화면을 누르면 공유할 글을 띄울 수 있습니다. 어디로 보낼지는 직접 정하십니다"
   ],
   "allows_invite": [
-    "mints invites with the node's key",
-    "노드의 키로 초대장을 만듭니다"
+    "mints invites with the computer's key",
+    "컴퓨터의 키로 초대장을 만듭니다"
   ],
   "allows_key": [
     "signs messages in your name, apart from any operation, when you press; opens and seals its program's encrypted groups with this device's key",
     "사용자가 누르면 다른 작업과 별개로 사용자 명의로 메시지에 서명합니다. 이 기기의 키로 해당 프로그램의 암호화 그룹을 열고 봉인합니다"
   ],
   "allows_lane": [
-    "asks a node directly over its program's lanes, through your node: nothing it asks or hears lands on the chain",
-    "사용자 노드를 거쳐 프로그램 전용 통신 경로로 다른 노드에 직접 요청합니다. 요청과 응답은 체인에 기록되지 않습니다"
+    "asks a computer directly over its program's lanes, through your computer: nothing it asks or hears lands on the chain",
+    "사용자 컴퓨터를 거쳐 프로그램 전용 통신 경로로 다른 컴퓨터에 직접 요청합니다. 요청과 응답은 체인에 기록되지 않습니다"
   ],
   "allows_link": [
     "opens links in a view or the browser when you press, and hears where the browser came back; reads duck links as you, and what a web page whose address you type or paste says of itself",
@@ -120,8 +120,8 @@
     "텍스트가 화면에 표시될 크기를 앱에 요청합니다"
   ],
   "allows_voice": [
-    "makes voice calls with your microphone and speakers: the app records and plays, the view never hears the call, and the sound goes to whatever service the program names, which may be outside this network",
-    "마이크와 스피커로 음성 통화를 합니다. 녹음과 재생은 앱에서 처리하며 뷰는 통화를 들을 수 없습니다. 음성은 프로그램이 지정한 서비스로 전송되며, 이 네트워크 외부의 서비스일 수도 있습니다"
+    "makes voice calls with your microphone and speakers: the app records and plays, the view never hears the call, and the sound goes to whatever service the program names, which may be outside this workspace",
+    "마이크와 스피커로 음성 통화를 합니다. 녹음과 재생은 앱에서 처리하며 뷰는 통화를 들을 수 없습니다. 음성은 프로그램이 지정한 서비스로 전송되며, 이 워크스페이스 외부의 서비스일 수도 있습니다"
   ],
   "allows_web": [
     "shows web pages",

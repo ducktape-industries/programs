@@ -136,9 +136,9 @@ fn a_limit_reads_in_cpus_and_gigabytes_where_its_owner_is_asked_for_it() {
         memory: Some(3 << 29),
         disk: None,
     });
-    assert_eq!(title, "Limit how much of a computer this network uses");
+    assert_eq!(title, "Limit how much of a computer this workspace uses");
     assert_eq!(limits, [text("19.2"), text("1.5 GB"), text("no limit")]);
     let (title, limits) = said(Share::default());
-    assert_eq!(title, "Let this network use a computer without a limit");
+    assert_eq!(title, "Let this workspace use a computer without a limit");
     assert_eq!(limits, []);
 }

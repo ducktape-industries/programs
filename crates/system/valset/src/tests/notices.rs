@@ -330,7 +330,7 @@ fn a_vote_on_a_validator_names_its_computer() {
     assert_eq!(
         said.body,
         format!(
-            "It stays in the network as an ordinary computer. {stops} Your approval is needed."
+            "It stays in the workspace as an ordinary computer. {stops} Your approval is needed."
         )
     );
 }
@@ -341,15 +341,15 @@ fn whoever_votes_hears_what_one_computer_off_does_to_so_few_validators() {
     for (validators, says) in [
         (
             3,
-            "With 3 validators the network stops whenever one of them is off or can't be reached.",
+            "With 3 validators the workspace stops whenever one of them is off or can't be reached.",
         ),
         (
             4,
-            "With 4 validators the network goes on with one of them off, until 1 is lost for good and taken out: then the 3 left all have to be on.",
+            "With 4 validators the workspace goes on with one of them off, until 1 is lost for good and taken out: then the 3 left all have to be on.",
         ),
         (
             5,
-            "With 5 validators the network goes on with one of them off, until 2 are lost for good and taken out: then the 3 left all have to be on.",
+            "With 5 validators the workspace goes on with one of them off, until 2 are lost for good and taken out: then the 3 left all have to be on.",
         ),
     ] {
         let few = Few::of(validators).unwrap();
@@ -369,12 +369,12 @@ fn a_vote_that_takes_a_computer_out_whole_says_so_alone_and_among_others() {
     };
     let first = sends(&store, 20, Some(ADA), Op::Vote(Motion::Role { role, op }));
     let said = words(&store, &first[0]).unwrap();
-    let title = "account 10 proposes removing node-4 from the network";
+    let title = "account 10 proposes removing node-4 from the workspace";
     assert_eq!(said.title, title);
     let first_digits = &abi::hex(&key(4))[..8];
     assert_eq!(
         carried_out(&[among_others]),
-        format!("take the computer {first_digits} out of the network")
+        format!("take the computer {first_digits} out of the workspace")
     );
     let stops = stops_with(Few::of(3).unwrap());
     assert_eq!(said.body, format!("{stops} Your approval is needed."));

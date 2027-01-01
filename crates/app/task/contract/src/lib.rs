@@ -378,7 +378,7 @@ pub enum Op {
         brief: String,
         parent: String,
     } = 19,
-    #[tool_op(ends = at_once, description = "Only the program filling the hierarchy role sends it: a task went into a Personal Workspace, or came out of one.", example = crate::examples::kept)]
+    #[tool_op(ends = at_once, description = "Only the program filling the hierarchy role sends it: a task went into a personal folder, or came out of one.", example = crate::examples::kept)]
     Kept { rest: String } = 21,
     #[tool_op(ends = at_once, description = "Wait on a link instead of all current waits (await_also adds one). The task links it and tells the owner when it ends: a change merged or closed, a run over, a task finished, a request settled, a file or branch moved. The last end makes the task active. For a person's decision ask in approvals with ask_decision, then await that link without awaited. The request itself already asks them. To wait for a person's review give their account as awaited at the change or page, never at a message. An agent can be awaited at a message. To hold until someone speaks use hold. Refused if finished, cleared, on another network, nothing can end it or it ended already (go on from what came). An owner that cannot be woken leaves the wait marked unwoken. A step. Returns a note for a review by a person, else null. Guide: Wait for something. Any account.", returns = Option<String>, example = crate::examples::await_on)]
     Await {
@@ -513,7 +513,7 @@ pub enum Query {
     #[tool_query(description = "What task links read as, a page at a time: [n] as task n's title, and [n, seq] as message seq of its conversation, with that title, its author and its words. null for what does not exist or is not the reader's to read. An omitted limit answers one.", example = crate::examples::link_previews)]
     LinkPreviews(::store::labels::LinkPreviews) = 6,
     #[ask(Reply::Discussable(Option<resource_trait::before::Access>))]
-    #[tool_query(description = "For conversations: who reads and posts in a task's conversation, anyone while it is open and nobody once it is finished; for a task in a Personal Workspace, its keeper alone.", example = crate::examples::discussable)]
+    #[tool_query(description = "For conversations: who reads and posts in a task's conversation, anyone while it is open and nobody once it is finished; for a task in a personal folder, its keeper alone.", example = crate::examples::discussable)]
     Discussable { kind: String, id: String },
     #[ask(Reply::Label(Option<resource_trait::Label>))]
     #[tool_query(description = "For conversations: a task's title and its link path, [n].", example = crate::examples::label)]
@@ -562,13 +562,13 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::Alone(bool))]
-    #[tool_query(description = "For the program filling the hierarchy role: whether a task, by the rest of its address, may go into this account's Personal Workspace, which it may when the account asked for it, owns it and is the only one that changed it.", example = crate::examples::alone)]
+    #[tool_query(description = "For the program filling the hierarchy role: whether a task, by the rest of its address, may go into this account's personal folder, which it may when the account asked for it, owns it and is the only one that changed it.", example = crate::examples::alone)]
     Alone {
         rest: String,
         account: AccountNumber,
     },
     #[ask(Reply::MayPost(bool))]
-    #[tool_query(description = "For conversations: whether a sender may post on a task kept in a Personal Workspace, which its keeper alone may.", example = crate::examples::may_post)]
+    #[tool_query(description = "For conversations: whether a sender may post on a task kept in a personal folder, which its keeper alone may.", example = crate::examples::may_post)]
     MayPost {
         kind: String,
         id: String,
@@ -645,7 +645,7 @@ pub enum Query {
     #[tool_query(description = "Find a task: those whose number, title and NOW hold every word of a text, finished ones too, newest first, a page at a time. Ask it first when someone names a piece of work, and before you open a task for one. Give the one or two words its title would hold, in the language titles are written in here, and try others when none fits: every word must be there, so a sentence finds nothing. The last word may be only begun, and a number finds its task (12, #12 or T-12). A page may hold few or none and still have next. Finding none says nothing of what other programs keep.", example = crate::examples::search)]
     Search { text: String, page: PageRequest },
     #[ask(Reply::LinkEnds(::store::ends::Endings))]
-    #[tool_query(description = "What ends a wait at each of the task links [n] given, a page at a time: comes while the task is open, came once it is done or cancelled, null where nothing ends one, as for a task in a Personal Workspace. An omitted limit answers one.", example = crate::examples::link_ends)]
+    #[tool_query(description = "What ends a wait at each of the task links [n] given, a page at a time: comes while the task is open, came once it is done or cancelled, null where nothing ends one, as for a task in a personal folder. An omitted limit answers one.", example = crate::examples::link_ends)]
     LinkEnds(::store::ends::LinkEnds),
     #[ask(Reply::Recommendations(PageResponse<(TaskId, Open<Recommendation>)>))]
     #[tool_query(description = "Retired. Always empty. Read the decision in approvals instead.")]
@@ -673,7 +673,7 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::LinkThings(::store::things::Things))]
-    #[tool_query(description = "The task each link into tasks is in, as a line of a list keeps it for whoever asks, a page at a time: a task and what is said on it answer that task, called by its status, number and title. A finished task keeps its line. One kept in another account's Personal Workspace leaves lists. Null for a task there is none by; a link that names no task leads to no one thing.", example = crate::examples::link_things)]
+    #[tool_query(description = "The task each link into tasks is in, as a line of a list keeps it for whoever asks, a page at a time: a task and what is said on it answer that task, called by its status, number and title. A finished task keeps its line. One kept in another account's personal folder leaves lists. Null for a task there is none by; a link that names no task leads to no one thing.", example = crate::examples::link_things)]
     LinkThings(::store::things::LinkThings),
     #[ask(Reply::LinksListed(::store::things::Listed))]
     #[tool_query(description = "The tasks that are not finished, for whoever asks, the newest first, a page at a time: each called by its status, number and title. A page may hold fewer than its limit, or none, and still have next. Unfinished answers the same tasks whole.", example = crate::examples::links_listed)]

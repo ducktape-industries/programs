@@ -323,7 +323,10 @@ fn whoever_lets_a_network_use_messages_reads_what_is_said_there_first() {
     };
     let said = crosspond::Crosspond::words(&ctx, sending).unwrap();
     let words = in_language(&said, "en").unwrap();
-    assert_eq!(words.follows, ["Opens a channel that both networks share."]);
+    assert_eq!(
+        words.follows,
+        ["Opens a channel that both workspaces share."]
+    );
     let first = Fact::new("Its first message", greeting);
     assert!(words.is_whole & words.facts.contains(&first), "{words:?}");
 }

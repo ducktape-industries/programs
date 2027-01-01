@@ -84,8 +84,8 @@
     "여기에 놓으면 숨겨집니다. 퀵챗 화면에서 다시 표시할 수 있습니다."
   ],
   "everyone_else_on_this_network": [
-    "Everyone else on this network sees when you two talked and how much, but not what is sealed.",
-    "이 네트워크의 다른 사람에게는 언제 얼마나 대화했는지만 보이고, 봉인된 내용은 보이지 않습니다."
+    "Everyone else on this workspace sees when you two talked and how much, but not what is sealed.",
+    "이 워크스페이스의 다른 사람에게는 언제 얼마나 대화했는지만 보이고, 봉인된 내용은 보이지 않습니다."
   ],
   "find_agent": [
     "Find an agent",
@@ -148,8 +148,8 @@
     "지금은 답할 수 있는 컴퓨터가 없습니다."
   ],
   "not_encrypted_agent": [
-    "Not encrypted. Anyone with read access to this network can read this conversation. What {agent} reads may be sent to its model provider.",
-    "암호화되지 않은 대화입니다. 이 네트워크에 읽기 권한이 있는 사람은 누구나 이 대화를 볼 수 있습니다. {agent, particle, 이/가} 읽는 내용은 모델 제공업체에 전달될 수 있습니다."
+    "Not encrypted. Anyone with read access to this workspace can read this conversation. What {agent} reads may be sent to its model provider.",
+    "암호화되지 않은 대화입니다. 이 워크스페이스에 읽기 권한이 있는 사람은 누구나 이 대화를 볼 수 있습니다. {agent, particle, 이/가} 읽는 내용은 모델 제공업체에 전달될 수 있습니다."
   ],
   "not_sent_why": [
     "Not sent: {why}",
@@ -296,8 +296,8 @@
     "🔒 이 기기에서는 아직 이 대화의 일부가 열리지 않습니다. 키가 있는 내 기기가 다시 연결되면 열립니다."
   ],
   "this_network_holds_no_quickchat": [
-    "This network holds no quickchat by that number.",
-    "이 네트워크에는 그 번호의 퀵챗이 없습니다."
+    "This workspace holds no quickchat by that number.",
+    "이 워크스페이스에는 그 번호의 퀵챗이 없습니다."
   ],
   "title_with_name": [
     "{title}, with {name}",
@@ -316,8 +316,8 @@
     "에이전트와 바로 대화를 시작할 수 있습니다. 제목은 에이전트가 정합니다."
   ],
   "what_you_write_from_now": [
-    "Anyone who reads this network can read what was said here so far. What you write from now on is sealed, and so are the answers to it.",
-    "지금까지 여기서 나눈 대화는 이 네트워크를 읽을 수 있는 사람이면 누구나 읽을 수 있습니다. 이제부터 쓰는 메시지와 그 답은 봉인됩니다."
+    "Anyone who reads this workspace can read what was said here so far. What you write from now on is sealed, and so are the answers to it.",
+    "지금까지 여기서 나눈 대화는 이 워크스페이스를 읽을 수 있는 사람이면 누구나 읽을 수 있습니다. 이제부터 쓰는 메시지와 그 답은 봉인됩니다."
   ],
   "who_can_read_this": [
     "Who can read this",

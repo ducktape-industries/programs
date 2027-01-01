@@ -95,7 +95,7 @@ fn a_vote_that_lets_an_app_do_more_says_each_power() {
     };
     let words = said(&chain, &permit);
     assert_eq!(words.title, "workspace may do more on computers");
-    let may = "write to the network as that computer, connect with other computers, see your screen and act in blobs as that computer";
+    let may = "write to the workspace as that computer, connect with other computers, see your screen and act in blobs as that computer";
     assert_eq!(rows(&words), [("It may", may)]);
     assert!(words.is_whole);
 }
@@ -121,9 +121,9 @@ fn the_servers_to_meet_at_and_a_link_through_them_are_said_by_their_addresses() 
         through: vec![key(7)],
     };
     let words = said(&chain, &through);
-    assert_eq!(words.title, "This network can be found by its link");
+    assert_eq!(words.title, "This workspace can be found by its link");
     let mut told = design::agreed_to_with_a_short_link(&[RELAY.into()], false);
-    told.push("While it is on, whoever opens a public link to a page or a file here can see the internet address of the computer this network runs on. That includes links made before. It is not so while public links are read at the network's web address.".into());
+    told.push("While it is on, whoever opens a public link to a page or a file here can see the internet address of the computer this workspace runs on. That includes links made before. It is not so while public links are read at the workspace's web address.".into());
     assert_eq!(follows(&words), told);
     assert!(words.is_whole, "{words:?}");
 }

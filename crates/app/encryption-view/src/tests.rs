@@ -198,7 +198,7 @@ fn a_list_that_did_not_read_says_why_and_reads_on_a_press() {
 fn whoever_has_no_account_is_led_to_one() {
     let page = Page::of(Ok(Vec::new())).opened(None);
     assert!(!page.has(NOTHING));
-    page.sees("No account on this network");
+    page.sees("No account on this workspace");
 }
 
 #[test]

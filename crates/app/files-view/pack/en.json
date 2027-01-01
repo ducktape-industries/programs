@@ -14,7 +14,7 @@
     "changes": "Changes",
     "clear_search": "Clear search",
     "code": "Code",
-    "company_nodes": "Company nodes",
+    "company_nodes": "Company computers",
     "copied": "Copied",
     "copy_code": "Copy code",
     "copy_link": "Copy link",
@@ -53,7 +53,7 @@
     "history": "History",
     "hits_found": "{hits} found",
     "hits_more_found": "{hits}{more} found",
-    "hits_more_found_by_your": "{hits}{more} found by your company's node",
+    "hits_more_found_by_your": "{hits}{more} found by your company's computer",
     "home": "Home",
     "image": "Image",
     "in_folder": "In {folder}",
@@ -82,7 +82,7 @@
     "new_path": "New path",
     "new_text_file": "New text file",
     "no_account_goes_by_name": "No account goes by {name}.",
-    "no_company_node_reads_this": "No company node reads this folder yet: add your node's account to its readers",
+    "no_company_node_reads_this": "No company computer reads this folder yet: add your computer's account to its readers",
     "no_home_your_account_has": "No home: your account has no name in identity",
     "no_message": "No message",
     "no_readers_device_can_open": "No reader's device can open this folder any more",
@@ -148,7 +148,7 @@
     "search_runs_on": "Search runs on",
     "search_this_folder": "Search this folder",
     "searched_on_this_device_names": "Searched on this device: names and text are opened only here.",
-    "searched_on_your_companys_node": "Searched on your company's node: your words and what it finds travel sealed.",
+    "searched_on_your_companys_node": "Searched on your company's computer: your words and what it finds travel sealed.",
     "searching": "Searching",
     "sending_held_of_all": "Sending {held, number} of {all, number}",
     "set_this_device_up_for": "Set this device up for sealed folders first",
@@ -189,15 +189,15 @@
     "waiting_for_reader_to_add": "Waiting for a reader to add this device",
     "what_is_sealed_stays_in": "What is sealed stays in its folder: give a path below it",
     "where_to_look": "Where to look",
-    "which_network_this_is_has": "which network this is has not come yet",
+    "which_network_this_is_has": "which workspace this is has not come yet",
     "who_changed_name_after_you": "{who} changed {name} after you opened this, so it was not deleted.",
     "who_may_read_this_folder": "Who may read this folder changed at the same moment, so nothing was written.",
     "whoever_can_edit_its_folder": "Whoever can edit its folder can edit it.",
     "whole_tree": "The whole tree",
     "write_below_sealed_folder_not": "Write below a sealed folder, not the folder itself",
     "write_in_folder": "{write} in {folder}",
-    "your_companys_node_answered_something": "Your company's node answered something that is no search",
-    "your_companys_node_could_not": "Your company's node could not be reached",
+    "your_companys_node_answered_something": "Your company's computer answered something that is no search",
+    "your_companys_node_could_not": "Your company's computer could not be reached",
     "zoom_in": "Zoom in",
     "zoom_out": "Zoom out"
   },
@@ -236,6 +236,6 @@
   },
   "the_manifest_says": {
     "files": "Files",
-    "what_it_is": "The network's files: your home, what is shared, and every snapshot."
+    "what_it_is": "The workspace's files: your home, what is shared, and every snapshot."
   }
 }

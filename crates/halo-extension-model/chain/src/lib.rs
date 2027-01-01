@@ -1295,7 +1295,7 @@ impl Destinations {
         }
         let opened_by = match anothers {
             Some(node) => steered::chosen_by_the_network(ctx, node)?,
-            None => "its owner says in Nodes, under AI accounts, whom it answers, and one the network sends no work to answers none but them and the agents they manage".into(),
+            None => "its owner says in Computers, under AI accounts, whom it answers, and one the workspace sends no work to answers none but them and the agents they manage".into(),
         };
         let none_open_to = none_open_to(ctx, provider, whose)?;
         Ok(Outlook::Never(unauthorized(format!(
@@ -2183,13 +2183,13 @@ fn stands(
 ) -> Result<State, Error> {
     let name = &key.1;
     let Some(slot) = slot else {
-        let why = format!("The node holding {name} no longer runs model");
+        let why = format!("The computer holding {name} no longer runs model");
         return Ok(State::Failed(why));
     };
     let unlet = unlet(ctx, &kept.node, slot, &kept.base, kept.kind)?;
     if !given::is_nothing(&unlet) {
         let does = does(&unlet);
-        let why = format!("The node holding {name} does not let model {does}");
+        let why = format!("The computer holding {name} does not let model {does}");
         return Ok(State::Failed(why));
     }
     if let Some(why) = off {
@@ -2412,19 +2412,19 @@ pub fn describe(op: &Op) -> describe::Description {
         ),
         #[allow(deprecated)]
         Op::Hear => (
-            "Do nothing: halo tells model of its nodes by itself".to_owned(),
+            "Do nothing: halo tells model of its computers by itself".to_owned(),
             Vec::new(),
         ),
         Op::Lost { node, limit } => (
-            format!("End up to {limit} calls of node {}", abi::hex(node)),
+            format!("End up to {limit} calls of computer {}", abi::hex(node)),
             Vec::new(),
         ),
         Op::AskUsage => (
-            "Ask the nodes to read each account's usage".to_owned(),
+            "Ask the computers to read each account's usage".to_owned(),
             Vec::new(),
         ),
         Op::Opener { node, .. } => (
-            format!("Give node {} a key, which is refused", abi::hex(node)),
+            format!("Give computer {} a key, which is refused", abi::hex(node)),
             Vec::new(),
         ),
         Op::Order { provider, name, at } => (

@@ -105,7 +105,7 @@ fn an_agents_page_says_who_starts_its_conversations_and_its_manager_claims_them(
         cx.texts()
     );
     assert!(
-        cx.has_text("Its manager and the network's owners"),
+        cx.has_text("Its manager and the workspace's owners"),
         "{:?}",
         cx.texts()
     );

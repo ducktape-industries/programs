@@ -78,7 +78,7 @@ fn a_row_says_its_value_and_its_note_and_an_open_vote_how_many_agreed_and_who_as
     let cx = settings(voting.clone());
     assert_eq!(
         named(&cx, "new-computers"),
-        "New computers. By invite. How one joins this network"
+        "New computers. By invite. How one joins this workspace"
     );
     assert_eq!(
         named(&cx, "block-time"),

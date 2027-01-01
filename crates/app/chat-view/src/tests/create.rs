@@ -7,13 +7,13 @@ fn check_policy(cx: &TestAppContext, members_only: bool, korean: bool) {
             "Who may post",
             "Anyone",
             "Owner and members only",
-            "New channels start unsealed. Everyone on this network, including nonmembers, can always read messages sent before sealing.",
+            "New channels start unsealed. Everyone on this workspace, including nonmembers, can always read messages sent before sealing.",
         ),
         true => (
             "글을 쓸 수 있는 사람",
             "누구나",
             "소유자와 멤버만",
-            "새 채널은 봉인되어 있지 않습니다. 봉인 전에 쓴 글은 채널 멤버가 아니어도 이 네트워크에서 누구나 계속 읽을 수 있습니다.",
+            "새 채널은 봉인되어 있지 않습니다. 봉인 전에 쓴 글은 채널 멤버가 아니어도 이 워크스페이스에서 누구나 계속 읽을 수 있습니다.",
         ),
     };
     for text in [label, open, limited, readers] {

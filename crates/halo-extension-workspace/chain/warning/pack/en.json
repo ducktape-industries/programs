@@ -8,7 +8,7 @@
     "let_agent_do_this": "Let {agent} do this on your computer?",
     "remove_path": "Remove access to “{path}”.",
     "remove_port": "Remove permission to connect to TCP port {port}.",
-    "replace_isolated": "Replace its access. Keep its own folder and system files, hide other processes and limit connections to this node and any ports listed here.",
+    "replace_isolated": "Replace its access. Keep its own folder and system files, hide other processes and limit connections to Ducktape on this computer and any ports listed here.",
     "replace_with_network": "Replace its access. Keep its own folder, system files and access to the computer’s network.",
     "that_computer_is": "The computer is {computer}."
   }

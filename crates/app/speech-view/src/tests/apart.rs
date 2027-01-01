@@ -5,7 +5,7 @@ use view::methods::{ReadPlace, Unseen};
 
 use super::*;
 
-const SAID: &str = "What the agent is asked in a call, and what it answers, isn't encrypted. Anyone who reads this network can read it.";
+const SAID: &str = "What the agent is asked in a call, and what it answers, isn't encrypted. Anyone who reads this workspace can read it.";
 
 fn header(cx: &TestAppContext) -> messaging_trait::Address {
     let said = cx.host().requests::<Submit<messaging_trait::Asked>>();

@@ -1677,7 +1677,7 @@ fn with_no_account_here_the_page_says_why_and_asks_nothing() {
     cx.run_until_parked();
     assert!(cx.is_reading(say!(reading)), "{:?}", cx.texts());
     let locked = "This device's key is locked";
-    let none = "No account on this network";
+    let none = "No account on this workspace";
     let cases = [
         (KeyState::Locked, locked),
         (KeyState::Password, locked),

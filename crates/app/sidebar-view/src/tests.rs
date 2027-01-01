@@ -1696,7 +1696,7 @@ fn desk_starts_at_the_newest_notice_then_raises_a_row_for_each_notice_that_told_
     cx.run_until_parked();
     assert!(
         !row(&cx, "chat", "later"),
-        "an entry filed in Workspace raises no row"
+        "an entry filed in Folders raises no row"
     );
 }
 
@@ -2069,7 +2069,7 @@ fn a_finger_in_an_app_has_its_list_and_nothing_is_read_outside_one() {
     cx.run_until_parked();
     rail.send(chat_on_the_rail());
     cx.run_until_parked();
-    assert!(cx.find("app-chat").is_none(), "Workspace shows no programs");
+    assert!(cx.find("app-chat").is_none(), "Folders shows no programs");
     cx.simulate_click("mode-resources");
     cx.run_until_parked();
     cx.simulate_click("app-chat");
@@ -2371,7 +2371,7 @@ fn workspace_draws_the_folders_at_its_top_unfolded_and_reads_no_programs_list() 
     cx.run_until_parked();
     assert!(
         lists_asked(&cx, "chat").is_empty(),
-        "Workspace reads no program's own list"
+        "Folders reads no program's own list"
     );
     assert!(cx.find("folder-1").is_some());
     assert!(
@@ -2388,11 +2388,11 @@ fn workspace_draws_the_folders_at_its_top_unfolded_and_reads_no_programs_list() 
     );
     assert!(
         cx.find("head-ungrouped").is_none(),
-        "Workspace holds no Ungrouped"
+        "Folders holds no Ungrouped"
     );
     assert!(
         cx.find("filed-chat/general").is_none(),
-        "a room nothing files stays out of Workspace"
+        "a room nothing files stays out of Folders"
     );
 
     cx.simulate_click("folder-2");
@@ -2887,12 +2887,12 @@ fn an_apps_list_folds_its_ungrouped_and_its_menu_adds_one_to_workspace() {
             Parent::Top,
             hierarchy_trait::Spot::Last
         )],
-        "Add to Workspace files it last at the top"
+        "Add to Folders files it last at the top"
     );
     assert_eq!(
         view.read(|sidebar| sidebar.mode),
         crate::Mode::Workspace,
-        "and shows Workspace, where it landed"
+        "and shows Folders, where it landed"
     );
 }
 
@@ -2947,7 +2947,7 @@ fn a_folders_field_says_what_is_named_and_a_personal_workspace_keeps_its_lock_be
         cx.run_until_parked();
     };
     let a_folder = ["Folder name", "Folder name"];
-    let a_workspace = ["Personal Workspace name", "Name"];
+    let a_workspace = ["Personal folder name", "Name"];
     for (offer, [says, hint]) in [("folder", a_folder), ("personal", a_workspace)] {
         cx.simulate_click("sidebar-new");
         cx.run_until_parked();
@@ -4536,13 +4536,13 @@ fn the_plus_menu_names_a_new_personal_workspace_at_the_top() {
     cx.run_until_parked();
     cx.simulate_bounds("sidebar-menu-anchor", (160., 0.), (24., 24.));
     cx.run_until_parked();
-    assert!(cx.has_text("New Personal Workspace"));
+    assert!(cx.has_text("New personal folder"));
     cx.simulate_click("sidebar-menu/personal");
     cx.run_until_parked();
     assert_eq!(
         view.read(|sidebar| (sidebar.over.naming()).map(|writing| writing.naming.clone())),
         Some(crate::menu::Naming::NewKept),
-        "a Personal Workspace is named at once, at the top"
+        "a personal folder is named at once, at the top"
     );
     assert!(cx.find("folder-naming").is_some());
 }
@@ -4597,7 +4597,7 @@ fn a_line_let_go_out_of_a_personal_workspace_leaves_only_once_its_owner_says_so(
     cx.run_until_parked();
     assert!(
         cx.find("folder-1-kept").is_some(),
-        "a Personal Workspace wears its lock"
+        "a personal folder wears its lock"
     );
     assert!(cx.find("folder-2-kept").is_none());
     cx.simulate_bounds("bounds-folder-1", (0., 40.), (200., 40.));
@@ -4606,7 +4606,7 @@ fn a_line_let_go_out_of_a_personal_workspace_leaves_only_once_its_owner_says_so(
     let_go(&mut cx, ("filed-chat/notes", 100.), ("folder-2", 140.));
     assert!(
         cx.host().requests::<Submit<Hierarchy>>().is_empty(),
-        "nothing leaves a Personal Workspace on a drop alone"
+        "nothing leaves a personal folder on a drop alone"
     );
     assert!(cx.find("sidebar-menu/leave").is_some());
     cx.simulate_click("sidebar-menu/leave");
@@ -5298,7 +5298,7 @@ fn a_refused_ask_says_why_only_where_tidy_was_pressed_until_the_next_ask() {
     cx.run_until_parked();
     tidy_with_chief(&mut cx);
     let said =
-        "chief was not asked: This network runs no program called ducktape-industries/quickchat.";
+        "chief was not asked: This workspace runs no program called ducktape-industries/quickchat.";
     assert!(cx.has_text(said), "{:?}", cx.texts());
     assert!(!cx.has_text("Stop"));
 

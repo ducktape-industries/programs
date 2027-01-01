@@ -19,18 +19,18 @@ pub fn named_by_place(power: Capability) -> bool {
 pub fn asks_to(grant: Capability) -> &'static str {
     match grant {
         Capability::Http => "Call out to the web",
-        Capability::Secrets => "Keep its keys sealed on that node",
+        Capability::Secrets => "Keep its keys sealed on that computer",
         Capability::Process => {
             "Run commands in a sandbox there, which can use the internet and the network it is on"
         }
         Capability::Workdir => "Keep a folder of its own",
-        Capability::Submit => "Write to the network, signed as that node",
+        Capability::Submit => "Write to the workspace, signed as that computer",
         Capability::Lane => "Connect to other computers, and take connections from them",
         Capability::Abroad => {
-            "Connect to computers outside this network, which learn that computer's internet address"
+            "Connect to computers outside this workspace, which learn that computer's internet address"
         }
         Capability::Upload => {
-            "Put files from there on this network, where everyone in it can read them"
+            "Put files from there on this workspace, where everyone in it can read them"
         }
         Capability::Confined => {
             "Run commands that open only the folders its owner names, and can use the network it is on"
@@ -309,7 +309,7 @@ pub fn allows(op: &Op) -> Option<Vec<String>> {
     let runs = runs_on_nodes(program, add)?;
     let offered = said(optional)?;
     let offered = (!optional.is_empty())
-        .then(|| format!("Let {program}, on a node whose owner also allows it, {offered}"));
+        .then(|| format!("Let {program}, on a computer whose owner also allows it, {offered}"));
     let adds_nothing_needed = *add == Grants::default();
     let runs = (!adds_nothing_needed || offered.is_none()).then_some(runs);
     Some(runs.into_iter().chain(offered).collect())
@@ -323,11 +323,11 @@ fn runs_on_nodes(program: &str, add: &Grants) -> Option<String> {
     let targets = match add.targets.is_empty() {
         true => String::new(),
         false => format!(
-            "; it also writes to {}, signed as that node",
+            "; it also writes to {}, signed as that computer",
             add.targets.join(", ")
         ),
     };
-    Some(format!("Let {program} run on nodes{there}{targets}"))
+    Some(format!("Let {program} run on computers{there}{targets}"))
 }
 
 /// What the grants let a program do, or none where one of them has no word here.

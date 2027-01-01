@@ -15,6 +15,6 @@
   "no_network_may_word": {},
   "the_manifest_says": {
     "spotlight": "Spotlight",
-    "what_it_is": "Starts with what you last opened from it. As you type, the current network's apps come first, then the best matches."
+    "what_it_is": "Starts with what you last opened from it. As you type, the current workspace's apps come first, then the best matches."
   }
 }

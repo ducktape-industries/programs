@@ -29,12 +29,12 @@ pub(crate) struct Deleting {
 
 struct Pressed {
     name: String,
-    /// The Personal Workspace it is within, whose top is where what stays goes.
+    /// The personal folder it is within, whose top is where what stays goes.
     within: Option<String>,
     line: Bounds<Pixels>,
 }
 
-/// What would still stand after a Personal Workspace is gone, and would be read by everyone.
+/// What would still stand after a personal folder is gone, and would be read by everyone.
 struct HeldBack {
     program: String,
     label: Option<String>,

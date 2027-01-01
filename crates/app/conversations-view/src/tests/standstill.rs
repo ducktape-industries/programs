@@ -144,7 +144,7 @@ fn cases() -> Vec<Case> {
         ),
         case(
             still(None, Vec::new()),
-            "This network has no Anthropic account. Agents answer once one is added.",
+            "This workspace has no Anthropic account. Agents answer once one is added.",
             add,
             provider,
         ),

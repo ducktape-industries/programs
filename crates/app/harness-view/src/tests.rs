@@ -217,7 +217,7 @@ fn serving(net: &Net, of: harness::ServingOf) -> Option<harness::Serving> {
     let lacks_an_account = ready == 0;
     Some(harness::Serving {
         ready,
-        held: lacks_an_account.then(|| format!("no node holds a ready {word} account")),
+        held: lacks_an_account.then(|| format!("no computer holds a ready {word} account")),
         accounts_of,
         lacks_an_account,
     })
@@ -2543,7 +2543,7 @@ fn a_create_with_no_answer_says_the_account_may_exist() {
     cx.run_until_parked();
     assert!(
         cx.has_text(
-            "This may have gone through: no answer came back. What you see is read again from the node. Look for the account before you create another."
+            "This may have gone through: no answer came back. What you see is read again from the computer. Look for the account before you create another."
         ),
         "{:?}",
         cx.texts()
@@ -3955,12 +3955,12 @@ fn a_provider_with_no_account_shows_on_the_agent_and_over_the_conversation() {
     let (mut cx, _) = seated(net, EDDY);
     assert!(cx.has_text("Can't answer"), "{:?}", cx.texts());
     assert!(
-        cx.has_text("No node holds a ready Anthropic account"),
+        cx.has_text("No computer holds a ready Anthropic account"),
         "{:?}",
         cx.texts()
     );
     presses(&mut cx, &["agent-12", "agent-tab-conversations"]);
-    let missing = "No node holds a ready Anthropic account. The model is not asked, and the agent stays silent in chat.";
+    let missing = "No computer holds a ready Anthropic account. The model is not asked, and the agent stays silent in chat.";
     assert!(cx.has_text(missing), "{:?}", cx.texts());
     cx.simulate_click("agent-unserved-models");
     presses(&mut cx, &["agent-tab-conversations", "thread-7"]);

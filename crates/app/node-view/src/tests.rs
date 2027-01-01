@@ -425,7 +425,7 @@ fn a_row_picks_its_member_and_the_network_row_picks_the_network() {
     assert!(shows(&cx, "1 behind the newest"));
     assert!(shows(
         &cx,
-        "A node reports its disk and history only to a client connected to it"
+        "Only a direct connection lets you see this computer’s disk and history"
     ));
     click(&mut cx, "nodes-row-0");
     assert!(cx.find("nodes-this").is_some(), "this node's own pane");
@@ -456,7 +456,11 @@ fn a_node_that_is_no_member_shows_its_own_page_and_nothing_to_vote_on() {
         routes.send("here".into());
         cx.run_until_parked();
         assert!(cx.find("nodes-this").is_some(), "{:?}", cx.texts());
-        assert!(cx.has_text("this node · not a member"), "{:?}", cx.texts());
+        assert!(
+            cx.has_text("connected computer · not a member"),
+            "{:?}",
+            cx.texts()
+        );
         for id in ["nodes-gone", "nodes-promote", "nodes-remove"] {
             assert!(cx.find(id).is_none(), "{id}: {:?}", cx.texts());
         }

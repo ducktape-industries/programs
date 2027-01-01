@@ -34,7 +34,7 @@
     "needs_someone_else": "needs someone else",
     "needs_someone_elses_approval_and": "Needs someone else’s approval, and still waiting for you",
     "no_answers_yet": "No answers yet",
-    "no_program_fills_role_role": "No program fills the {role} role on this network.",
+    "no_program_fills_role_role": "No program fills the {role} role on this workspace.",
     "no_program_runs_under_name": "No program runs under the name the op names.",
     "no_such_approval": "No such approval",
     "not_known_yet": "not known yet",
@@ -89,7 +89,7 @@
     "sent_but_whether_it_applied": "Sent, but whether it applied is not known yet.",
     "sent_by_app": "Sent by {app}",
     "taken_back_by_by": "taken back by {by}",
-    "this_network_holds_no_approval": "This network holds no approval request by that number.",
+    "this_network_holds_no_approval": "This workspace holds no approval request by that number.",
     "tick_count_alike_what": "Tick {count} alike: {what}",
     "tick_what": "Tick {what}",
     "today": "Today",
@@ -97,8 +97,8 @@
     "undo_how": "To undo: {how}",
     "unlike_others": "Unlike the others",
     "vote_passed": "approved",
-    "vote_passed_and_its_op": "approved, and the network refused it: {why}",
-    "vote_passed_and_network_refused": "This was approved, and the network refused it: {why}",
+    "vote_passed_and_its_op": "approved, and the workspace refused it: {why}",
+    "vote_passed_and_network_refused": "This was approved, and the workspace refused it: {why}",
     "waiting": "Waiting",
     "waiting_for_names": "Waiting for {names}",
     "waiting_for_your_press": "waiting for your press",
@@ -158,7 +158,7 @@
     "withdrawn": "Withdrawn",
     "words_gone": "Gone",
     "yes": "Yes",
-    "your_vote": "Network change"
+    "your_vote": "Workspace change"
   },
   "the_manifest_says": {
     "approvals": "Approvals",

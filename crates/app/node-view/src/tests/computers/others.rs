@@ -144,7 +144,7 @@ fn a_program_only_the_computer_itself_may_call_is_for_the_network() {
         texts_of(&cx, &format!("nodes-app-{SHELL}")).pop().unwrap()
     };
     let studio = || agent(41, "studio", KEEPER, false);
-    assert_eq!(whom(studio(), vec![41]), "For the network itself");
+    assert_eq!(whom(studio(), vec![41]), "For the workspace itself");
     assert_eq!(whom(studio(), vec![41, 20]), "For scout");
     let nadia = identity_role::Profile {
         kind: identity_role::Kind::User,

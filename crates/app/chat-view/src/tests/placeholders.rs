@@ -51,7 +51,7 @@ fn a_phone_before_its_session_draws_placeholders_and_none_of_its_rows() {
         !texts.iter().any(|text| text.contains("more channel")),
         "{texts:?}"
     );
-    assert!(!cx.has_text("Not connected to a node."));
+    assert!(!cx.has_text("Not connected to a computer."));
 }
 
 #[test]

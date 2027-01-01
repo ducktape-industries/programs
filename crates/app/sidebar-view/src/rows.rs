@@ -1,4 +1,4 @@
-//! The rows of Desk, Workspace and Resources as each is lowered: all a row draws is in what it is
+//! The rows of Desk, Folders and Resources as each is lowered: all a row draws is in what it is
 //! handed, so a list lowers again the rows whose own moved and no other, and what a row does acts on
 //! its own spot, wherever the list has moved it by then.
 use std::rc::Rc;

@@ -2740,7 +2740,7 @@ harness reads all this but the records in a message it
 sends itself as the turn ends (`Rested { thread }`, from
 harness alone), so the posts the turn made, and the turn each one handed on, are heard first. A
 record whose message is gone, or was said where the agent no longer reads (a page since filed in a
-Personal Workspace), is let go, and an agent that handed it that turn waits on it no more. One whose
+personal folder), is let go, and an agent that handed it that turn waits on it no more. One whose
 place takes no posts by now is asked for once more like any other, since the agent may say it
 somewhere else, and holds no summary back (`## The context window`).
 When the conversation closes first, harness
@@ -3099,7 +3099,7 @@ told and when.
 
 Harness's queries answer anyone, and tell each reader the words they may read. Whose a place is to read is
 said by the program that keeps it (`Access` of the `resource` trait: `Readers::Anyone`, or the `Peers` of a direct
-room, a quickchat or a page of a Personal Workspace), and work an agent does for what was said there is read
+room, a quickchat or a page of a personal folder), and work an agent does for what was said there is read
 by the same people (`src/private_work.rs` notes which work that is, `src/sight.rs` tells it). Harness asks
 that for itself and not for its reader, so the program tells it of a thing the reader may not know of
 (`resource_trait::asked_by_a_program`); one the program says it has not is kept from no one. Where that

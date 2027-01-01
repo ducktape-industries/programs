@@ -65,7 +65,7 @@ wherever a person meets it: under a press that starts one (`ASK` names it), that
 who gets a request, or that it happens at once (`starts`), and for the open one how many agreed, whom it waits for, and the ways to the
 reader's own request in Approvals and to the page that shows it whole (`open`, or `stands` under a heading of
 the page's own). Where a vote has `unasked`, it names them and leads
-to that computer's page in Nodes (`unasked`, `node/<the key in hex>` at `Vote::nodes`). Nobody votes on a page: a validator's person answers a request in Approvals.
+to that computer's page in Computers (`unasked`, `node/<the key in hex>` at `Vote::nodes`). Nobody votes on a page: a validator's person answers a request in Approvals.
 
 Most readers know no validators, only the people here. So whom a press asks is said by name: `Voters::asked`,
 the people who vote for the network's validators (the role's `Voters`), each once. Whom

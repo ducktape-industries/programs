@@ -37,18 +37,18 @@ pub fn describe(op: &Op) -> describe::Description {
                 Shared::These(names) if names.is_empty() => "no repository".to_owned(),
                 Shared::These(names) => names.join(", "),
             };
-            format!("Let the network {} copy {which}", first_digits(network))
+            format!("Let the workspace {} copy {which}", first_digits(network))
         }
         Op::Decline { network, .. } => format!(
-            "Turn down the repository the network {} asked for",
+            "Turn down the repository the workspace {} asked for",
             first_digits(network)
         ),
         Op::AskOwners { network, .. } => format!(
-            "Ask whoever holds this network's links about a repository the network {} asked for",
+            "Ask whoever holds this workspace's links about a repository the workspace {} asked for",
             first_digits(network)
         ),
         Op::Voted { network, .. } => format!(
-            "Take how the vote on a repository for the network {} ended",
+            "Take how the vote on a repository for the workspace {} ended",
             first_digits(network)
         ),
         Op::Unshared { link, .. } => {

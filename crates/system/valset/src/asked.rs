@@ -30,8 +30,8 @@ pub(crate) const UNDER: Set<Place> = Set::new("asked-under/");
 type Place = (String, Vec<u8>);
 
 const PAGE: u64 = 20;
-const RESTARTS: &str = "Each computer then restarts into the new version by itself, and the network may pause for a moment. Its rules stay the same, so it can be taken back to the version before the same way.";
-const TAKES_ITS_SEAT: &str = "The computer then becomes a validator once it is on and has caught up. Until it is, the network runs as it does now.";
+const RESTARTS: &str = "Ducktape then restarts on each computer with the new version, and the workspace may pause for a moment. Its rules stay the same, so it can be taken back to the version before the same way.";
+const TAKES_ITS_SEAT: &str = "The computer then becomes a validator once it is on and has caught up. Until it is, the workspace runs as it does now.";
 
 fn seat(ctx: &QueryCtx) -> Option<ProgramId> {
     filled_by::<Approvals>(ctx)
@@ -757,7 +757,7 @@ fn words(ctx: &QueryCtx, motion: &Motion, asked: &Asked) -> Result<String, Error
     };
     let (asks, then, otherwise) = match motion {
         Motion::CoreUpdate(_) => (
-            "for your approval to update the software this network runs".to_owned(),
+            "for your approval to update the software this workspace runs".to_owned(),
             RESTARTS.to_owned(),
             "If you decline, nothing changes.",
         ),
@@ -775,9 +775,9 @@ fn words(ctx: &QueryCtx, motion: &Motion, asked: &Asked) -> Result<String, Error
             "If you decline, nothing changes.",
         ),
         Motion::Begin(_) => (
-            "for your approval to begin the new rules of this network's software".to_owned(),
-            "The new rules then begin for every computer a little later. This cannot be undone, and a computer still on an older version stops following the network until it is updated.".to_owned(),
-            "If you decline, the network keeps the rules it has.",
+            "for your approval to begin the new rules of this workspace's software".to_owned(),
+            "The new rules then begin for every computer a little later. This cannot be undone, and a computer still on an older version stops following the workspace until it is updated.".to_owned(),
+            "If you decline, the workspace keeps the rules it has.",
         ),
         Motion::Upgrade(change) | Motion::UpgradeVouched(change) => (
             "you to approve new rules".to_owned(),

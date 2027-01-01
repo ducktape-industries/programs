@@ -26,7 +26,7 @@ pub fn describe(op: &Op) -> Description {
         }
         Op::CreateForeignDm { counterpart, name } => {
             return Description {
-                title: "Open a DM with a user of another network".into(),
+                title: "Open a DM with a user of another workspace".into(),
                 fields: vec![
                     field("with", Value::Account(*counterpart)),
                     field("name", Value::text(name)),
@@ -191,7 +191,7 @@ pub fn describe(op: &Op) -> Description {
         }
         Op::Pond { link, .. } => {
             return Description {
-                title: "Open a joined network's pond room and greet it".into(),
+                title: "Open a joined workspace's pond room and greet it".into(),
                 fields: vec![field("link", Value::text(link.to_string()))],
             };
         }
@@ -233,8 +233,8 @@ pub fn describe(op: &Op) -> Description {
         }
         Op::LetDirect { network, may } => {
             let title = match may {
-                true => "Let another network's people write to people here directly",
-                false => "Let another network's people write in the shared room alone",
+                true => "Let another workspace's people write to people here directly",
+                false => "Let another workspace's people write in the shared room alone",
             };
             return Description {
                 title: title.into(),
@@ -267,7 +267,7 @@ pub fn describe(op: &Op) -> Description {
             };
         }
         Op::News(told) => (
-            "Tell the other network of a sealed direct room",
+            "Tell the other workspace of a sealed direct room",
             &told.id,
             vec![field("with", Value::Account(told.theirs))],
         ),
@@ -280,7 +280,7 @@ pub fn describe(op: &Op) -> Description {
                 Ok(_) => "taken",
                 Err(_) => "not taken",
             };
-            let fields = vec![field("by the other network", Value::text(became))];
+            let fields = vec![field("by the other workspace", Value::text(became))];
             (
                 "Tell what became of a sealed room's news",
                 channel_id,

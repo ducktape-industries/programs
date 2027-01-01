@@ -151,24 +151,24 @@ pub fn describe(op: &Op) -> describe::Description {
         ),
         Op::Serve { node, endpoint } => (
             match endpoint {
-                Some(_) => "Name a node that opens speech sessions".to_owned(),
-                None => "Name a node no more for speech sessions".to_owned(),
+                Some(_) => "Name a computer that opens speech sessions".to_owned(),
+                None => "Name a computer no more for speech sessions".to_owned(),
             },
             vec![field("node", Value::Hash(node.clone()))],
         ),
         Op::Relay { asked, .. } => (
-            format!("Hand speech session {} to its node", asked.id),
+            format!("Hand speech session {} to its computer", asked.id),
             Vec::new(),
         ),
         Op::Answer { id, .. } => (format!("Answer speech ask {id}"), Vec::new()),
         Op::Lapse { id } => (format!("Speech ask {id} lapses"), Vec::new()),
         #[allow(deprecated)]
         Op::Hear => (
-            "Do nothing: halo tells speech of its nodes by itself".to_owned(),
+            "Do nothing: halo tells speech of its computers by itself".to_owned(),
             Vec::new(),
         ),
         Op::Lost { node, limit } => (
-            "End the session asks a node left".to_owned(),
+            "End the session asks a computer left".to_owned(),
             vec![
                 field("node", Value::Hash(node.clone())),
                 field("limit", Value::count(*limit)),

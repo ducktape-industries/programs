@@ -120,7 +120,7 @@ pub(crate) fn hears_its_role(ctx: &ExecCtx, network: &NetworkId) -> Result<(), E
 
 fn by_the_links_holder(ctx: &QueryCtx) -> Result<(), Error> {
     let holder = crosspond_trait::here(ctx)?.holder;
-    let does = "says which repositories another network may copy";
+    let does = "says which repositories another workspace may copy";
     by_whoever_holds_links(ctx, &holder, PORT, does)
 }
 

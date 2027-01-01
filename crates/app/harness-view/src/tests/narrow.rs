@@ -77,7 +77,11 @@ fn mine_shows_the_whole_name_and_reason_and_even_a_suspended_agent_opens() {
         ));
         let mut cx = of(net, touch, width);
         reads_whole(&cx, "agent-143", name);
-        reads_whole(&cx, "agent-12", "No node holds a ready Anthropic account");
+        reads_whole(
+            &cx,
+            "agent-12",
+            "No computer holds a ready Anthropic account",
+        );
         assert_eq!(written(&cx, "agent-144-state"), ["Suspended"]);
         reads_whole(&cx, "agent-144", "account 144");
         assert!(shows(cx.node("agent-144-state"), "icons/pause.svg"));

@@ -134,7 +134,7 @@ impl Program for Compute {
 
     const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
         title: "Compute",
-        says: "The network's projects are built and tested here, each kept apart from the rest of the computer. One that asks for a toolchain goes to a computer that offers it.",
+        says: "The workspace's projects are built and tested here, each kept apart from the rest of the computer. One that asks for a toolchain goes to a computer that offers it.",
         works_for: WorksFor::Named,
     });
 
@@ -1300,7 +1300,7 @@ fn refused(ctx: &ExecCtx, event: &Event) -> Result<(), Error> {
 }
 
 fn last_word(ctx: &ExecCtx, id: u64, answer: &mut Result<Vec<u8>, Error>) -> Option<Vec<u8>> {
-    let untold = wrong_state("its node said nothing of how it ended");
+    let untold = wrong_state("its computer said nothing of how it ended");
     let why = answer.as_ref().err().unwrap_or(&untold);
     let asked = asked_by(ctx, id);
     let ended = unanswered(id, node_of(&asked), Outcome::Errored, why);
@@ -1504,7 +1504,7 @@ pub fn describe(op: &Op) -> describe::Description {
                 Value::count(offer.toolchains.len() as u64),
             )],
         ),
-        Op::Offer { offer: None, .. } => ("Withdraw this node's offer".to_owned(), Vec::new()),
+        Op::Offer { offer: None, .. } => ("Withdraw this computer's offer".to_owned(), Vec::new()),
         Op::Run { body, .. } => (
             "Ask for a confined run".to_owned(),
             vec![field("body", Value::count(body.len() as u64))],
@@ -1533,9 +1533,9 @@ pub fn describe(op: &Op) -> describe::Description {
         ),
         Op::AtOnce { node, runs } => (
             match runs {
-                Some(runs) => format!("Run {runs} runs at once on node {}", abi::hex(node)),
+                Some(runs) => format!("Run {runs} runs at once on computer {}", abi::hex(node)),
                 None => format!(
-                    "Run compute's default runs at once on node {}",
+                    "Run compute's default runs at once on computer {}",
                     abi::hex(node)
                 ),
             },
@@ -1546,7 +1546,7 @@ pub fn describe(op: &Op) -> describe::Description {
         ),
         Op::KeepForFirst { node, places } => (
             format!(
-                "Keep {places} places on node {} for runs whose turn is first",
+                "Keep {places} places on computer {} for runs whose turn is first",
                 abi::hex(node)
             ),
             vec![field("places", Value::count(u64::from(*places)))],
@@ -1564,27 +1564,30 @@ pub fn describe(op: &Op) -> describe::Description {
         }
         Op::Fill { node } => (
             format!(
-                "Hand node {} the queued runs it has room for",
+                "Hand computer {} the queued runs it has room for",
                 abi::hex(node)
             ),
             Vec::new(),
         ),
         #[allow(deprecated)]
         Op::Hear => (
-            "Do nothing: halo tells compute of its nodes by itself".to_owned(),
+            "Do nothing: halo tells compute of its computers by itself".to_owned(),
             Vec::new(),
         ),
-        Op::Stopped { id, .. } => run(format!("Say run {id} is stopped on its node"), *id),
+        Op::Stopped { id, .. } => run(format!("Say run {id} is stopped on its computer"), *id),
         Op::DiskFree { free } => (
             "Say how much of this computer's disk is free".to_owned(),
             vec![field("bytes", Value::count(*free))],
         ),
         Op::Uses { .. } => (
-            "Say what the network uses of this computer".to_owned(),
+            "Say what the workspace uses of this computer".to_owned(),
             Vec::new(),
         ),
         Op::Lost { node, limit } => (
-            format!("Queue again up to {limit} runs of node {}", abi::hex(node)),
+            format!(
+                "Queue again up to {limit} runs of computer {}",
+                abi::hex(node)
+            ),
             vec![field("limit", Value::count(*limit))],
         ),
     };

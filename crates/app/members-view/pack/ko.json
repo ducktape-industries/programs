@@ -288,8 +288,8 @@
     "현재 사용할 수 없습니다. {name, particle, 이/가} 중지됐거나 관리자가 바뀌었습니다."
   ],
   "network_names_no_owners": [
-    "Not in use: this network names no owners now.",
-    "네트워크 소유자가 지정되지 않아 사용할 수 없습니다."
+    "Not in use: this workspace names no owners now.",
+    "워크스페이스 소유자가 지정되지 않아 사용할 수 없습니다."
   ],
   "new_invite_expires_in": [
     "Works for",
@@ -317,7 +317,7 @@
   ],
   "no_account_to_invite_with": [
     "This device is in no account here yet, so it can’t make invites.",
-    "이 기기에 연결된 네트워크 계정이 없어 초대를 만들 수 없습니다."
+    "이 기기에 연결된 워크스페이스 계정이 없어 초대를 만들 수 없습니다."
   ],
   "no_accounts": [
     "No accounts",
@@ -336,8 +336,8 @@
     "이름이나 번호가 일치하는 {group, particle, 이/가} 없습니다."
   ],
   "no_group_on_this_network": [
-    "No {group, lower} on this network yet.",
-    "이 네트워크에는 아직 {group, particle, 이/가} 없습니다."
+    "No {group, lower} on this workspace yet.",
+    "이 워크스페이스에는 아직 {group, particle, 이/가} 없습니다."
   ],
   "no_status_set": [
     "No status set",
@@ -449,7 +449,7 @@
   ],
   "resident": [
     "Resident",
-    "상주 노드"
+    "상주 컴퓨터"
   ],
   "resize_member_list": [
     "Resize the member list",
@@ -472,8 +472,8 @@
     "이름으로 찾기"
   ],
   "set_by_network_authority": [
-    "Set by network authority",
-    "네트워크가 정함"
+    "Set by workspace authority",
+    "워크스페이스가 정함"
   ],
   "set_by_parties": [
     "Set by {parties}",
@@ -548,8 +548,8 @@
     "승인 방법과 매번 확인하지 않고 허용할 작업을 설정합니다."
   ],
   "what_it_is": [
-    "Every account of this network: who it is, what it runs and what it signed lately.",
-    "이 네트워크의 계정별 정보와 운영 대상, 최근 서명 내역을 확인합니다."
+    "Every account of this workspace: who it is, what it runs and what it signed lately.",
+    "이 워크스페이스의 계정별 정보와 운영 대상, 최근 서명 내역을 확인합니다."
   ],
   "what_was_done_without_asking": [
     "things done without asking you",

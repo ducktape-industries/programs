@@ -1,4 +1,4 @@
-//! Kept folders (Personal Workspaces) over a MockHost: only their owner reads or changes what sits
+//! Kept folders (personal folders) over a MockHost: only their owner reads or changes what sits
 //! within them, a resource goes in only when its program says the owner alone holds it, and its
 //! program is told when it goes in or comes out.
 use std::collections::BTreeMap;
@@ -96,7 +96,7 @@ fn made(host: &MockHost, account: u64, op: Op) -> FolderId {
 
 pub(crate) fn kept_folder(host: &MockHost, account: u64) -> FolderId {
     let op = Op::CreateKept {
-        name: "Personal Workspace".into(),
+        name: "Personal folder".into(),
         description: String::new(),
         spot: Spot::Last,
     };
@@ -524,7 +524,7 @@ fn file_by_path_passes_over_another_accounts_kept_folder() {
     let folder = kept_folder(&host, ORTHORY);
     let by_path = Op::FileByPath {
         address: ROOM.into(),
-        folders: vec!["Personal Workspace".into()],
+        folders: vec!["Personal folder".into()],
     };
     send(&host, TECH, by_path).unwrap();
 

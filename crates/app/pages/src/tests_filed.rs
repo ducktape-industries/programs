@@ -1,5 +1,5 @@
 //! Pages over a `MockChain` beside the program that keeps where each page sits: a page made under
-//! one in its maker's Personal Workspace is that maker's alone from its first moment, and what no
+//! one in its maker's personal folder is that maker's alone from its first moment, and what no
 //! one may file there is not made. A page brought back is filed and read as it was before.
 use ::program::{Blob, BlobId, Error, MockChain, MockHost, Origin, Program, interface_code};
 use hierarchy::{Child, Filing, Hierarchy, Parent, Spot};

@@ -331,7 +331,7 @@ fn is_reading(cx: &TestAppContext) -> bool {
     cx.find("sidebar-now-reading").is_some()
 }
 
-/// Under Now stand Desk and the + of Workspace: what comes in late there takes the place of what
+/// Under Now stand Desk and the + of Folders: what comes in late there takes the place of what
 /// the person is about to press.
 #[test]
 fn now_has_its_room_before_its_lines_and_their_coming_moves_nothing() {

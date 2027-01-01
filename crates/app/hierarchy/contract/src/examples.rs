@@ -208,7 +208,7 @@ pub(crate) fn personal() -> Query {
 
 pub(crate) fn create_kept() -> Op {
     Op::CreateKept {
-        name: "Personal Workspace".into(),
+        name: "Personal folder".into(),
         description: "What I alone read".into(),
         spot: Spot::Last,
     }

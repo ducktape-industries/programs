@@ -95,7 +95,7 @@ phone as on a computer. For a pointer the page stops growing at
   key) when it has more than one, a name, and the node that holds it, called by whom it belongs to
   (halo's `Node`, then identity's name) and picked the same way where there is more than one. While
   no node is known to run model the form holds none of these: it says it is reading, why it could not
-  with a way to try again, or that no node runs Model, with **Open Nodes**. Then come either an API key
+  with a way to try again, or that no node runs Model, with **Open Computers**. Then come either an API key
   or the provider's sign-in page. The providers and their ways are what model answers to `WaysToAdd`
   (read with the nodes that run model), so a provider or a way model adds joins the picker and the
   form with no change here and no app release; this view holds no fact of any provider. A way may ask for more

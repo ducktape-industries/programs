@@ -25,7 +25,7 @@
   ],
   "answers_means": [
     "How many answers each AI model gave the agents here.",
-    "모델별로 이 네트워크의 에이전트에게 응답한 횟수입니다."
+    "모델별로 이 워크스페이스의 에이전트에게 응답한 횟수입니다."
   ],
   "at_work": [
     "Conversations at work",
@@ -56,11 +56,11 @@
     "컴퓨터별 AI 모델"
   ],
   "own_time": [
-    "Time of an answer on the network's side",
-    "네트워크 처리 시간"
+    "Time of an answer on the workspace's side",
+    "워크스페이스 처리 시간"
   ],
   "own_time_means": [
-    "What an answer took beyond the model: waiting for an account, reaching the computer that asks, and coming back to the network.",
+    "What an answer took beyond the model: waiting for an account, reaching the computer that asks, and coming back to the workspace.",
     "전체 응답 시간에서 모델 처리 시간을 뺀 값입니다. 계정 대기 시간과 컴퓨터로 요청을 보내고 응답을 받는 시간이 포함됩니다."
   ],
   "token_time": [

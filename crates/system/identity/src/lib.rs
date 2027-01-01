@@ -61,7 +61,7 @@ pub fn describe(op: &Op) -> describe::Description {
     let optional = |text: &Option<String>| Value::Text(text.clone().unwrap_or_else(|| "—".into()));
     let holder = |to: &Holder| match to {
         Holder::Account(number) => Value::Account(*number),
-        Holder::Owners => Value::text("whoever owns the network"),
+        Holder::Owners => Value::text("whoever owns the workspace"),
     };
     let named = |ops: &[NamedOp]| {
         let ops = ops.iter();
@@ -457,7 +457,7 @@ pub fn describe(op: &Op) -> describe::Description {
         | Op::NodeInvited {
             key, name, invite, ..
         } => (
-            format!("Node by invite · {name}"),
+            format!("Computer by invite · {name}"),
             vec![
                 field("key", Value::Key(key.clone())),
                 field("invite", Value::Key(invite.clone())),

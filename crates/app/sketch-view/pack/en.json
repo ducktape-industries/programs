@@ -123,7 +123,7 @@
     "there_is_nothing_earlier_of": "There is nothing earlier of yours to undo on this board.",
     "this_change_cant_be_redone": "This change can't be redone, because someone has since changed the same part of the board.",
     "this_change_cant_be_undone": "This change can't be undone, because someone has since changed the same part of the board. Undo again to take back the one before it.",
-    "this_change_didnt_reach_network": "This change didn't reach the network, so nothing was saved.",
+    "this_change_didnt_reach_network": "This change didn't reach the workspace, so nothing was saved.",
     "undid_undone": "Undid #{undone}",
     "undo": "Undo",
     "ungroup": "Ungroup",
@@ -141,7 +141,7 @@
     "zoom_to_selection": "Zoom to selection"
   },
   "no_network_may_word": {
-    "anyone_on_this_network_can": "Anyone on this network can see and edit these boards.",
+    "anyone_on_this_network_can": "Anyone on this workspace can see and edit these boards.",
     "delete": "Delete"
   },
   "the_manifest_says": {

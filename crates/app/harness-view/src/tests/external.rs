@@ -260,7 +260,7 @@ fn the_first_person_narrows_anyone_and_only_the_latest_lookup_can_be_added() {
         presses(&mut cx, &["external-answers-1"]);
         assert!(!cx.has_text(WARNING));
         assert!(cx.has_text(
-            "Until you add a person or program, anyone on the network can give this agent work."
+            "Until you add a person or program, anyone on the workspace can give this agent work."
         ));
         assert!(cx.host().requests::<Submit<Identity>>().is_empty());
         cx.simulate_input("external-person", "Eddy");
@@ -276,7 +276,7 @@ fn the_first_person_narrows_anyone_and_only_the_latest_lookup_can_be_added() {
 }
 
 const ANYONE: &str = "external-answers-2";
-const WARNING: &str = "Anyone on the network can tell this agent what to do.";
+const WARNING: &str = "Anyone on the workspace can tell this agent what to do.";
 const REMOVE_ADA: &str = "external-remove-account-8";
 const REMOVE_SELF: &str = "external-remove-account-19";
 const ADD: &str = "external-add-person";

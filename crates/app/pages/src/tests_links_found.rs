@@ -1,5 +1,5 @@
 //! What links_found answers of pages: every page named so before any that says so, of the reader's
-//! own and the shared ones, and one kept in a Personal Workspace for its keeper alone.
+//! own and the shared ones, and one kept in a personal folder for its keeper alone.
 use ::program::MockHost;
 
 use crate::tests_kept::{ORTHORY, TECH, ask, beside_a_workspace, orthory_keeps_page_seven, send};

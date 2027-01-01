@@ -20,7 +20,7 @@ pub(crate) fn user_created(ctx: &ExecCtx, account: &Account) {
     let said = Said {
         kind: USER_CREATED_KIND,
         by: None,
-        text: format!("{} joined the network", account.card.name),
+        text: format!("{} joined the workspace", account.card.name),
         event: abi::encode(&UserCreated { account: number }),
     };
     announce(ctx, number, said);

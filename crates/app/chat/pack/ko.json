@@ -8,7 +8,7 @@
     "첫 메시지"
   ],
   "opens_a_shared_channel": [
-    "Opens a channel that both networks share",
-    "두 네트워크가 함께 쓰는 채널을 열까요?"
+    "Opens a channel that both workspaces share",
+    "두 워크스페이스가 함께 쓰는 채널을 열까요?"
   ]
 }

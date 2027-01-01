@@ -12,7 +12,7 @@
     "거기서 실행"
   ],
   "write_to_target_signed_as": [
-    "Write to {target}, signed as that node",
-    "{target}에 쓰기, 그 노드의 이름으로 서명"
+    "Write to {target}, signed as that computer",
+    "{target}에 쓰기, 그 컴퓨터의 이름으로 서명"
   ]
 }

@@ -1,5 +1,5 @@
 //! What the pointer or the keys hold and where it would land: one of Desk's rows among its section, or a line
-//! or a folder of Workspace in the shared tree.
+//! or a folder in the shared tree.
 use std::collections::HashSet;
 
 use hierarchy_trait::Child;

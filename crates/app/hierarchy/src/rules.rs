@@ -352,7 +352,7 @@ pub(crate) fn last_in_own_kept_folder(
     let folder = match own.into_iter().next() {
         Some((_, folder)) => folder,
         None => {
-            let name = "Personal Workspace".to_owned();
+            let name = "Personal folder".to_owned();
             make_folder(ctx, owner, name, "", None, &Spot::Last, Some(owner))?
         }
     };
@@ -407,7 +407,7 @@ fn moves_within_its_keeping(
         return match parent {
             None => Ok(()),
             Some(_) => Err(invalid(format!(
-                "Personal Workspace {folder} stays at the top"
+                "Personal folder {folder} stays at the top"
             ))),
         };
     }
@@ -418,7 +418,7 @@ fn moves_within_its_keeping(
     match from == to {
         true => Ok(()),
         false => Err(invalid(format!(
-            "workspace folder {folder} does not go into or out of a Personal Workspace: move what it holds one by one"
+            "workspace folder {folder} does not go into or out of a personal folder: move what it holds one by one"
         ))),
     }
 }
@@ -468,7 +468,7 @@ pub(crate) fn delete_folder(ctx: &ExecCtx, folder: FolderId) -> Result<(), Error
     if let Some(would_be_shown) = held.filter(|_| kept.is_some()) {
         let held = said_from(ctx, &Parent::Folder(folder), &would_be_shown)?;
         return Err(wrong_state(format!(
-            "\"{}\" sits in a Personal Workspace and still holds {held}: move or delete that first, though it may be over and not listed, so nothing in it is shown to others",
+            "\"{}\" sits in a personal folder and still holds {held}: move or delete that first, though it may be over and not listed, so nothing in it is shown to others",
             row.name
         )));
     }
@@ -880,7 +880,7 @@ pub(crate) fn reading<'a>(ctx: &'a QueryCtx, parent: &Parent) -> Result<Reader<'
     let reader = Reader::of(ctx);
     if !reader.sees(keeper(ctx, parent)?)? {
         return Err(unauthorized(
-            "what sits in a Personal Workspace is read by its owner alone",
+            "what sits in a personal folder is read by its owner alone",
         ));
     }
     Ok(reader)

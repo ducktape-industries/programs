@@ -175,8 +175,8 @@ fn what_a_network_made_itself_stands_over_what_is_offered() {
             &["Made here", "Stock", "What is on the shelves.", "Shifts"],
         );
         assert!(place_of(&cx, "Made here") < place_of(&cx, "Stock"));
-        assert!(place_of(&cx, "Stock") < place_of(&cx, "Nodes"));
-        assert!(place_of(&cx, "Nodes") < place_of(&cx, "Accounts"));
+        assert!(place_of(&cx, "Stock") < place_of(&cx, "Computers"));
+        assert!(place_of(&cx, "Computers") < place_of(&cx, "Accounts"));
     }
     let cx = network(Network::default());
     assert!(!cx.has_text("Made here"), "{:?}", cx.texts());
@@ -217,7 +217,7 @@ fn while_one_part_of_what_is_offered_is_unread_nobody_can_tell_whose_an_app_is()
     };
     let cx = followed(|_| {});
     reads(&cx, &["Made here"]);
-    assert!(place_of(&cx, "Stock") < place_of(&cx, "Nodes"));
+    assert!(place_of(&cx, "Stock") < place_of(&cx, "Computers"));
     let boards = |cx: &TestAppContext| cx.find("app-mallard/board").is_some();
     assert!(boards(&cx), "{:?}", cx.texts());
 
@@ -435,13 +435,13 @@ fn what_somebody_else_holds_is_asked_for() {
     reads(
         &cx,
         &[
-            "Eddy, who changes it without asking. What you ask for here goes to whoever approves changes in this network.",
+            "Eddy, who changes it without asking. What you ask for here goes to whoever approves changes in this workspace.",
             "Ask to remove Shifts",
         ],
     );
     press(&mut cx, "apps-remove");
     assert!(sent_alone(&cx).is_empty());
-    let says = "This removes Shifts (cornershop/shifts) from this network and deletes everything it keeps. Nothing brings that back.";
+    let says = "This removes Shifts (cornershop/shifts) from this workspace and deletes everything it keeps. Nothing brings that back.";
     let gone = vote(vec![takes_off(SHIFTS, LIVE)]);
     assert_eq!(started(&cx), [(gone, says.to_owned())]);
     reads(

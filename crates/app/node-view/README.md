@@ -2,14 +2,14 @@
 
 What every view shares is in [Writing a view](../../sdk/view/README.md).
 
-Nodes is laid out as Compute is: the list beside the one picked where both fit; under a finger and
+Computers is laid out as Compute is: the list beside the one picked where both fit; under a finger and
 where they do not (`design::one_page`), the list as the root page and the one picked as its own page
 with Back (the phone's own Back too), which takes the keys and gives them back to its row. The page
 header names the view, how many validators are in sync, the residents and the block.
 
 The view rides halo, the program of a network's computers, and is about computers alone. It asks halo by its
 whole contract and everybody else by the role they fill (crates/roles). What the whole network agrees on is in
-**About this network**, a screen of Operations (crates/app/network-view) that also shows the votes that are open, and
+**About this workspace**, a screen of Operations (crates/app/network-view) that also shows the votes that are open, and
 the network's pane says so; where a device meets the network from elsewhere is here, since halo keeps it. What
 the computers run and what is new for them is in Software (crates/app/software-view), and where the contents of
 the network's files are is in Storage (crates/app/storage-view).
@@ -330,7 +330,7 @@ brings that vote. A program that asks for something this build has no word for c
 nobody agrees to what is not said to them. A program with no part on a computer, and a name that nothing runs by here,
 say so.
 
-## This node
+## Connected computer
 
 A `host.route` of `here` opens this pane, as soon as the node's status has landed. Until then a phone
 shows this node's own page (`Screen::Here`), which says why where the status is refused. `node/<a key in hex>`
@@ -344,7 +344,7 @@ reads; Account links there.
 its owner allows there, as soon as that computer is read as one of the reader's or as one that asks to
 be. Until then the list stands with their computers and Add a computer. `MENUS` puts this page in the
 app's own Settings, beside the switch of this computer's halo, and `PLACES` names it for search and for older
-apps. `PLACES` names `here` and `add` too, so a link to either reads as `This node` or `Add a computer`.
+apps. `PLACES` names `here` and `add` too, so a link to either reads as `Connected computer` or `Add a computer`.
 
 A route waits for what it opens (`Led`) until something else is opened. One that names nothing here shows the
 list and is said over it (`Visits::follow_links`).
@@ -419,7 +419,7 @@ Once there are enough, the network's own pane says so to a reader who votes (`ui
 all that are to be validators have to be on before the first vote. A computer that caught up once is
 counted though it has been off for months, so beside the count the pane says how many of them the connected
 node reaches now, and nothing where that node can't tell of each. Where the network can have no more validators
-yet, since no memory limit is voted, that stands in place of both, with the way to **About this network**.
+yet, since no memory limit is voted, that stands in place of both, with the way to **About this workspace**.
 
 ### A computer voted in
 

@@ -3030,7 +3030,7 @@ fn a_screens_op_is_sent_as_the_reader_once_approved() {
     cx.simulate_click("files-screen-/home/dev/pinger.spec.json-approval-approve");
     cx.run_until_parked();
     assert!(
-        cx.has_text("This network runs no program called nothing."),
+        cx.has_text("This workspace runs no program called nothing."),
         "{:?}",
         cx.texts()
     );

@@ -148,8 +148,8 @@
     "채팅 설정"
   ],
   "choose_network_from_sidebar_to": [
-    "Choose a network from the sidebar to reconnect.",
-    "다시 연결하려면 사이드바에서 네트워크를 고르세요."
+    "Choose a workspace from the sidebar to reconnect.",
+    "다시 연결하려면 사이드바에서 워크스페이스를 고르세요."
   ],
   "choose_reply_from_room": [
     "Choose a reply from the room.",
@@ -312,8 +312,8 @@
     "모든 새 메시지(모든 스레드 포함)"
   ],
   "everyone_else_on_this_network": [
-    "Everyone else on this network sees when you two talked and how much, but not what is sealed.",
-    "이 네트워크의 다른 사람에게는 언제 얼마나 대화했는지만 보이고, 봉인된 내용은 보이지 않습니다."
+    "Everyone else on this workspace sees when you two talked and how much, but not what is sealed.",
+    "이 워크스페이스의 다른 사람에게는 언제 얼마나 대화했는지만 보이고, 봉인된 내용은 보이지 않습니다."
   ],
   "everyone_who_matches_is_member": [
     "Everyone who matches is a member already",
@@ -324,8 +324,8 @@
     "방 목록 접기"
   ],
   "files_cant_go_to_another_network": [
-    "Files can't be sent to someone on another network yet",
-    "다른 네트워크에 있는 사람에게는 아직 파일을 보낼 수 없습니다"
+    "Files can't be sent to someone on another workspace yet",
+    "다른 워크스페이스에 있는 사람에게는 아직 파일을 보낼 수 없습니다"
   ],
   "find_channel": [
     "Find a channel",
@@ -552,8 +552,8 @@
     "이름"
   ],
   "network_didnt_take_it_in": [
-    "the network didn’t take it in time.",
-    "네트워크가 제때 받지 못했습니다."
+    "the workspace didn’t take it in time.",
+    "워크스페이스가 제때 받지 못했습니다."
   ],
   "network_gave_no_key_to": [
     "{network} gave no key to seal this message with, so it wasn't sent: {why}. Send it again to ask once more.",
@@ -568,8 +568,8 @@
     "새 채널"
   ],
   "new_channels_start_unsealed": [
-    "New channels start unsealed. Everyone on this network, including nonmembers, can always read messages sent before sealing.",
-    "새 채널은 봉인되어 있지 않습니다. 봉인 전에 쓴 글은 채널 멤버가 아니어도 이 네트워크에서 누구나 계속 읽을 수 있습니다."
+    "New channels start unsealed. Everyone on this workspace, including nonmembers, can always read messages sent before sealing.",
+    "새 채널은 봉인되어 있지 않습니다. 봉인 전에 쓴 글은 채널 멤버가 아니어도 이 워크스페이스에서 누구나 계속 읽을 수 있습니다."
   ],
   "new_message": [
     "New message",
@@ -584,8 +584,8 @@
     "응답이 없습니다"
   ],
   "no_block_took_this_conversations": [
-    "The network didn't take this conversation's seal in time. Send again to seal it.",
-    "네트워크에서 대화 봉인을 제때 처리하지 못했습니다. 메시지를 다시 보내 봉인하세요."
+    "The workspace didn't take this conversation's seal in time. Send again to seal it.",
+    "워크스페이스에서 대화 봉인을 제때 처리하지 못했습니다. 메시지를 다시 보내 봉인하세요."
   ],
   "no_description": [
     "No description",
@@ -636,20 +636,20 @@
     "연결되지 않음"
   ],
   "not_connected_to_node": [
-    "Not connected to a node.",
-    "노드에 연결되지 않았습니다."
+    "Not connected to a computer.",
+    "컴퓨터에 연결되지 않았습니다."
   ],
   "not_delivered": [
     "Not delivered",
     "전달되지 않음"
   ],
   "not_encrypted": [
-    "Not encrypted. Anyone who reads the network can read this conversation.",
-    "암호화되지 않은 대화입니다. 네트워크에 읽기 권한이 있는 사람은 누구나 이 대화를 볼 수 있습니다."
+    "Not encrypted. Anyone who reads the workspace can read this conversation.",
+    "암호화되지 않은 대화입니다. 워크스페이스에 읽기 권한이 있는 사람은 누구나 이 대화를 볼 수 있습니다."
   ],
   "not_encrypted_agent": [
-    "Not encrypted. Anyone with read access to this network can read this conversation. What {agent} reads may be sent to its model provider.",
-    "암호화되지 않은 대화입니다. 이 네트워크에 읽기 권한이 있는 사람은 누구나 이 대화를 볼 수 있습니다. {agent, particle, 이/가} 읽는 내용은 모델 제공업체에 전달될 수 있습니다."
+    "Not encrypted. Anyone with read access to this workspace can read this conversation. What {agent} reads may be sent to its model provider.",
+    "암호화되지 않은 대화입니다. 이 워크스페이스에 읽기 권한이 있는 사람은 누구나 이 대화를 볼 수 있습니다. {agent, particle, 이/가} 읽는 내용은 모델 제공업체에 전달될 수 있습니다."
   ],
   "not_in_folder": [
     "Not in a folder",
@@ -660,8 +660,8 @@
     "🔓 봉인되지 않았습니다. {network} 연결이 끊겨 메시지를 전송하지 않습니다."
   ],
   "not_sealed_yet_network_runs": [
-    "🔓 Not sealed yet: {network} runs a version that can't seal messages with other networks. Nothing is sent until it updates.",
-    "🔓 아직 봉인되지 않았습니다. {network}의 현재 버전은 네트워크 간 대화 봉인을 지원하지 않습니다. 업데이트 전까지 메시지를 전송하지 않습니다."
+    "🔓 Not sealed yet: {network} runs a version that can't seal messages with other workspaces. Nothing is sent until it updates.",
+    "🔓 아직 봉인되지 않았습니다. {network}의 현재 버전은 워크스페이스 간 대화 봉인을 지원하지 않습니다. 업데이트 전까지 메시지를 전송하지 않습니다."
   ],
   "not_sealed_yet_this_conversation": [
     "🔓 Not sealed yet: this conversation seals by itself once you both have opened chat on a device that can seal. Nothing is sent until then.",
@@ -732,12 +732,12 @@
     "대화를 여는 중"
   ],
   "other_network_did_not_take": [
-    "The other network did not take this message",
-    "상대 네트워크가 이 메시지를 받지 않았습니다"
+    "The other workspace did not take this message",
+    "상대 워크스페이스가 이 메시지를 받지 않았습니다"
   ],
   "other_network_took_this_message": [
-    "The other network took this message",
-    "상대 네트워크가 이 메시지를 받았습니다"
+    "The other workspace took this message",
+    "상대 워크스페이스가 이 메시지를 받았습니다"
   ],
   "other_person_hasnt_opened_chat": [
     "The other person hasn't opened chat on a device that can seal yet. This conversation seals by itself once they do; your message waits here until then.",
@@ -1008,8 +1008,8 @@
     "🔒 이 기기에서 대화에 참여하려면 메시지를 보내세요. 이전 메시지는 참여 즉시 확인할 수 있거나, 메시지가 저장된 다른 기기가 다시 연결된 후에 확인할 수 있습니다."
   ],
   "this_devices_key_isnt_on": [
-    "This device's key isn't on the network yet. Your message waits here and goes sealed once it is.",
-    "이 기기의 키가 아직 네트워크에 등록되지 않았습니다. 대기 중인 메시지는 키가 등록되면 봉인되어 전송됩니다."
+    "This device's key isn't on the workspace yet. Your message waits here and goes sealed once it is.",
+    "이 기기의 키가 아직 워크스페이스에 등록되지 않았습니다. 대기 중인 메시지는 키가 등록되면 봉인되어 전송됩니다."
   ],
   "this_is_agent_and_this": [
     "This is an agent, and this conversation isn't sealed, so your message wasn't sent. Send it again to send it unsealed.",
@@ -1024,12 +1024,12 @@
     "#{name} 채널의 시작입니다. 인사를 남기거나 채널 소개를 고정해 보세요."
   ],
   "this_network": [
-    "this network",
-    "이 네트워크"
+    "this workspace",
+    "이 워크스페이스"
   ],
   "this_network_has_no_channel": [
-    "This network has no channel at that address.",
-    "이 네트워크에서 해당 주소의 채널을 찾을 수 없습니다."
+    "This workspace has no channel at that address.",
+    "이 워크스페이스에서 해당 주소의 채널을 찾을 수 없습니다."
   ],
   "thread": [
     "Thread",
@@ -1056,8 +1056,8 @@
     "이 스레드에서 {verb}"
   ],
   "waiting_for_other_network_to": [
-    "Waiting for the other network to take this message",
-    "상대 네트워크가 메시지를 받기를 기다리는 중"
+    "Waiting for the other workspace to take this message",
+    "상대 워크스페이스가 메시지를 받기를 기다리는 중"
   ],
   "what_agent_keeps_for_this": [
     "What {agent} keeps for this conversation, sealed the same way.",
@@ -1069,7 +1069,7 @@
   ],
   "what_it_is": [
     "Channels, direct messages, threads, search and the live call of this workspace.",
-    "작업 공간의 채널, 다이렉트 메시지, 스레드, 검색, 실시간 통화를 한곳에서 이용합니다."
+    "워크스페이스의 채널, 다이렉트 메시지, 스레드, 검색, 실시간 통화를 한곳에서 이용합니다."
   ],
   "what_name_hears": [
     "What {name} hears",
@@ -1088,8 +1088,8 @@
     "이 채널의 용도"
   ],
   "what_you_write_from_now": [
-    "Anyone who reads this network can read what was said here so far. What you write from now on is sealed, and so are the answers to it.",
-    "지금까지 여기서 나눈 대화는 이 네트워크를 읽을 수 있는 사람이면 누구나 읽을 수 있습니다. 이제부터 쓰는 메시지와 그 답은 봉인됩니다."
+    "Anyone who reads this workspace can read what was said here so far. What you write from now on is sealed, and so are the answers to it.",
+    "지금까지 여기서 나눈 대화는 이 워크스페이스를 읽을 수 있는 사람이면 누구나 읽을 수 있습니다. 이제부터 쓰는 메시지와 그 답은 봉인됩니다."
   ],
   "what_your_agents_hear": [
     "What your agents hear",

@@ -111,7 +111,7 @@ fn a_send_is_described_by_its_port_link_and_deadline() {
         deadline: Some(9_000),
     };
     let described = describe(&send);
-    assert_eq!(described.title, "Send to chat on another network");
+    assert_eq!(described.title, "Send to chat on another workspace");
     let names: Vec<&str> = described
         .fields
         .iter()

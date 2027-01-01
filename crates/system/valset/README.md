@@ -37,14 +37,14 @@ This takes no Tailscale, no web address and no port opened by hand. Every networ
 
    Where the computer of every validator declares `browsers-by-address` (`speaks` in `{"computers": {"of": "validators"}}`), leave out the note's last two sentences. It says so for as long as a computer of the network is registered at a web address, one that begins with `wss://`: public links are read there, and it answers no browser, so nobody learns from one where it is. A computer with an older ducktape doesn't say it and may answer a browser all the same, so leave the sentences in, or update it first. An address that only a tunnel knows, as `### Give it a web address` sets one up, is not registered, and the computers behind it say nothing of the kind.
 
-   A person can do the same in Nodes, beside the servers the computers meet at (`duck://example-0a1b2c3d/halo/meet`). On **About this network**, choose **Reached from anywhere** to get there. `{"open_by_link": {"through": []}}` takes it back.
+   A person can do the same in Computers, beside the servers the computers meet at (`duck://example-0a1b2c3d/halo/meet`). On **About this workspace**, choose **Reached from anywhere** to get there. `{"open_by_link": {"through": []}}` takes it back.
 3. The computer that keeps the network stays on and awake. While it sleeps, nobody gets in from anywhere.
 4. Where the network chose to be found by its link, see that it leads there. A coordinator it chose takes it for as long as the computer declares `found-by-link`: `{"computers": {"of": "validators"}}` has it in `speaks`. Without that word there are three possible causes. Its ducktape is older, and an update brings the word (`## Change what the network runs on`). Or the coordinator finds no networks by their links: whoever runs it starts it with the two numbers of step 1, and the computers then register there by themselves. Or the network is of an early release, whose first block does not say which computers keep it. `ducktape link` on one of them then says so, and a coordinator takes the card from none of them by itself. `ducktape card` there prints a line, and whoever runs the coordinator enters that once.
 5. How each person comes in. All of them open the app, and under Join a network put in what they have:
    - **Somebody with an account** puts in the network's link and is in, on any device they used here before. Press the network’s name in the app to see the link and its QR code, to copy or read out. Where the network chose no link, its web address stands there, if it has one.
    - **A new phone of somebody here** scans the code that Add a device… shows on a device they are in on, whether the network chose its link or not (identity's guide, `## Add a device, or take a lost one off`).
    - **Somebody new** opens an invite and makes an account. An invite is the same link with a secret after it. Whoever invites them makes it on [the Invite someone… card](duck://example-0a1b2c3d/identity/invites). An invite made while the list was empty never leads in: withdraw it and make another.
-6. See that it works: with Wi-Fi and any VPN off, open the network on a phone. Its page under Settings, Networks then says "Linked straight to the node".
+6. See that it works: with Wi-Fi and any VPN off, open the workspace on a phone. Its page under Settings, Workspaces then says "Linked straight to the computer".
 
 If it fails, the app says why:
 
@@ -56,7 +56,7 @@ If it fails, the app says why:
 | the link could not be looked up | The phone's own connection blocks it, or the coordinator is down. Try mobile data or another Wi-Fi. |
 | new people come in by invite | They have no account on that device. Add the device from another one of theirs, or make them an invite. |
 | the node turned this device down | The invite was used, was withdrawn or ran out: one works for 3 days at most. Make a new one. |
-| no way in opened | They are let in, and neither router lets the direct link through; the coordinator carries nobody who is in. Try another connection. If most of them fail, the app on the network's computer names one UDP port under Settings, Networks, This computer's node: have the person forward it in their router. Or give the network a web address. |
+| no way in opened | They are let in, and neither router lets the direct link through; the coordinator carries nobody who is in. Try another connection. If most of them fail, the app on the network's computer names one UDP port under Settings, Workspaces, On this computer: have the person forward it in their router. Or give the network a web address. |
 
 ### Let anyone read it, or anyone join
 
@@ -69,7 +69,7 @@ Nothing lies between them: a network strangers can read is one they can join. To
 
 **Closing it again takes nothing back. Tell the person that, and what follows, before you ask for the vote:**
 
-- Everything not sealed that was ever written here can be read. Private rooms, talks with an agent and Personal Workspace pages are only kept out of other people's apps: a stranger with the right tool reads them, and any password somebody once pasted. Look for what must not get out. Where there is much of it, advise a new network.
+- Everything not sealed that was ever written here can be read. Private rooms, talks with an agent and personal folder pages are only kept out of other people's apps: a stranger with the right tool reads them, and any password somebody once pasted. Look for what must not get out. Where there is much of it, advise a new network.
 - What somebody read or copied stays with them, and an account made meanwhile stays in and reads on. To put one out, close the network first and then suspend it (identity's guide, `## Block or suspend somebody`): while the network is open, whoever was suspended makes another account.
 - A newcomer can do what a member can: write in open rooms, change shared pages, ask your agents and make agents of their own. First choose whom your agents answer (identity's guide, `## Choose whom an agent answers`), and let only members post in the rooms that should stay yours (chat's `SetPostPolicy`).
 - Every agent here runs on the network's AI accounts, a newcomer's agents too, and nothing keeps those off them. The bill stays with whoever added the account (model), so ask them before you open.
@@ -85,7 +85,7 @@ Read `queries` in `settings` before anything else. On a `closed` network an addr
 The person whose computer keeps the network does this, as it takes a domain name, an account with whoever carries the address, and a program on that computer. Tell them the whole way at once, down to the address their people will open: somebody who hears only that a web address is needed, or is only asked whether they have a domain, can't take the next step. What you need to know from them you ask after it. The way with Cloudflare Tunnel, which costs nothing but the domain, opens no port at home and hides the home's internet address:
 
 1. **A domain at Cloudflare.** With an account at https://dash.cloudflare.com they buy one there, or add one they own (Domains, Onboard a domain) and enter the two nameservers it names at the company they bought it from. That moves the records of the whole domain. So where a website or mail uses it, each of its records has to stand in Cloudflare's list before they change the nameservers, or the site and the mail stop. The network then takes a name of its own under the domain, such as `club.example.org`, and what is at `example.org` stays there.
-2. **The network's own address.** The app on the computer that keeps the network shows it to copy under Settings, Networks, This computer's node, and `ducktape nodes` prints it as `address`, such as `http://127.0.0.1:8844`. It stays the same after a restart.
+2. **The network's own address.** The app on the computer that keeps the network shows it to copy under Settings, Workspaces, On this computer, and `ducktape nodes` prints it as `address`, such as `http://127.0.0.1:8844`. It stays the same after a restart.
 3. **The tunnel.** At Cloudflare, under Networking, Tunnels, they press Create Tunnel, choose that computer's system, and run on that computer the command they are shown. It ends in a long token. Whoever has the token can answer in the network's place, so it is never posted here. The command as shown starts the tunnel again with the computer, for which it wants an administrator's password. `cloudflared tunnel run --token <the token>` wants none, and the address works as long as that runs.
 4. **The name leads to the network.** In that tunnel, under Routes, they press Add route, then Published application, and enter `club`, the domain, and as Service URL the address of step 2. Cloudflare makes the record and the certificate itself.
 5. **What people open.** `https://club.example.org/app/` is the network in a browser. The app takes `https://club.example.org` where it asks for a node's address.
@@ -125,7 +125,7 @@ This keeps what was written. For a network that also goes on by itself while a c
 
 `{"propose": {"motion": {"promote": {"key": "<its node key>"}}, "note": "The Mac mini in the office also helps to keep this network. It is the last of six, so the network goes on with one computer off, even after two are lost for good and taken out."}}` asks for its seat. Don't propose it by yourself. A computer that joined follows the network and keeps a full copy of it, and most networks need no more of it: with one validator the network stops when that computer is off, but with two or three it stops whenever any of them is. Four or five go on with one off, until one or two are lost for good and only three are left. So one is enough until six could validate: `"candidates"` says how many there are (`validators`), how many more could be voted in (`caught_up`) and how many are `enough`. Whoever wants a seat for a computer sooner hears that from you first, and then it is theirs to decide. Seat a computer that is always on, not a laptop.
 
-Each computer is a vote of its own. On the way from one to six the network is for a while one of two or three, so have all of them on before the first vote and until the last one is in. `caught_up` can't tell you that: a computer's node says once that it has caught up, and it may have been off for months since. Ask whoever has each of them; Nodes says in its list which of them the node it shows is connected to.
+Each computer is a vote of its own. On the way from one to six the network is for a while one of two or three, so have all of them on before the first vote and until the last one is in. `caught_up` can't tell you that: a computer's node says once that it has caught up, and it may have been off for months since. Ask whoever has each of them; Computers shows in its list which of them the node it shows is connected to.
 
 `{"computers": {"of": {"these": ["<its node key>"]}}}` answers beforehand, in `seating`, whether it can have the seat. `refused` says why not. Mostly its computer has never said that it follows the network, and its person has to turn it on with the newest Ducktape; or this network has no limit on the memory of a run, which more than one validator needs (`## Change what the network runs on`).
 
@@ -137,7 +137,7 @@ To move a network to another computer, vote the new one in and the old one out. 
 
 `demote` takes the vote and leaves the computer a resident, `remove` takes its membership too. Neither unseats the last validator. A computer that was sold, lost or given away goes out of the network whole by halo's `TakeOut`, which does this in the same op. Ask for that vote as soon as a validator is gone for good: until it passes, the lost computer still counts among those that have to sign. Six that lose two before either is voted out are four where five have to sign, so the network stops, and those four can't pass the vote either.
 
-Nobody is asked for a new validator's votes until its person takes them on. A computer that joined by invite is on no account, so only `ducktape vote` on that computer casts its vote. The Nodes page does this once the computer is a validator; by hand, also before it is one:
+Nobody is asked for a new validator's votes until its person takes them on. A computer that joined by invite is on no account, so only `ducktape vote` on that computer casts its vote. The Computers page does this once the computer is a validator; by hand, also before it is one:
 
 1. identity `CreateAgent` makes an account they manage, one for each computer.
 2. On that computer, `ducktape --workspace <the node's folder> wallet consent --node-key --account <that account>` prints the node's own consent to come onto it.
@@ -204,8 +204,8 @@ Passed and nothing happened: `{"votes": {"of": {"these": ["<id>"]}}}` has the `d
 
 - `duck://example-0a1b2c3d/valset/vote/<id>` opens one vote: what it changes, who asked and why, how many agreed and, once it is over, what became of it. `<id>` is the hex of the motion's sha256, which the request and the notice of a vote already link. Send it to somebody who asks how a vote stands.
 - `duck://example-0a1b2c3d/valset` opens Operations, the votes that are open now. Send it to somebody who wants to see what waits.
-- `duck://example-0a1b2c3d/valset/settings` opens **About this network**: its introduction, link or web address with a QR code, invitations, devices and the settings the network agrees on. Send it to a member who asks where to find the link.
-- `duck://example-0a1b2c3d/valset/settings/short-link` explains who decides whether to give the network a link and leads to the change in Nodes.
+- `duck://example-0a1b2c3d/valset/settings` opens **About this workspace**: its introduction, link or web address with a QR code, invitations, devices and the settings the network agrees on. Send it to a member who asks where to find the link.
+- `duck://example-0a1b2c3d/valset/settings/short-link` explains who decides whether to give the network a link and leads to the change in Computers.
 - `duck://example-0a1b2c3d/valset/here` opens the same page with a way on to the computer they are at.
 
 # Inside valset
@@ -273,7 +273,7 @@ of its computers could. Each page says these facts in its reader's language.
 
 It names no computer to vote in, because it can't tell which are on. A node says that it has caught up once,
 as it first does, and again only while a vote waits for its word, so of two residents the one heard from last
-is only the one that joined last. Whoever starts the votes sees first that all of them are on: Nodes says how
+is only the one that joined last. Whoever starts the votes sees first that all of them are on: Computers shows how
 many the node it shows is connected to, which that node alone knows.
 
 It forbids nothing. A `Promote` of a second computer passes as any other vote does, and whoever votes hears

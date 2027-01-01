@@ -170,7 +170,7 @@ fn an_update_its_network_cannot_call_newer_says_so_wherever_its_vote_starts() {
     let another = released_on("beta", 3);
     let may_be_older = |what: &str| {
         format!(
-            "{what} may be older than what runs here: the network that sent it does not say it ever released that on this channel. An older version may not read what a newer one wrote."
+            "{what} may be older than what runs here: the workspace that sent it does not say it ever released that on this channel. An older version may not read what a newer one wrote."
         )
     };
     for origin in [release::Origin::Never, another] {
@@ -532,7 +532,7 @@ fn a_reader_release_does_not_tell_has_nothing_brought() {
     reads(
         &cx,
         &[
-            "Whoever this network tells of its updates has it brought here, or whoever approves changes here does.",
+            "Whoever this workspace tells of its updates has it brought here, or whoever approves changes here does.",
         ],
     );
     has_none(&cx, &["apps-fetch", "apps-update"]);
@@ -551,7 +551,7 @@ fn a_network_that_follows_none_is_offered_nothing_new_by_its_nodes_pack() {
             "All 8",
             "Running 6",
             "To add 2",
-            "This network takes new versions of its apps from networks it follows, and it follows none yet.",
+            "This workspace takes new versions of its apps from workspaces it follows, and it follows none yet.",
         ],
     );
     let settings = "duck://duckpond-725bcad1/valset/settings";
@@ -573,7 +573,7 @@ fn a_network_not_linked_yet_with_the_one_it_follows_is_not_said_to_follow_none()
         }],
         ..Releases::default()
     }));
-    let not_yet = "This network takes new versions of its apps from a network it follows, but isn't linked with it yet.";
+    let not_yet = "This workspace takes new versions of its apps from a workspace it follows, but isn't linked with it yet.";
     reads(&cx, &[not_yet]);
     assert!(!says(&cx, "it follows none yet"), "{:?}", cx.texts());
     let settings = "duck://duckpond-725bcad1/valset/settings";

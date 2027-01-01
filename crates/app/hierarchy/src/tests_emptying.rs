@@ -104,7 +104,7 @@ fn a_folder_of_things(host: &MockHost) -> (FolderId, FolderId) {
     (top, within)
 }
 
-/// orthory's page with a task of theirs under it, in a folder of their Personal Workspace.
+/// orthory's page with a task of theirs under it, in a folder of their personal folder.
 fn a_personal_folder_of_things(host: &MockHost) -> (FolderId, FolderId) {
     let kept = kept_folder(host, ORTHORY);
     let within = made_within(host, ORTHORY, kept);

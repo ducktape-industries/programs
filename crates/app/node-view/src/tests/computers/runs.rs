@@ -100,9 +100,9 @@ fn a_program_that_runs_on_no_computer_and_one_nobody_runs_here_say_so() {
     for (program, says) in [
         (
             LEDGER,
-            "ledger needs no computer: the network itself runs it.",
+            "ledger needs no computer: the workspace itself runs it.",
         ),
-        ("example/lost", "This network runs no app called lost."),
+        ("example/lost", "This workspace runs no app called lost."),
     ] {
         opens_the_page_of(&mut cx, program);
         assert_eq!(texts_of(&cx, "nodes-running-nothing"), [says]);

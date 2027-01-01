@@ -5,8 +5,8 @@ use abi::version::Version;
 use super::*;
 use crate::tests::REQUEST;
 
-const LATER: &str = "Chat goes after Programs: the Programs this network runs now may refuse a change made for the new one. Ask for Chat once Programs has changed.";
-const WAITS_FOR: &str = "The computers that keep this network take the new code first. Enough of them have to be on for this, and it can take a few minutes.";
+const LATER: &str = "Chat goes after Programs: the Programs this workspace runs now may refuse a change made for the new one. Ask for Chat once Programs has changed.";
+const WAITS_FOR: &str = "The computers that keep this workspace take the new code first. Enough of them have to be on for this, and it can take a few minutes.";
 
 #[test]
 fn an_app_goes_to_the_vote_by_one_press_and_changes_by_itself_once_the_validators_agree() {
@@ -169,7 +169,7 @@ fn an_app_the_programs_that_runs_may_refuse_is_voted_on_once_the_new_one_has_lan
         after: Vec::new(),
     };
     assert_eq!(asked(&cx).last(), Some(&vote(vec![chat])));
-    let takes_on = "Chat takes on the crosspond/messaging role too. No app here fills it yet. Every linked network that reaches it now will reach it there too.";
+    let takes_on = "Chat takes on the crosspond/messaging role too. No app here fills it yet. Every linked workspace that reaches it now will reach it there too.";
     assert_eq!(notes(&cx).last().map(String::as_str), Some(takes_on));
 }
 
@@ -423,7 +423,7 @@ fn an_app_that_needs_newer_rules_leads_to_the_core_where_they_begin() {
     reads(
         &cx,
         &[
-            "It needs newer rules than this network runs. Begin them under Core, after any new version that waits there.",
+            "It needs newer rules than this workspace runs. Begin them under Core, after any new version that waits there.",
         ],
     );
     press(&mut cx, "apps-to-the-core");
@@ -522,7 +522,7 @@ fn an_open_vote_says_whose_answers_nobody_is_asked_for_and_leads_to_nodes() {
     press(&mut cx, "app-identity");
     let left = [7, 8].map(|at| design::short_hex(&abi::hex(&computers::node_key(at))));
     let said = format!(
-        "Nobody is asked to approve for {}: those computers are on no account. Whoever runs one can take that on in Nodes.",
+        "Nobody is asked to approve for {}: those computers are on no account. Whoever runs one can take that on in Computers.",
         left.join(", ")
     );
     reads(&cx, &[&said]);
@@ -577,7 +577,7 @@ fn a_change_whose_block_has_come_waits_is_not_offered_again_and_shows_once_it_la
     press(&mut cx, "app-identity");
     reads(
         &cx,
-        &["Updating", "Updates once the network is ready for it"],
+        &["Updating", "Updates once the workspace is ready for it"],
     );
     has_none(
         &cx,

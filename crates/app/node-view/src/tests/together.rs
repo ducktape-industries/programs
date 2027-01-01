@@ -30,7 +30,7 @@ fn enough() -> Network {
 }
 
 fn held_back() -> Network {
-    let why = "this network has no memory limit";
+    let why = "this workspace has no memory limit";
     joined(ENOUGH as usize - 1, Some(why))
 }
 
@@ -66,7 +66,7 @@ fn enough_computers_are_said_with_how_many_this_node_reaches_and_what_comes_befo
     let title = say!(enough_computers_joined, enough = ENOUGH);
     assert_eq!(texts_of(&cx, "nodes-together-title"), [title]);
     let says = texts_of(&cx, "nodes-together");
-    let connected = "Connected to this node now: 1 of the 5 computers that aren't validators.";
+    let connected = "Computers connected here, excluding validators: 1 of 5.";
     let stands = Candidates {
         validators: 1,
         caught_up: 5,
@@ -91,7 +91,7 @@ fn a_node_that_cannot_say_whom_it_reaches_leaves_that_out() {
 #[test]
 fn what_keeps_every_computer_from_a_seat_is_said_in_their_place_and_leads_to_where_it_is_settled() {
     let mut cx = pane_of(&THIS, held_back());
-    let why = "This network has no memory limit.";
+    let why = "This workspace has no memory limit.";
     assert_eq!(texts_of(&cx, "nodes-together-refused"), [why]);
     assert!(cx.find("nodes-together-connected").is_none());
     assert!(!cx.has_text(say!(open_each_to_vote)), "no vote is next");

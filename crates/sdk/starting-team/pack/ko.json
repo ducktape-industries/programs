@@ -4,48 +4,48 @@
     "만들 것과 작동하지 않는 기능을 #founders에서 에이전트와 이야기하세요."
   ],
   "full_disk": [
-    "A computer that keeps this network's files is nearly full",
-    "네트워크 파일을 보관하는 컴퓨터의 디스크 공간 부족"
+    "A computer that keeps this workspace's files is nearly full",
+    "워크스페이스 파일을 보관하는 컴퓨터의 디스크 공간 부족"
   ],
   "full_disk_why": [
-    "Less than 10 GB is left, and a full disk stops the computer and, where it is the only one, the network. metrics says what of this network grows there (stored, blobs-kept, blobs-to-free). Where it is something else on that computer, tell its owner how much is left.",
-    "남은 공간이 10 GB 미만입니다. 디스크가 가득 차면 컴퓨터가 멈춥니다. 컴퓨터가 한 대뿐이면 네트워크도 멈춥니다. metrics의 stored, blobs-kept, blobs-to-free에서 어떤 데이터가 늘어나는지 확인하세요. 다른 원인으로 공간이 부족하다면 컴퓨터 소유자에게 남은 용량을 알려 주세요."
+    "Less than 10 GB is left. A full disk stops Ducktape on this computer. If it’s the only one running the workspace, the workspace stops too. Check stored, blobs-kept and blobs-to-free in metrics to see what’s growing. If other files are taking up the space, tell the computer’s owner how much is left.",
+    "남은 공간이 10 GB 미만입니다. 디스크가 가득 차면 이 컴퓨터에서 Ducktape가 멈춥니다. 워크스페이스를 실행하는 컴퓨터가 이 한 대뿐이면 워크스페이스도 멈춥니다. metrics의 stored, blobs-kept, blobs-to-free에서 어떤 데이터가 늘어나는지 확인하세요. 다른 파일이 공간을 차지한다면 컴퓨터 소유자에게 남은 용량을 알려 주세요."
   ],
   "late_writes": [
-    "What a computer sends reaches the network late",
+    "What a computer sends reaches the workspace late",
     "컴퓨터에서 보낸 요청의 저장 지연"
   ],
   "late_writes_why": [
-    "The network saves what happened every so often, and where all is well what a computer sends is in the next save or the one after. After more than five, every answer of a model and every command that goes through this computer comes that much later. Look at how the computer is linked with the one that saves, and at how busy it is. If the network’s save interval changes, set this again by the new one.",
-    "네트워크는 일정한 간격으로 변경 사항을 저장합니다. 컴퓨터가 보낸 요청은 보통 한두 번 이내에 반영됩니다. 다섯 번이 지나도 반영되지 않으면 이 컴퓨터를 거치는 모델 응답과 명령도 그만큼 늦어집니다. 저장을 담당하는 컴퓨터와의 연결 상태와 부하를 확인하세요. 네트워크의 저장 간격이 바뀌면 새 간격에 맞춰 조건을 다시 설정하세요."
+    "The workspace saves what happened every so often, and where all is well what a computer sends is in the next save or the one after. After more than five, every answer of a model and every command that goes through this computer comes that much later. Look at how the computer is linked with the one that saves, and at how busy it is. If the workspace’s save interval changes, set this again by the new one.",
+    "워크스페이스는 일정한 간격으로 변경 사항을 저장합니다. 컴퓨터가 보낸 요청은 보통 한두 번 이내에 반영됩니다. 다섯 번이 지나도 반영되지 않으면 이 컴퓨터를 거치는 모델 응답과 명령도 그만큼 늦어집니다. 저장을 담당하는 컴퓨터와의 연결 상태와 부하를 확인하세요. 워크스페이스의 저장 간격이 바뀌면 새 간격에 맞춰 조건을 다시 설정하세요."
   ],
   "little_memory": [
     "A computer is nearly out of memory",
     "컴퓨터의 메모리 부족"
   ],
   "little_memory_why": [
-    "Its halo, which runs programs there, can take less than half of what it has already. At the end of it the computer stops those programs, and where it is the only one that saves the network, the network. metrics shows over the days whether memory-used grew by itself. Look at what went live when it began to grow, and tell the computer's owner, who can restart it or let it have more.",
-    "이 컴퓨터에서 프로그램을 실행하는 halo가 앞으로 더 쓸 수 있는 메모리가, 이미 쓰고 있는 메모리의 절반보다 적습니다. 메모리가 바닥나면 그 컴퓨터의 프로그램이 멈추고, 네트워크를 저장하는 컴퓨터가 한 대뿐이면 네트워크도 멈춥니다. metrics의 memory-used에서 며칠 사이에 저절로 늘었는지 확인하세요. 늘기 시작한 무렵에 새로 반영된 것을 살펴보고, 컴퓨터 소유자에게 알려 다시 시작하거나 메모리를 더 쓸 수 있게 하세요."
+    "Halo runs the programs on this computer. The memory it has left is less than half of what it’s using. If it runs out, those programs stop. If this is the only computer saving the workspace, the workspace stops too. Check memory-used in metrics for a steady increase. Tell the computer’s owner what changed when it began to rise. They can restart Halo or give it more memory.",
+    "이 컴퓨터에서 프로그램을 실행하는 halo가 앞으로 더 쓸 수 있는 메모리가, 이미 쓰고 있는 메모리의 절반보다 적습니다. 메모리가 바닥나면 그 컴퓨터의 프로그램이 멈추고, 워크스페이스를 저장하는 컴퓨터가 한 대뿐이면 워크스페이스도 멈춥니다. metrics의 memory-used에서 며칠 사이에 저절로 늘었는지 확인하세요. 늘기 시작한 무렵에 새로 반영된 것을 살펴보고, 컴퓨터 소유자에게 알려 다시 시작하거나 메모리를 더 쓸 수 있게 하세요."
   ],
   "pack_names_no_team": [
     "The pack's onboarding names no team.",
     "이 팩에 팀 구성이 지정되지 않았습니다."
   ],
   "slow_blocks": [
-    "The network runs at less than half its pace",
-    "네트워크 저장 속도가 설정값의 절반 미만"
+    "The workspace runs at less than half its pace",
+    "워크스페이스 저장 속도가 설정값의 절반 미만"
   ],
   "slow_blocks_why": [
-    "Everything people and agents do waits until the network saves it. The limit is half of the pace this network was set to when this was made. Look at what went live around then, at which program the time goes to (metrics block-time) and at the computer that does the saving. If the network’s save interval changes, set this again at half of the new pace.",
-    "사람과 에이전트가 요청한 작업은 네트워크에서 저장해야 반영됩니다. 기준은 이 조건을 만들 때 설정한 저장 속도의 절반입니다. 최근 배포 내역과 프로그램별 소요 시간(metrics block-time), 저장을 담당하는 컴퓨터의 상태를 확인하세요. 네트워크의 저장 간격이 바뀌면 새 속도의 절반으로 기준을 다시 설정하세요."
+    "Everything people and agents do waits until the workspace saves it. The limit is half of the pace this workspace was set to when this was made. Look at what went live around then, at which program the time goes to (metrics block-time) and at the computer that does the saving. If the workspace’s save interval changes, set this again at half of the new pace.",
+    "사람과 에이전트가 요청한 작업은 워크스페이스에서 저장해야 반영됩니다. 기준은 이 조건을 만들 때 설정한 저장 속도의 절반입니다. 최근 배포 내역과 프로그램별 소요 시간(metrics block-time), 저장을 담당하는 컴퓨터의 상태를 확인하세요. 워크스페이스의 저장 간격이 바뀌면 새 속도의 절반으로 기준을 다시 설정하세요."
   ],
   "slow_op": [
     "One op holds up everybody each time it runs",
     "한 작업이 실행될 때마다 다른 작업이 지연됨"
   ],
   "slow_op_why": [
-    "It takes over half of the time from one save of the network to the next, and everybody else waits that long. The thing that crossed is the program and its op. Have it do less at once, or spread what it does over several runs. If the network’s save interval changes, set this again by the new one.",
-    "작업 한 건에 네트워크 저장 간격의 절반이 넘는 시간이 걸려 다른 작업도 그만큼 지연됩니다. 기준을 넘은 항목의 이름에서 프로그램과 작업(op)을 확인하세요. 한 번에 처리하는 양을 줄이거나 여러 번에 나눠 실행하세요. 네트워크의 저장 간격이 바뀌면 새 간격에 맞춰 조건을 다시 설정하세요."
+    "It takes over half of the time from one save of the workspace to the next, and everybody else waits that long. The thing that crossed is the program and its op. Have it do less at once, or spread what it does over several runs. If the workspace’s save interval changes, set this again by the new one.",
+    "작업 한 건에 워크스페이스 저장 간격의 절반이 넘는 시간이 걸려 다른 작업도 그만큼 지연됩니다. 기준을 넘은 항목의 이름에서 프로그램과 작업(op)을 확인하세요. 한 번에 처리하는 양을 줄이거나 여러 번에 나눠 실행하세요. 워크스페이스의 저장 간격이 바뀌면 새 간격에 맞춰 조건을 다시 설정하세요."
   ],
   "unanswered": [
     "An agent has stood without an answer for 15 minutes",
@@ -60,7 +60,7 @@
     "트리거가 30분째 측정값을 확인하지 못함"
   ],
   "unjudged_trigger_why": [
-    "It would not wake anybody now. triggers longest_unjudged names it, and trigger says in silent why, most often a figure that is not read any more. Where the program it is read from changed, metrics mend says where the same thing stands now. It takes two readings in a row, since the first one after a network slept counts the time asleep.",
-    "이 상태에서는 조건이 충족돼도 에이전트를 호출할 수 없습니다. triggers의 longest_unjudged에서 해당 트리거를, trigger의 silent에서 원인을 확인하세요. 대부분 지표를 더 이상 읽을 수 없는 경우입니다. 지표를 제공하는 프로그램이 바뀌었다면 metrics mend로 지표의 새 위치를 지정하세요. 네트워크가 중단된 뒤 첫 측정값에는 중단 시간도 포함되므로 두 번 연속 기준을 넘을 때만 작동합니다."
+    "It would not wake anybody now. triggers longest_unjudged names it, and trigger says in silent why, most often a figure that is not read any more. Where the program it is read from changed, metrics mend says where the same thing stands now. It takes two readings in a row, since the first one after a workspace slept counts the time asleep.",
+    "이 상태에서는 조건이 충족돼도 에이전트를 호출할 수 없습니다. triggers의 longest_unjudged에서 해당 트리거를, trigger의 silent에서 원인을 확인하세요. 대부분 지표를 더 이상 읽을 수 없는 경우입니다. 지표를 제공하는 프로그램이 바뀌었다면 metrics mend로 지표의 새 위치를 지정하세요. 워크스페이스가 중단된 뒤 첫 측정값에는 중단 시간도 포함되므로 두 번 연속 기준을 넘을 때만 작동합니다."
   ]
 }

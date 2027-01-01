@@ -46,7 +46,7 @@ fn an_ask_no_account_has_taken_says_so() {
     };
     let (cx, _) = opened(net);
     assert!(cx.has_text(&waiting(LAST_TIME)), "{:?}", cx.texts());
-    let why = "No node holds a ready Anthropic account. The model is not asked, and the agent stays silent in chat.";
+    let why = "No computer holds a ready Anthropic account. The model is not asked, and the agent stays silent in chat.";
     assert!(cx.has_text(why), "{:?}", cx.texts());
 }
 

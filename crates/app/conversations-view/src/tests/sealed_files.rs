@@ -500,7 +500,7 @@ fn the_attach_button_says_why_where_no_file_goes_sealed() {
         (cx.host()).handle::<HostMethods>(move |()| Ok(hosted.clone()));
     };
     let any = |_: &mut TestAppContext| {};
-    let why = "Files can't be sent to someone on another network yet";
+    let why = "Files can't be sent to someone on another workspace yet";
     let refused = FilesHere::Refused(why.to_owned());
     let cases: [(FilesHere, Hosting, &str); 3] = [
         (FilesHere::Untold, any, words::SEALED_NO_FILES.said()),

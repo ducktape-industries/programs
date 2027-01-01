@@ -210,7 +210,7 @@ fn a_private_page_let_go_where_everyone_reads_goes_back_and_says_so_by_its_title
         cx.host().requests::<Submit<Hierarchy>>(),
         [filed_under(3, 1, Spot::Last)]
     );
-    let said = format!("{} is in your Personal Workspace", address(3).unwrap());
+    let said = format!("{} is in your personal folder", address(3).unwrap());
     cx.host().handle::<Submit<Hierarchy>>(move |_| {
         Ok(Submitted::Refused {
             frame: FRAME,
@@ -222,10 +222,7 @@ fn a_private_page_let_go_where_everyone_reads_goes_back_and_says_so_by_its_title
     cx.run_until_parked();
     assert_eq!(drawn(&cx), ["page 1", "page 2", "page 3"]);
     let note = shown(&mut cx, &pages).0;
-    assert_eq!(
-        note.as_deref(),
-        Some("“page 3” is in your Personal Workspace")
-    );
+    assert_eq!(note.as_deref(), Some("“page 3” is in your personal folder"));
 }
 
 #[test]

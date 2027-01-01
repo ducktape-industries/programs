@@ -8,7 +8,7 @@ use view::{Div, FontWeight, Stateful};
 use crate::open::Vote;
 use crate::voters::{Voters, named};
 
-/// Before a computer's key in hex, the path of its own page in Nodes, which rides the program that fills
+/// Before a computer's key in hex, the path of its own page in Computers, which rides the program that fills
 /// the halo role.
 pub const COMPUTER: &str = "node";
 

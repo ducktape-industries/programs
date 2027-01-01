@@ -28,8 +28,8 @@ pub(crate) fn closed(ctx: &ExecCtx, link: LinkId, name: &str) {
 /// A role came to be open to a network, came to be so by another word, or was shut to it.
 pub(crate) fn lets(ctx: &ExecCtx, network: NetworkId, role: &str, by: Option<OpenedBy>) {
     let text = match by {
-        Some(_) => format!("this network lets another use {role}"),
-        None => format!("this network lets another use {role} no more"),
+        Some(_) => format!("this workspace lets another use {role}"),
+        None => format!("this workspace lets another use {role} no more"),
     };
     let event = abi::encode(&Let {
         network,
@@ -96,7 +96,7 @@ pub(crate) fn away(ctx: &ExecCtx, link: LinkId, waiting: &[u64]) {
             addresses: addresses.collect(),
             kind: AWAY_KIND.to_owned(),
             by: None,
-            text: format!("link {link} waits: every computer of the other network is away"),
+            text: format!("link {link} waits: every computer of the other workspace is away"),
             settles: false,
             asks: false,
             closed: false,

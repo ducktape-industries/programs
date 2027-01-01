@@ -70,7 +70,7 @@ impl Program for Crosspond {
 
     const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
         title: "Crosspond",
-        says: "Carries messages and updates to and from linked networks.",
+        says: "Carries messages and updates to and from linked workspaces.",
         works_for: WorksFor::Unasked,
     });
 

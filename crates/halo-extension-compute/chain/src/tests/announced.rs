@@ -177,7 +177,7 @@ fn a_run_is_announced_once_as_it_closes_however_it_ended() {
         ),
         (
             |world| completes(&world.chain, 0),
-            "its node said nothing of how it ended",
+            "its computer said nothing of how it ended",
             "errored",
             true,
         ),

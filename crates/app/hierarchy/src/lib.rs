@@ -1,4 +1,4 @@
-//! The `ducktape-industries/hierarchy` program, shown to people as Workspace: the one hierarchy every
+//! The `ducktape-industries/hierarchy` program, shown to people as Folders: the one hierarchy every
 //! account of the network shares, of folders and of entries (resources by address), each under the
 //! top, a folder or another entry, in its place among its siblings (README.md).
 mod address;
@@ -44,7 +44,7 @@ pub use hierarchy_contract::*;
 pub use order::between;
 pub use program::Hierarchy;
 
-/// What the workspace keeps of a registration: the accounts it is for alone, and the number its registering took.
+/// What Folders keeps of a registration: the accounts it is for alone, and the number its registering took.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Registered {
     pub members: Vec<AccountNumber>,
@@ -55,84 +55,78 @@ pub fn describe(op: &Op) -> describe::Description {
     use describe::{Value, field};
     let (title, fields) = match op {
         Op::CreateFolder { name, .. } => (
-            "Make a workspace folder".to_owned(),
+            "Make a folder".to_owned(),
             vec![field("name", Value::text(name.clone()))],
         ),
         Op::RenameFolder { folder, name } => (
-            format!("Rename workspace folder {folder}"),
+            format!("Rename folder {folder}"),
             vec![field("name", Value::text(name.clone()))],
         ),
         Op::DescribeFolder {
             folder,
             description,
         } => (
-            format!("Describe workspace folder {folder}"),
+            format!("Describe folder {folder}"),
             vec![field("description", Value::text(description.clone()))],
         ),
-        Op::MoveFolder { folder, .. } => (format!("Move workspace folder {folder}"), vec![]),
-        Op::DeleteFolder { folder } => (format!("Delete workspace folder {folder}"), vec![]),
+        Op::MoveFolder { folder, .. } => (format!("Move folder {folder}"), vec![]),
+        Op::DeleteFolder { folder } => (format!("Delete folder {folder}"), vec![]),
         Op::File { filings } => (
-            "File in the workspace".to_owned(),
+            "Add to Folders".to_owned(),
             vec![field("resources", Value::count(filings.len() as u64))],
         ),
         Op::FileKept { filings } => (
-            "File in the workspace, private things staying private".to_owned(),
+            "Add to Folders, private things staying private".to_owned(),
             vec![field("resources", Value::count(filings.len() as u64))],
         ),
         Op::Unfile { addresses } => (
-            "Take out of the workspace".to_owned(),
+            "Remove from Folders".to_owned(),
             vec![field("resources", Value::count(addresses.len() as u64))],
         ),
         Op::UnfileKept { addresses } => (
-            "Take out of the workspace, private things staying private".to_owned(),
+            "Remove from Folders, private things staying private".to_owned(),
             vec![field("resources", Value::count(addresses.len() as u64))],
         ),
         Op::FileByPath { address, folders } => (
-            "File in the workspace by path".to_owned(),
+            "Add to Folders by path".to_owned(),
             vec![
                 field("resource", Value::text(address.clone())),
                 field("folders", Value::text(folders.join("/"))),
             ],
         ),
         #[allow(deprecated)]
-        Op::CarryOn => (
-            "Move the next page of the workspace's older rows".to_owned(),
-            vec![],
-        ),
+        Op::CarryOn => ("Move the next page of older folder rows".to_owned(), vec![]),
         Op::Register { resources } => (
-            "Register resources in the workspace".to_owned(),
+            "Register resources in Folders".to_owned(),
             vec![field("resources", Value::count(resources.len() as u64))],
         ),
         Op::End { addresses } => (
-            "End resources in the workspace".to_owned(),
+            "End resources in Folders".to_owned(),
             vec![field("resources", Value::count(addresses.len() as u64))],
         ),
         Op::BringBack { address } => (
-            "Bring a resource back into the workspace".to_owned(),
+            "Bring a resource back into Folders".to_owned(),
             vec![field("resource", Value::text(address.clone()))],
         ),
         Op::RegistersAll => (
-            "Say every resource of this program is registered in the workspace".to_owned(),
+            "Say every resource of this program is registered in Folders".to_owned(),
             vec![],
         ),
-        Op::Sweep { program, .. } => (
-            format!("Clean up the workspace entries of {program}"),
-            vec![],
-        ),
+        Op::Sweep { program, .. } => (format!("Clean up the folder entries of {program}"), vec![]),
         Op::Moved { moves } => (
-            "Move resources in the workspace".to_owned(),
+            "Move resources in Folders".to_owned(),
             vec![field("resources", Value::count(moves.len() as u64))],
         ),
         Op::CreateKept { name, .. } => (
-            "Make a Personal Workspace".to_owned(),
+            "Make a personal folder".to_owned(),
             vec![field("name", Value::text(name.clone()))],
         ),
         Op::Keep { .. } => (
-            "Let its resources go into Personal Workspaces".to_owned(),
+            "Let its resources go into personal folders".to_owned(),
             vec![],
         ),
         Op::RegisterMade { address, by, .. } => (
-            "File a resource in the workspace as it is made".to_owned(),
+            "File a resource in Folders as it is made".to_owned(),
             vec![
                 field("resource", Value::text(address.clone())),
                 field("made by", Value::text(format!("account {by}"))),

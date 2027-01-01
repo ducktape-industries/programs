@@ -192,16 +192,16 @@
     "아직 요청할 수 있는 에이전트가 없습니다."
   ],
   "no_program_keeps_tasks_here": [
-    "No program keeps this network's tasks, so nobody is told of it.",
-    "이 네트워크에는 작업을 관리하는 앱이 없어서, 약속이 깨져도 아무에게도 알림이 가지 않습니다."
+    "No program keeps this workspace's tasks, so nobody is told of it.",
+    "이 워크스페이스에는 작업을 관리하는 앱이 없어서, 약속이 깨져도 아무에게도 알림이 가지 않습니다."
   ],
   "no_promise_is_here": [
     "No promise is here",
     "여기에는 약속이 없습니다"
   ],
   "nobody_can_agree_yet": [
-    "Nobody can agree yet: this network has not named its owners.",
-    "네트워크 소유자가 지정되지 않아 아직 동의할 수 없습니다."
+    "Nobody can agree yet: this workspace has not named its owners.",
+    "워크스페이스 소유자가 지정되지 않아 아직 동의할 수 없습니다."
   ],
   "nobody_is_on_it": [
     "Nobody is on it",
@@ -268,8 +268,8 @@
     "{others} 또는 {last}"
   ],
   "owner_agrees_for_everyone": [
-    "An owner of this network agrees for everyone: {named}.",
-    "이 네트워크의 소유자가 모두를 대신해 동의합니다: {named}."
+    "An owner of this workspace agrees for everyone: {named}.",
+    "이 워크스페이스의 소유자가 모두를 대신해 동의합니다: {named}."
   ],
   "passed_over": [
     "{times, plural, one {One was} other {# were}} passed over, since counting was refused: {why}.",
@@ -364,8 +364,8 @@
     "작업 {number}"
   ],
   "tell_it_what_should_stay_true": [
-    "Tell it what should stay true and to propose it here. Quickchat, which asks from this page, does not run on this network.",
-    "대화방에서 에이전트에게 지켜야 할 약속을 알려 주고 제안을 요청하세요. 이 네트워크에서는 이 화면에서 바로 요청할 수 있는 퀵챗을 사용할 수 없습니다."
+    "Tell it what should stay true and to propose it here. Quickchat, which asks from this page, does not run on this workspace.",
+    "대화방에서 에이전트에게 지켜야 할 약속을 알려 주고 제안을 요청하세요. 이 워크스페이스에서는 이 화면에서 바로 요청할 수 있는 퀵챗을 사용할 수 없습니다."
   ],
   "the_last_ones": [
     "The last ones",
@@ -380,8 +380,8 @@
     "1분 미만"
   ],
   "what_it_is": [
-    "What this network agreed to keep: whether each holds now, who is on it where one broke, and a way to propose another in a sentence.",
-    "이 네트워크가 지키기로 한 약속과 그중 지켜지지 않은 약속을 누가 맡았는지 확인합니다. 새 약속을 한 문장으로 제안할 수 있습니다."
+    "What this workspace agreed to keep: whether each holds now, who is on it where one broke, and a way to propose another in a sentence.",
+    "이 워크스페이스가 지키기로 한 약속과 그중 지켜지지 않은 약속을 누가 맡았는지 확인합니다. 새 약속을 한 문장으로 제안할 수 있습니다."
   ],
   "what_should_stay_true": [
     "What should stay true?",

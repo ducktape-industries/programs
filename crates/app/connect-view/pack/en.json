@@ -15,7 +15,7 @@
     "failed": "Failed",
     "help": "Help",
     "https_address": "https address",
-    "if_you_have_none_make": "If you have none, make a tunnel to {address} and open only the path below. Open all of it, and anyone who knows the address can read what is not encrypted on this network.",
+    "if_you_have_none_make": "If you have none, make a tunnel to {address} and open only the path below. Open all of it, and anyone who knows the address can read what is not encrypted on this workspace.",
     "if_you_have_none_open": "If you have none, open this page on that computer to see how to make one.",
     "internet_cant_reach_this_address": "The internet can’t reach this address.",
     "it_connects_only_to_https": "It connects only to an https address with no port number.",
@@ -23,34 +23,34 @@
     "on_page_below_press_add": "On the page below, press “+ Add”, “Add custom connector” and give it this address.",
     "on_page_below_press_add_custom": "On the page below, press +, “Add custom MCP server” and put this address in “Server URL”.",
     "only_address_that_starts_with": "Only an address that starts with https:// works.",
-    "open_nodes": "Open Nodes",
+    "open_nodes": "Open Computers",
     "paste_it_in_terminal_your": "Paste it in a terminal. Your browser opens, and you finish there.",
     "reading": "Reading",
     "these_run_in_terminal_open": "These run in a terminal. Open this page on your computer to connect them.",
     "this_cant_be_read_right": "This can’t be read right now.",
-    "to_connect_one_open_this": "To connect one, open this page in the app on a computer of yours that is on this network. Nodes shows which ones are.",
+    "to_connect_one_open_this": "Open this page in Ducktape on one of your computers in this workspace. You can find them under Computers.",
     "try_again": "Try again",
     "update_app_to_connect_one": "Update the app to connect one here.",
     "where_this_address_leads_has": "Where this address leads has not been checked. Once connected, it shows below.",
-    "you_can_connect_one_here": "You can connect one here once this network is updated.",
-    "you_can_connect_one_once": "You can connect one once a computer of yours is on this network."
+    "you_can_connect_one_here": "You can connect one here once this workspace is updated.",
+    "you_can_connect_one_once": "You can connect one once a computer of yours is on this workspace."
   },
   "no_network_may_word": {
     "agent_is_disconnected": "{agent} is disconnected.",
     "allow": "Allow",
-    "allow_this_and_anyone_on": "Allow this, and anyone on this network can connect products through a computer of their own.",
+    "allow_this_and_anyone_on": "Allow this, and anyone on this workspace can connect products through a computer of their own.",
     "allowed": "Allowed.",
     "disconnect": "Disconnect",
     "disconnect_agent": "Disconnect {agent}",
     "it_is_still_connected_press": "It is still connected. Press Disconnect again.",
     "once_before_first_one_let": "Once, before the first one: let outside products in through this computer.",
     "that_didnt_go_through_press": "That didn’t go through. Press Allow again.",
-    "whoever_runs_this_network_has": "Whoever runs this network has to allow this first. Ask them to open this page and press Allow.",
-    "yours_is_in_others_who": "Yours is in. The others who run this network have to allow it too."
+    "whoever_runs_this_network_has": "Whoever runs this workspace has to allow this first. Ask them to open this page and press Allow.",
+    "yours_is_in_others_who": "Yours is in. The others who run this workspace have to allow it too."
   },
   "the_manifest_says": {
     "more": "More",
     "outside_agents": "Outside agents",
-    "what_it_is": "Connects an agent product you already use, such as Claude, ChatGPT, Claude Code or Codex, to this network as an agent account of yours, and disconnects it."
+    "what_it_is": "Connects an agent product you already use, such as Claude, ChatGPT, Claude Code or Codex, to this workspace as an agent account of yours, and disconnects it."
   }
 }

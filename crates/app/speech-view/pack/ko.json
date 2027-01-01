@@ -68,8 +68,8 @@
     "{agent}에게 물음, {at_ms}: {ask}"
   ],
   "asks_and_answers_arent_encrypted": [
-    "What the agent is asked in a call, and what it answers, isn't encrypted. Anyone who reads this network can read it.",
-    "통화 중 에이전트에게 전달된 질문과 답변은 암호화되지 않습니다. 이 네트워크에 읽기 권한이 있는 사람은 누구나 볼 수 있습니다."
+    "What the agent is asked in a call, and what it answers, isn't encrypted. Anyone who reads this workspace can read it.",
+    "통화 중 에이전트에게 전달된 질문과 답변은 암호화되지 않습니다. 이 워크스페이스에 읽기 권한이 있는 사람은 누구나 볼 수 있습니다."
   ],
   "auto": [
     "Auto",
@@ -104,8 +104,8 @@
     "통화 종료: {reason}, {at_ms}"
   ],
   "call_never_reached_network": [
-    "the call never reached the network",
-    "통화 요청이 네트워크에 전달되지 않았습니다"
+    "the call never reached the workspace",
+    "통화 요청이 워크스페이스에 전달되지 않았습니다"
   ],
   "call_was_closed": [
     "the call was closed",
@@ -272,8 +272,8 @@
     "{name, particle, 과/와} 음성으로 말하기"
   ],
   "network_didnt_take_it_in": [
-    "the network didn’t take it in time",
-    "네트워크가 제때 받지 못했습니다"
+    "the workspace didn’t take it in time",
+    "워크스페이스가 제때 받지 못했습니다"
   ],
   "no_agents_to_call_yet": [
     "No agents to call yet: write to an agent first, then call them here.",
@@ -284,8 +284,8 @@
     "답이 오지 않아 처리됐는지 알 수 없습니다"
   ],
   "no_node_opens_speech_sessions": [
-    "no node opens speech sessions yet",
-    "아직 음성 세션을 여는 노드가 없습니다"
+    "no computer opens speech sessions yet",
+    "아직 음성 세션을 여는 컴퓨터가 없습니다"
   ],
   "not_json": [
     "(not JSON)",
@@ -432,8 +432,8 @@
     "한국어"
   ],
   "this_network_runs_no_huddle": [
-    "This network runs no huddle",
-    "이 네트워크에는 허들이 없습니다"
+    "This workspace runs no huddle",
+    "이 워크스페이스에는 허들이 없습니다"
   ],
   "this_screen_was_closed_or": [
     "this screen was closed or updated during the call",

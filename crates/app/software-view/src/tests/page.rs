@@ -63,7 +63,7 @@ mod undo;
 mod web;
 
 const CROSSPOND: &str = "ducktape-industries/crosspond";
-const CROSSPOND_SAYS: &str = "links to other networks";
+const CROSSPOND_SAYS: &str = "links to other workspaces";
 const ACCOUNTS_SAYS: &str = "accounts, keys and agents";
 const OLD_PAGE: &str = "ducktape-industries/apps";
 const SHELF: &str = "x/shelf";
@@ -112,7 +112,7 @@ const RANK: &str = "ducktape-industries/rank";
 const CHAT: &str = "ducktape-industries/chat";
 const MESSAGING: &str = "crosspond/messaging";
 const OLDER_APP: &str = "This app is older than this view. Update the app to see everything.";
-const CHANGED: &str = "What this network runs or is offered has changed since this page read it, so nothing was sent. Press again.";
+const CHANGED: &str = "What this workspace runs or is offered has changed since this page read it, so nothing was sent. Press again.";
 
 mod old {
     #[allow(dead_code)]

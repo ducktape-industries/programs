@@ -208,8 +208,8 @@
     "자동으로 감지할 상황을 에이전트에게 알려 주세요. 에이전트가 지표와 기준값을 정해 트리거를 설정합니다."
   ],
   "the_whole_network": [
-    "The whole network",
-    "네트워크 전체"
+    "The whole workspace",
+    "워크스페이스 전체"
   ],
   "this_did_not_read": [
     "This did not read: {why}.",
@@ -252,8 +252,8 @@
     "더 이상 에이전트를 호출하지 않습니다. 작동 기록은 남습니다."
   ],
   "what_it_is": [
-    "The limits set on this network's figures: how each stands, whom it wakes, and what it was each time one was met.",
-    "네트워크 지표에 설정한 기준값입니다. 현재 상태와 호출할 에이전트, 작동할 때마다 기록된 원인을 확인합니다."
+    "The limits set on this workspace's figures: how each stands, whom it wakes, and what it was each time one was met.",
+    "워크스페이스 지표에 설정한 기준값입니다. 현재 상태와 호출할 에이전트, 작동할 때마다 기록된 원인을 확인합니다."
   ],
   "what_it_was": [
     "What it was",

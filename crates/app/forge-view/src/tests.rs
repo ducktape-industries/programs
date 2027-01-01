@@ -1074,7 +1074,7 @@ fn whoever_only_reads_is_told_of_no_way_to_begin_what_they_cannot() {
         let empty = shown("empty");
         let begins = "Create one with New repository, then push to it.";
         assert_eq!(says(&empty, begins), !only_reads, "{:?}", empty.texts());
-        let shows = "Repositories made on this network show here.";
+        let shows = "Repositories made on this workspace show here.";
         assert_eq!(says(&empty, shows), only_reads, "{:?}", empty.texts());
         let mut unborn = shown("unborn");
         step(&mut unborn, "forge-repo-project-open");

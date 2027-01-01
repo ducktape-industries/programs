@@ -12,7 +12,7 @@ fn types(cx: &mut TestAppContext, field: &str, text: &str) {
 fn a_pasted_link_asks_its_network_and_leads_to_its_page() {
     let address = link_to("harbor", HARBOR, Lets::OwnDevice, 1);
     let (mut cx, net) = opened(world(Vec::new()));
-    reads(&cx, &["No network is connected"]);
+    reads(&cx, &["No workspace is connected"]);
     press(&mut cx, "crosspond-connect");
     assert!(is_shut(&cx, "crosspond-connect-ask"));
     types(&mut cx, "crosspond-connect-link", &format!(" {address}\n"));
@@ -76,7 +76,7 @@ fn one_that_ended_the_connection_is_let_in_again_or_removed() {
     has_none(&cx, &[&format!("crosspond-theirs-{MESSAGES}")]);
     assert!(is_on(&cx, &app(MESSAGES)));
     press(&mut cx, "crosspond-connect-it");
-    reads(&cx, &["Connect with a network"]);
+    reads(&cx, &["Connect with a workspace"]);
     let address = link_to("harbor", HARBOR, Lets::OwnDevice, 1);
     types(&mut cx, "crosspond-connect-link", &address);
     for (role, stands) in [(MESSAGES, true), (REPOSITORIES, true), (RELEASE, false)] {
@@ -169,7 +169,7 @@ fn the_page_of_a_network_that_is_gone_goes_with_it() {
         "the first one is shown"
     );
     goes_to(&mut cx, &format!("network/{}", abi::hex(&COVE)));
-    reads(&cx, &["Nothing here with this network"]);
+    reads(&cx, &["Nothing here with this workspace"]);
 }
 
 #[test]
@@ -181,19 +181,19 @@ fn a_link_that_connects_nothing_says_so_and_is_never_sent() {
         (invite, "This is an invite for one person"),
         (
             link_to("harbor", HARBOR, Lets::OwnDevice, 0),
-            "This link names a network and nothing that finds it.",
+            "This link names a workspace and nothing that finds it.",
         ),
         (
             "duck://harbor-5b5b5b5b".into(),
-            "This link names a network and nothing that finds it.",
+            "This link names a workspace and nothing that finds it.",
         ),
         (
             link_to("wasabi", HOME, Lets::OwnDevice, 1),
-            "This is this network’s own link.",
+            "This is this workspace’s own link.",
         ),
         (
             "https://harbor.example".into(),
-            "This isn’t a network’s link.",
+            "This isn’t a workspace’s link.",
         ),
     ];
     for (link, says) in refused {
@@ -260,7 +260,7 @@ fn a_request_is_taken_back_from_the_page_it_stands_on() {
     press(&mut cx, "crosspond-take-back");
     assert_eq!(sent(&cx), [decided(Decision::Part)]);
     lands(&mut cx, &net, |world| world.networks.clear());
-    reads(&cx, &["No network is connected"]);
+    reads(&cx, &["No workspace is connected"]);
 }
 
 #[test]

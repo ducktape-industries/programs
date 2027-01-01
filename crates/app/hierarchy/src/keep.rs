@@ -1,4 +1,4 @@
-//! Kept folders, shown to people as Personal Workspaces: a top folder whose owner alone reads and
+//! Kept folders, shown to people as personal folders: a top folder whose owner alone reads and
 //! changes what sits within it, the account each folder and entry is kept for, whom a query reads
 //! for, and how a program is asked whether its resources go in and told when they go in or come out.
 use std::cell::OnceCell;
@@ -85,7 +85,7 @@ pub(crate) fn writes_in(
 ) -> Result<(), Error> {
     match keeper {
         Some(owner) if owner != by => Err(unauthorized(format!(
-            "what sits in account {owner}'s Personal Workspace is theirs alone to change. {}",
+            "what sits in account {owner}'s personal folder is theirs alone to change. {}",
             ctx.ask_account_to_sign(owner, "this op")?
         ))),
         _ => Ok(()),
@@ -163,7 +163,7 @@ pub(crate) fn filing(ctx: &QueryCtx, by: AccountNumber, filing: &Filing) -> Resu
 pub(crate) fn everyone_would_read(ctx: &QueryCtx, address: &str) -> Result<Error, Error> {
     let address = shown(ctx, address.to_owned())?;
     Ok(stale(format!(
-        "{address} is in your Personal Workspace, and everyone would read it where it goes: take it out of there first"
+        "{address} is in your personal folder, and everyone would read it where it goes: take it out of there first"
     )))
 }
 
@@ -197,7 +197,7 @@ fn crossing(
         let held = said_from(ctx, &it, &held)?;
         let address = shown(ctx, address.to_owned())?;
         return Err(wrong_state(format!(
-            "{address} holds {held}: only an entry holding none, not even one that is over, goes into or out of a Personal Workspace"
+            "{address} holds {held}: only an entry holding none, not even one that is over, goes into or out of a personal folder"
         )));
     }
     match into {
@@ -227,12 +227,12 @@ fn alone(
         Some(false) => {}
         None => {
             return Err(wrong_state(format!(
-                "{program} names no way to tell that one account alone holds its resources, so {address} does not go into a Personal Workspace"
+                "{program} names no way to tell that one account alone holds its resources, so {address} does not go into a personal folder"
             )));
         }
     }
     let why = format!(
-        "{address} is not account {owner}'s alone and stays where it is: only what that account made, holds itself and nobody else has changed goes into its Personal Workspace, which nobody else sees. To keep it for account {owner}, make a new one as that account and file that there"
+        "{address} is not account {owner}'s alone and stays where it is: only what that account made, holds itself and nobody else has changed goes into its personal folder, which nobody else sees. To keep it for account {owner}, make a new one as that account and file that there"
     );
     if !ctx.is_an_agent(owner)? {
         return Err(wrong_state(why));

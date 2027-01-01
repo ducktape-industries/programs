@@ -1,21 +1,21 @@
 {
   "a_network_may_word": {
     "folder_of_the_first_rooms": "Where you and your agents talk about what to make and what isn't working (#founders).",
-    "full_disk": "A computer that keeps this network's files is nearly full",
-    "full_disk_why": "Less than 10 GB is left, and a full disk stops the computer and, where it is the only one, the network. metrics says what of this network grows there (stored, blobs-kept, blobs-to-free). Where it is something else on that computer, tell its owner how much is left.",
-    "late_writes": "What a computer sends reaches the network late",
-    "late_writes_why": "The network saves what happened every so often, and where all is well what a computer sends is in the next save or the one after. After more than five, every answer of a model and every command that goes through this computer comes that much later. Look at how the computer is linked with the one that saves, and at how busy it is. If the network’s save interval changes, set this again by the new one.",
+    "full_disk": "A computer that keeps this workspace's files is nearly full",
+    "full_disk_why": "Less than 10 GB is left. A full disk stops Ducktape on this computer. If it’s the only one running the workspace, the workspace stops too. Check stored, blobs-kept and blobs-to-free in metrics to see what’s growing. If other files are taking up the space, tell the computer’s owner how much is left.",
+    "late_writes": "What a computer sends reaches the workspace late",
+    "late_writes_why": "The workspace saves what happened every so often, and where all is well what a computer sends is in the next save or the one after. After more than five, every answer of a model and every command that goes through this computer comes that much later. Look at how the computer is linked with the one that saves, and at how busy it is. If the workspace’s save interval changes, set this again by the new one.",
     "little_memory": "A computer is nearly out of memory",
-    "little_memory_why": "Its halo, which runs programs there, can take less than half of what it has already. At the end of it the computer stops those programs, and where it is the only one that saves the network, the network. metrics shows over the days whether memory-used grew by itself. Look at what went live when it began to grow, and tell the computer's owner, who can restart it or let it have more.",
+    "little_memory_why": "Halo runs the programs on this computer. The memory it has left is less than half of what it’s using. If it runs out, those programs stop. If this is the only computer saving the workspace, the workspace stops too. Check memory-used in metrics for a steady increase. Tell the computer’s owner what changed when it began to rise. They can restart Halo or give it more memory.",
     "pack_names_no_team": "The pack's onboarding names no team.",
-    "slow_blocks": "The network runs at less than half its pace",
-    "slow_blocks_why": "Everything people and agents do waits until the network saves it. The limit is half of the pace this network was set to when this was made. Look at what went live around then, at which program the time goes to (metrics block-time) and at the computer that does the saving. If the network’s save interval changes, set this again at half of the new pace.",
+    "slow_blocks": "The workspace runs at less than half its pace",
+    "slow_blocks_why": "Everything people and agents do waits until the workspace saves it. The limit is half of the pace this workspace was set to when this was made. Look at what went live around then, at which program the time goes to (metrics block-time) and at the computer that does the saving. If the workspace’s save interval changes, set this again at half of the new pace.",
     "slow_op": "One op holds up everybody each time it runs",
-    "slow_op_why": "It takes over half of the time from one save of the network to the next, and everybody else waits that long. The thing that crossed is the program and its op. Have it do less at once, or spread what it does over several runs. If the network’s save interval changes, set this again by the new one.",
+    "slow_op_why": "It takes over half of the time from one save of the workspace to the next, and everybody else waits that long. The thing that crossed is the program and its op. Have it do less at once, or spread what it does over several runs. If the workspace’s save interval changes, set this again by the new one.",
     "unanswered": "An agent has stood without an answer for 15 minutes",
     "unanswered_why": "It asked its model and no answer came, so whoever writes to it waits for nothing until this is mended. harness final_error says why for each conversation: no AI account that can answer, settings that can't be read, or a model that refuses. What only the owner of an AI account can do, such as signing in again, ask of them.",
     "unjudged_trigger": "A trigger has watched nothing for half an hour",
-    "unjudged_trigger_why": "It would not wake anybody now. triggers longest_unjudged names it, and trigger says in silent why, most often a figure that is not read any more. Where the program it is read from changed, metrics mend says where the same thing stands now. It takes two readings in a row, since the first one after a network slept counts the time asleep."
+    "unjudged_trigger_why": "It would not wake anybody now. triggers longest_unjudged names it, and trigger says in silent why, most often a figure that is not read any more. Where the program it is read from changed, metrics mend says where the same thing stands now. It takes two readings in a row, since the first one after a workspace slept counts the time asleep."
   },
   "no_network_may_word": {}
 }

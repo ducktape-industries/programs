@@ -116,8 +116,8 @@ fn what_the_node_does_not_tell_this_reader_is_said_with_nothing_to_try_again() {
     reads(
         &cx,
         &[
-            "This node does not say what apps it offers.",
-            "This node does not say whether this is the newest version.",
+            "The connected computer does not say what apps it offers.",
+            "The connected computer does not say whether this is the newest version.",
         ],
     );
     assert!(cx.find("app-identity").is_some(), "{:?}", cx.texts());
@@ -140,7 +140,7 @@ fn what_came_goes_to_the_vote_from_a_node_that_offers_no_app() {
     reads(
         &cx,
         &[
-            "The node this app is connected to offers no apps.",
+            "The computer this app is connected to offers no apps.",
             "2 new versions",
         ],
     );
@@ -335,7 +335,7 @@ fn a_core_that_cannot_be_read_costs_its_own_pane_until_it_is_tried_again() {
     has_none(&cx, &["apps-core-refused"]);
     reads(
         &cx,
-        &["Every computer that keeps this network runs the newest version."],
+        &["Every computer that keeps this workspace runs the newest version."],
     );
 }
 

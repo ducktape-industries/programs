@@ -553,7 +553,7 @@ fn what_does_not_read_is_said_in_the_widgets_place() {
         "{:?}",
         cx.texts()
     );
-    assert!(cx.has_text("Rooms: This network runs no program called nowhere."));
+    assert!(cx.has_text("Rooms: This workspace runs no program called nowhere."));
     let asked = cx.host().requests::<NamedQuery>();
     assert!(asked.iter().all(|call| call.target != "nowhere"));
     cx.simulate_click("chat-room-widget");

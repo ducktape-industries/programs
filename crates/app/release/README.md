@@ -142,7 +142,7 @@ What people see of all this is on the Software page, which updates' guide links 
 
 ## Links
 
-- `duck://example-0a1b2c3d/valset/settings` opens **About this network**, where **Updates from** shows whose new versions this
+- `duck://example-0a1b2c3d/valset/settings` opens **About this workspace**, where **Updates from** shows whose new versions this
   network takes and whether they install by themselves, each with the button that asks for the vote that changes it. Send
   it to a person who wants to look or change that themselves.
 - `duck://example-0a1b2c3d/@ducktape-industries/release/from/<id>/https/harbor.example` is the switch for one network's updates
@@ -775,7 +775,7 @@ the code before it.
 
 ## On a screen
 
-`release-view` is release's app, called **Releases** as the catalog offers it. **About this network** frames its screen,
+`release-view` is release's app, called **Releases** as the catalog offers it. **About this workspace** frames its screen,
 **Updates from**, for whichever program fills release's role.
 It asks and tells release by the name it runs under (crates/sdk/releaser). It has a line for each network release could
 follow (`Followable`), follows, or will follow once there is a link to it (`Wanted`), as a founded network's first one:

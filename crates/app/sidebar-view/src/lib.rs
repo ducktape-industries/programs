@@ -1,4 +1,4 @@
-//! The sidebar: Now on top, what waits on the reader and Desk under it, then Workspace or Resources.
+//! The sidebar: Now on top, what waits on the reader and Desk under it, then Folders or Resources.
 //! What the host, the network or the person does changes only what the sidebar holds; `settle` then
 //! asks for what follows from that and tells the host what moved, before the draw, which only reads.
 
@@ -338,7 +338,7 @@ pub(crate) enum Node {
 }
 
 /// A row the sidebar can pick, whichever way it shows: an item's row, a group's head on Desk, or a
-/// line of Workspace or Resources.
+/// line of Folders or Resources.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Spot {
     Row(String),
@@ -354,7 +354,7 @@ pub(crate) enum Spot {
     Ungrouped(String),
 }
 
-/// A list that may go on past the rows it shows: Desk, a level of Workspace, or a program's list.
+/// A list that may go on past the rows it shows: Desk, a level of Folders, or a program's list.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Longer {
     Desk,

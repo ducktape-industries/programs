@@ -485,7 +485,7 @@ fn what_may_be_older_is_asked_for_in_a_vote_of_its_own_with_what_needs_it() {
         panic!("{note}");
     };
     assert!(warns.contains("may be older"), "{warns}");
-    let of_chat = format!("{CHAT}: The network it came from never released what runs here");
+    let of_chat = format!("{CHAT}: The workspace it came from never released what runs here");
     assert!(why.starts_with(&of_chat), "{why}");
     assert_eq!(*says, "Rooms open faster.");
 
@@ -1687,7 +1687,7 @@ fn what_new_code_may_do_on_nodes_goes_with_it_and_the_request_says_it() {
     arrives(&host, 1, chat(CALLS_OUT, Params::Kept), CALLS_OUT);
     hears_they_go_together(&host, "Links show a picture.");
     let (motion, note) = the_one_ask(&host);
-    let says = format!("Let {CHAT} run on nodes and there call out to the web.");
+    let says = format!("Let {CHAT} run on computers and there call out to the web.");
     assert_eq!(note, format!("Links show a picture.\n{says}"));
     let Motion::Together(parts) = motion else {
         panic!("the program and what it may do: {motion:?}");

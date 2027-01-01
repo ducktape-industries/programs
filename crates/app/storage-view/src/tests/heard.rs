@@ -79,7 +79,7 @@ fn settings_that_were_saved_are_said() {
 #[test]
 fn a_row_says_how_its_storage_does_and_who_runs_it() {
     let key = design::short_hex(&abi::hex(&node_key()));
-    let run_by = format!("Bucket (R2, S3), run by node {}", design::spelled(&key));
+    let run_by = format!("Bucket (R2, S3), run by computer {}", design::spelled(&key));
     let says = |cx: &TestAppContext| {
         let described = cx.interactivity("storage-row-r2").aria.description.as_ref();
         described.map(|words| words.to_string())
@@ -104,7 +104,7 @@ fn large_letters_cut_no_word_of_a_storage() {
     cx.simulate_resize(300., 420.);
     cx.run_until_parked();
     let cut = cx.cut();
-    for words in ["run by node", "Has 6.0 GiB"] {
+    for words in ["run by computer", "Has 6.0 GiB"] {
         assert!(!cut.iter().any(|line| line.contains(words)), "{cut:?}");
     }
 }

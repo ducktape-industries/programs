@@ -83,7 +83,7 @@ pub(crate) fn mirror(
     repo: String,
 ) -> Result<(), Error> {
     needs_role_open(ctx, link, PORT)?;
-    programs_role::by_the_vote_or_the_names_holder(ctx, "mirrors another network's repository")?;
+    programs_role::by_the_vote_or_the_names_holder(ctx, "mirrors another workspace's repository")?;
     if MIRRORS.has(ctx, &local) {
         return Err(already_exists(format!(
             "mirror {local} exists already: Sync brings it in step, and Repoint has it follow another repository"

@@ -1,4 +1,4 @@
-//! The link is for copying or sharing on the network page. Whether the network has one is decided in Nodes.
+//! The link is for copying or sharing on the network page. Whether the network has one is decided in Computers.
 use view::methods::Lead;
 use view::prelude::*;
 use view::{Div, Memo};

@@ -26,7 +26,7 @@ connect onto it, and tell them the line to paste. Signing in and approving are t
    several would do, ask them which, by name. One that is off opens no door, and where the app itself runs the node,
    the product works while that app is open.
 3. **Put connect on it** where it stands on none. The page of the link below says what is missing, such as a vote of
-   the network's validators, and asks for it; under each product there, Open Nodes leads to where they put connect on
+   the network's validators, and asks for it; under each product there, Open Computers leads to where they put connect on
    that computer. Or have them approve one op of halo, with under `gives` what its `does` answers there for connect:
    `{"place_within": {"node": "<key>", "program": "ducktape-industries/connect", "gives": {"powers": ["http", "secrets", "submit", "lane"], "targets": [], "folders": [], "servers": {"these": []}}, "callers": {"named": []}}}`.
    The door opens some seconds later, for them alone: somebody else connects at a computer of their own.

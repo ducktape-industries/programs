@@ -55,7 +55,7 @@ impl Program for Email {
         &["ducktape-industries/encryption", "ducktape-industries/mls"];
     const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
         title: "Email",
-        says: "Receives mail for this network's addresses and passes on what they send.",
+        says: "Receives mail for this workspace's addresses and passes on what they send.",
         works_for: WorksFor::Unasked,
     });
     const TABLES: &'static [::program::schema::Table] = crate::state::TABLES;

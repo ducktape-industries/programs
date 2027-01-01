@@ -85,9 +85,9 @@ fn a_dm_header_says_when_the_agent_will_not_reply() {
 
 #[test]
 fn a_plain_dm_explains_who_can_read_it_wherever_the_agent_runs() {
-    let english = "Not encrypted. Anyone with read access to this network can read this conversation. \
+    let english = "Not encrypted. Anyone with read access to this workspace can read this conversation. \
                    What finance-writer-1 reads may be sent to its model provider.";
-    let korean = "암호화되지 않은 대화입니다. 이 네트워크에 읽기 권한이 있는 사람은 누구나 이 대화를 볼 수 있습니다. \
+    let korean = "암호화되지 않은 대화입니다. 이 워크스페이스에 읽기 권한이 있는 사람은 누구나 이 대화를 볼 수 있습니다. \
                   finance-writer-1이 읽는 내용은 모델 제공업체에 전달될 수 있습니다.";
     for calls in [None, Some("harness")] {
         for touch in [false, true] {

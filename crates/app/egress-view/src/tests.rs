@@ -25,8 +25,7 @@ use crate::WebAccess;
 
 const SOFTWARE: &str = "acme/software";
 const TURN: &str = "web-turn";
-const ALLOWS: &str =
-    "Let ducktape-industries/egress, on a node whose owner also allows it, call out to the web.";
+const ALLOWS: &str = "Let ducktape-industries/egress, on a computer whose owner also allows it, call out to the web.";
 
 type Held = Rc<RefCell<Web>>;
 
@@ -181,7 +180,7 @@ fn shows(web: Web, votes: Votes) -> (TestAppContext, Held, Voting) {
 #[test]
 fn web_access_is_turned_off_and_on_again_by_a_vote_each() {
     let (mut cx, held, votes) = shows(Web::on(), Votes::alone());
-    let services = "Services someone registered still reach the web. Taking a computer’s web permission away on the Nodes page stops them there.";
+    let services = "Services someone registered still reach the web. Taking a computer’s web permission away on the Computers page stops them there.";
     reads(
         &cx,
         &[

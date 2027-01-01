@@ -71,7 +71,7 @@ impl From<KeptRow> for OpenItem {
     }
 }
 
-/// Whether a program and what is named in it, on Desk, in Workspace, a list or a trail, name the
+/// Whether a program and what is named in it, on Desk, in Folders, a list or a trail, name the
 /// program itself: nothing in it is named.
 pub(crate) fn names_an_app(item: &str) -> bool {
     item.is_empty()

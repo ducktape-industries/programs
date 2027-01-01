@@ -1,4 +1,4 @@
-//! The sidebar under a finger: one place at a time, Desk, Workspace or Resources, picked by the
+//! The sidebar under a finger: one place at a time, Desk, Folders or Resources, picked by the
 //! phone's dock (`View::PLACES`, `host.route`) and told back (`host.showing`), each under its title.
 //! A program pressed in Resources shows its list one level in, or goes on Desk while its button
 //! there is on.

@@ -80,7 +80,7 @@ fn without_a_web_page_the_public_link_window_promises_no_access_and_closes() {
         }
         press(&mut cx, OPENS);
         assert!(cx.has_text("No public links are active."));
-        assert!(cx.has_text("You can’t make new public links on this network yet."));
+        assert!(cx.has_text("You can’t make new public links on this workspace yet."));
         assert!(cx.find("outside-make").is_none());
         let promises = cx.texts().iter().any(|text| {
             text.contains("Anyone with the link") || text.contains("If you share a link")

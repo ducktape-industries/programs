@@ -65,7 +65,7 @@ fn a_person_came(number: u64, name: &str) -> Announced {
         addresses: vec![format!("identity/{number}")],
         kind: USER_CREATED_KIND.into(),
         by: None,
-        text: format!("{name} joined the network"),
+        text: format!("{name} joined the workspace"),
         settles: false,
         asks: false,
         closed: false,

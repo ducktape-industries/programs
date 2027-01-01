@@ -3321,12 +3321,12 @@ fn a_call_to_an_agent_that_fails_before_it_joins_says_speechs_reason_in_the_call
         "huddle-speech",
         None,
         voice_agents_trait::VOICE_LEFT,
-        b"no node opens speech sessions yet".to_vec(),
+        b"no computer opens speech sessions yet".to_vec(),
     );
     line.cx.run_until_parked();
     no_agent_is_in_the_call(
         &mut line,
-        "Couldn't call your agent: no node opens speech sessions yet",
+        "Couldn't call your agent: no computer opens speech sessions yet",
     );
 }
 

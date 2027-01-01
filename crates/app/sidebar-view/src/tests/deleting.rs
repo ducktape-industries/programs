@@ -270,7 +270,7 @@ fn a_personal_workspace_says_what_would_be_shown_and_sends_nothing() {
     reads(&cx, "You can’t delete Mine yet");
     reads(
         &cx,
-        "Order the paint can’t be deleted together with the workspace. Without the workspace it would move to Ungrouped, where everyone can see it. Nothing has moved, and it is still private.",
+        "You can’t delete Order the paint along with this folder. Deleting just the folder would move it to Ungrouped, where everyone could see it. Nothing has moved. Only you can still see it.",
     );
     let offers = [ALL, ALONE, CANCEL].map(|name| cx.find(name).is_some());
     assert_eq!(offers, [false; 3], "{:?}", cx.texts());

@@ -364,7 +364,7 @@ pub fn describe(op: &Op) -> describe::Description {
             Some(Said::Writing | Said::Off) | None => ("Say what became of a sound", sound(key)),
         },
         Op::Lost { node, limit } => (
-            "Hand on the sounds a node left",
+            "Hand on the sounds a computer left",
             vec![
                 field("node", Value::Hash(node.clone())),
                 field("limit", Value::count(*limit)),
@@ -372,11 +372,11 @@ pub fn describe(op: &Op) -> describe::Description {
         ),
         #[allow(deprecated)]
         Op::Hear => (
-            "Do nothing: halo tells transcripts of its nodes by itself",
+            "Do nothing: halo tells transcripts of its computers by itself",
             Vec::new(),
         ),
         Op::Computer { system } => (
-            "Say what kind of computer a node is",
+            "Say what kind of computer this is",
             vec![field("system", Value::text(system))],
         ),
     };

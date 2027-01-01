@@ -38,7 +38,7 @@ fn a_request_says_what_changes_then_who_has_to_approve_and_the_note() {
     let chain = network();
     let ask = asks_for(&closes_the_door());
     let words = said(&chain, &ask, ADA, "en");
-    let title = "Computers join this network by invite only from now on";
+    let title = "Computers join this workspace by invite only from now on";
     assert_eq!(words.title, title);
     let both = format!("Nothing changes until account {ADA} and account {BOB} approve.");
     assert_eq!(words.follows, [both]);
@@ -211,6 +211,6 @@ fn a_seat_taken_says_when_so_few_computers_stop_the_network() {
     let chain = network();
     let demote = Motion::Demote { key: key(4) };
     let words = said(&chain, &asks_for(&demote), ADA, "en");
-    let stops = "3 computers keep this network then, and it stops whenever one of them is off.";
+    let stops = "3 computers keep this workspace then, and it stops whenever one of them is off.";
     assert_eq!(words.follows.last().map(String::as_str), Some(stops));
 }

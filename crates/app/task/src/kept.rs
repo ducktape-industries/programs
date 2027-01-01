@@ -1,4 +1,4 @@
-//! Tasks kept in a Personal Workspace: the one boundary every op and query of task passes, so a
+//! Tasks kept in a personal folder: the one boundary every op and query of task passes, so a
 //! task the program filling the hierarchy role keeps for an account is read and changed by that
 //! account alone; and whether a task is one account's alone.
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx};

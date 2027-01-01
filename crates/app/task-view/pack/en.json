@@ -185,7 +185,7 @@
     "write_brief": "Write a brief",
     "yesterday_clock": "Yesterday {clock}",
     "you": "You",
-    "you_need_account_on_this": "You need an account on this network to make a task."
+    "you_need_account_on_this": "You need an account on this workspace to make a task."
   },
   "no_network_may_word": {
     "cancel_task": "Cancel task",

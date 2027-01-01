@@ -56,7 +56,7 @@
     "no_activity_recorded": "No activity recorded.",
     "no_devices": "No devices",
     "no_group_have_this_name": "No {group, lower} have this name or number.",
-    "no_group_on_this_network": "No {group, lower} on this network yet.",
+    "no_group_on_this_network": "No {group, lower} on this workspace yet.",
     "no_status_set": "No status set",
     "nothing_matches": "Nothing matches",
     "nothing_matches_so_far": "Nothing matches so far",
@@ -85,7 +85,7 @@
     "retired": "Retired",
     "save_status": "Save status",
     "saved": "Saved",
-    "set_by_network_authority": "Set by network authority",
+    "set_by_network_authority": "Set by workspace authority",
     "set_by_parties": "Set by {parties}",
     "status_cleared": "Status cleared",
     "status_saved": "Status saved",
@@ -122,7 +122,7 @@
     "make_invite": "Make invite",
     "make_new_invite": "Make a new invite",
     "name_is_stopped_or_moved": "Not in use: {name} is stopped, or somebody else manages it now.",
-    "network_names_no_owners": "Not in use: this network names no owners now.",
+    "network_names_no_owners": "Not in use: this workspace names no owners now.",
     "new_members_can_read": "New members can read every open room, page and file here, including everything shared before they joined.",
     "nobody_used_it_in_time": "Nobody used it, and nobody can come in with it now. Make another one if you still need it.",
     "op_in_program": "{op} in {program}",
@@ -148,6 +148,6 @@
     "more": "More",
     "press_your_name_and_invite": "Press your name and Invite someone… to make a link and QR code that let one person in, once. You can withdraw an unused invite at the top of Members.",
     "what_is_done_without_asking": "How you approve, and what is done without asking you.",
-    "what_it_is": "Every account of this network: who it is, what it runs and what it signed lately."
+    "what_it_is": "Every account of this workspace: who it is, what it runs and what it signed lately."
   }
 }

@@ -45,7 +45,7 @@ impl Program for Crashes {
     };
     const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
         title: "Crash reports",
-        says: "Takes crash reports of the app this network makes from anyone on the internet, and keeps them in a folder of its own.",
+        says: "Takes crash reports of the app this workspace makes from anyone on the internet, and keeps them in a folder of its own.",
         works_for: WorksFor::Unasked,
     });
 

@@ -12,8 +12,8 @@
     "지금보다 늦은 정도"
   ],
   "behind_now_means": [
-    "How long ago the newest state a computer has was saved. It grows while the network saves nothing.",
-    "컴퓨터가 가진 가장 새 상태가 저장된 지 얼마나 됐는지입니다. 네트워크가 저장하지 않는 동안 늘어납니다."
+    "How long ago the newest state a computer has was saved. It grows while the workspace saves nothing.",
+    "컴퓨터가 가진 가장 새 상태가 저장된 지 얼마나 됐는지입니다. 워크스페이스가 저장하지 않는 동안 늘어납니다."
   ],
   "blobs_kept": [
     "Files and code kept",
@@ -36,16 +36,16 @@
     "프로그램별 소요 시간"
   ],
   "block_time_means": [
-    "How long the network worked on each program. The more one takes, the longer everything else waits.",
-    "네트워크에서 프로그램별로 사용한 시간입니다. 한 프로그램의 처리 시간이 길수록 나머지 프로그램의 대기 시간이 늘어납니다."
+    "How long the workspace worked on each program. The more one takes, the longer everything else waits.",
+    "워크스페이스에서 프로그램별로 사용한 시간입니다. 한 프로그램의 처리 시간이 길수록 나머지 프로그램의 대기 시간이 늘어납니다."
   ],
   "blocks_a_minute": [
     "Saves a minute",
     "1분에 저장한 횟수"
   ],
   "blocks_a_minute_means": [
-    "How many times the network saved what happened each minute, by the clock of one of its computers. Everything people and agents do waits for the next one.",
-    "컴퓨터 한 대의 시계를 기준으로 네트워크가 1분에 몇 번 기록을 저장했는지 측정합니다. 사람과 에이전트가 요청한 작업은 다음 저장 시점에 반영됩니다."
+    "How many times the workspace saved what happened each minute, by the clock of one of its computers. Everything people and agents do waits for the next one.",
+    "컴퓨터 한 대의 시계를 기준으로 워크스페이스가 1분에 몇 번 기록을 저장했는지 측정합니다. 사람과 에이전트가 요청한 작업은 다음 저장 시점에 반영됩니다."
   ],
   "bytes_received": [
     "Received over connections",
@@ -68,8 +68,8 @@
     "남은 디스크"
   ],
   "disk_free_means": [
-    "What is free on the disk a computer keeps the network's files on.",
-    "컴퓨터가 네트워크의 파일을 두는 디스크에 남은 공간입니다."
+    "What is free on the disk a computer keeps the workspace's files on.",
+    "컴퓨터가 워크스페이스의 파일을 두는 디스크에 남은 공간입니다."
   ],
   "figures": [
     "Figures",
@@ -80,16 +80,16 @@
     "다시 이어진 횟수"
   ],
   "followed_anew_means": [
-    "How many times a computer's halo began to follow the network: once as it starts, and again each time the network stopped reaching it.",
-    "컴퓨터의 halo가 네트워크를 따라가기 시작한 횟수입니다. 켜질 때 한 번, 끊겨서 다시 이을 때마다 한 번씩 셉니다."
+    "How many times a computer's halo began to follow the workspace: once as it starts, and again each time the workspace stopped reaching it.",
+    "컴퓨터의 halo가 워크스페이스를 따라가기 시작한 횟수입니다. 켜질 때 한 번, 끊겨서 다시 이을 때마다 한 번씩 셉니다."
   ],
   "halo_behind": [
     "Program host behind",
     "프로그램 실행기가 뒤처진 시간"
   ],
   "halo_behind_means": [
-    "How long ago the newest state was saved that a computer's halo, which runs programs there, knew as it told its numbers. It grows while the halo lags behind the network.",
-    "컴퓨터에서 프로그램을 실행하는 Halo가 측정값을 보낼 때 마지막으로 확인한 네트워크 상태가 저장된 지 얼마나 지났는지 나타냅니다. Halo의 동기화가 늦어지면 늘어납니다."
+    "How long ago the newest state was saved that a computer's halo, which runs programs there, knew as it told its numbers. It grows while the halo lags behind the workspace.",
+    "컴퓨터에서 프로그램을 실행하는 Halo가 측정값을 보낼 때 마지막으로 확인한 워크스페이스 상태가 저장된 지 얼마나 지났는지 나타냅니다. Halo의 동기화가 늦어지면 늘어납니다."
   ],
   "halo_started": [
     "Since its program host started",
@@ -120,8 +120,8 @@
     "끝난 연결의 수입니다. 정상적으로 닫힌 연결도 셉니다."
   ],
   "links_means": [
-    "How many other computers a computer is connected with, members of the network or not.",
-    "컴퓨터가 연결된 다른 컴퓨터의 수입니다. 네트워크의 멤버가 아닌 컴퓨터도 셉니다."
+    "How many other computers a computer is connected with, members of the workspace or not.",
+    "컴퓨터가 연결된 다른 컴퓨터의 수입니다. 워크스페이스의 멤버가 아닌 컴퓨터도 셉니다."
   ],
   "links_relayed": [
     "Relayed connections",
@@ -152,16 +152,16 @@
     "사용 중인 메모리"
   ],
   "memory_used_means": [
-    "How much memory a computer's halo, which runs programs there, has in use, with its node where the two run as one. Builds and commands started there are not counted, nor is anything else on that computer.",
-    "컴퓨터에서 프로그램을 실행하는 halo가 쓰고 있는 메모리입니다. 노드가 함께 돌면 노드의 몫도 들어갑니다. 거기서 시작한 빌드나 명령, 그 컴퓨터의 다른 프로그램은 세지 않습니다."
+    "Memory used by Halo to run programs on this computer. This includes Core when they run together, but not builds, commands or anything else on the computer.",
+    "컴퓨터에서 프로그램을 실행하는 Halo의 메모리 사용량입니다. Core와 한 프로세스로 실행되면 Core가 쓰는 메모리도 포함됩니다. 빌드, 명령, 그 밖의 프로그램이 쓰는 메모리는 포함되지 않습니다."
   ],
   "op_time": [
     "Time for one op",
     "동작 하나에 걸린 시간"
   ],
   "op_time_means": [
-    "How long the network works on one run of each op.",
-    "동작마다 한 번 실행하는 데 네트워크가 쓰는 시간입니다."
+    "How long the workspace works on one run of each op.",
+    "동작마다 한 번 실행하는 데 워크스페이스가 쓰는 시간입니다."
   ],
   "ops": [
     "Ops",
@@ -224,8 +224,8 @@
     "컴퓨터에 요청한 횟수"
   ],
   "placed_asks_means": [
-    "How many times a program's own code asked something of the computer it runs on and was answered, by what it asked and by computer: a server's answer, a write to the network, a file.",
-    "프로그램이 실행 중인 컴퓨터에 요청하고 응답을 받은 횟수입니다. 컴퓨터별로 서버 응답, 네트워크 쓰기, 파일 등 요청 종류에 따라 집계합니다."
+    "How many times a program's own code asked something of the computer it runs on and was answered, by what it asked and by computer: a server's answer, a write to the workspace, a file.",
+    "프로그램이 실행 중인 컴퓨터에 요청하고 응답을 받은 횟수입니다. 컴퓨터별로 서버 응답, 워크스페이스 쓰기, 파일 등 요청 종류에 따라 집계합니다."
   ],
   "placed_asks_refused": [
     "Asked and refused",
@@ -248,8 +248,8 @@
     "컴퓨터에서 실행한 횟수"
   ],
   "placed_runs_means": [
-    "How many times a program's own code ran on the computers that do the network's work. Nobody counts what it did on any other computer, such as somebody's laptop.",
-    "네트워크의 일을 맡은 컴퓨터에서 프로그램이 실행된 횟수입니다. 누군가의 노트북처럼 그렇지 않은 컴퓨터에서 실행된 횟수는 세지 않습니다."
+    "How many times a program's own code ran on the computers that do the workspace's work. Nobody counts what it did on any other computer, such as somebody's laptop.",
+    "워크스페이스의 일을 맡은 컴퓨터에서 프로그램이 실행된 횟수입니다. 누군가의 노트북처럼 그렇지 않은 컴퓨터에서 실행된 횟수는 세지 않습니다."
   ],
   "placed_runs_refused": [
     "Runs refused",
@@ -300,12 +300,12 @@
     "질문마다 한 번 답하는 데 드는 일의 양입니다. 시간이 아니라 계산한 단계를 세므로 컴퓨터가 바빠도 달라지지 않습니다."
   ],
   "round_trip": [
-    "Round trip to the network",
-    "네트워크까지 왕복 시간"
+    "Round trip to the workspace",
+    "워크스페이스까지 왕복 시간"
   ],
   "round_trip_means": [
-    "How long a word takes there and back between a computer and the member of the network it goes through.",
-    "컴퓨터와 네트워크 접속을 중계하는 멤버 간 신호 왕복 시간입니다."
+    "How long a word takes there and back between a computer and the member of the workspace it goes through.",
+    "컴퓨터와 워크스페이스 접속을 중계하는 멤버 간 신호 왕복 시간입니다."
   ],
   "rows": [
     "Rows",
@@ -352,8 +352,8 @@
     "마지막 보고 후 경과 시간"
   ],
   "silent_for_means": [
-    "How long ago each computer of the network last told what it counts, leaving out any time the network stood still. Five minutes is as it should be.",
-    "컴퓨터별로 마지막 측정값을 보낸 뒤 지난 시간입니다. 네트워크 중단 시간은 제외합니다. 5분이면 정상입니다."
+    "How long ago each computer of the workspace last told what it counts, leaving out any time the workspace stood still. Five minutes is as it should be.",
+    "컴퓨터별로 마지막 측정값을 보낸 뒤 지난 시간입니다. 워크스페이스 중단 시간은 제외합니다. 5분이면 정상입니다."
   ],
   "speed": [
     "Speed",
@@ -372,8 +372,8 @@
     "멈춰 있던 시간"
   ],
   "stood_still_means": [
-    "How long the network saved nothing once a round was due. More than a few seconds says that the network stood: its computers were off, asleep or stuck.",
-    "측정 예정 시각이 지난 뒤에도 네트워크에서 저장이 이뤄지지 않은 시간입니다. 몇 초를 넘으면 네트워크가 멈춘 상태입니다. 컴퓨터가 꺼지거나 절전 상태 또는 응답 불가 상태일 때 발생합니다."
+    "How long the workspace saved nothing once a round was due. More than a few seconds says that the workspace stood: its computers were off, asleep or stuck.",
+    "측정 예정 시각이 지난 뒤에도 워크스페이스에서 저장이 이뤄지지 않은 시간입니다. 몇 초를 넘으면 워크스페이스가 멈춘 상태입니다. 컴퓨터가 꺼지거나 절전 상태 또는 응답 불가 상태일 때 발생합니다."
   ],
   "stored": [
     "Kept in rows",
@@ -388,16 +388,16 @@
     "마지막으로 읽은 뒤 지난 시간"
   ],
   "unread_for_means": [
-    "How long ago each figure read out of a program's answer was last read, leaving out any time the network stood still. Five minutes is as it should be.",
-    "프로그램 응답에서 가져오는 각 지표의 마지막 측정 후 경과 시간입니다. 네트워크 중단 시간은 제외합니다. 5분이면 정상입니다."
+    "How long ago each figure read out of a program's answer was last read, leaving out any time the workspace stood still. Five minutes is as it should be.",
+    "프로그램 응답에서 가져오는 각 지표의 마지막 측정 후 경과 시간입니다. 워크스페이스 중단 시간은 제외합니다. 5분이면 정상입니다."
   ],
   "work_a_block": [
     "Work on a save",
     "저장 한 번에 드는 시간"
   ],
   "work_a_block_means": [
-    "How long a computer works on one save. The network slows down once this is longer than the time between them.",
-    "컴퓨터가 저장 한 번을 처리하는 데 걸리는 시간입니다. 저장 간격보다 길어지면 네트워크가 느려집니다."
+    "How long a computer works on one save. The workspace slows down once this is longer than the time between them.",
+    "컴퓨터가 저장 한 번을 처리하는 데 걸리는 시간입니다. 저장 간격보다 길어지면 워크스페이스가 느려집니다."
   ],
   "write_time": [
     "Time until written",

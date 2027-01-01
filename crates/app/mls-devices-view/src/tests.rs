@@ -263,7 +263,7 @@ fn whoever_has_no_account_is_led_to_one() {
     let key = screen.cx.host().stream::<WatchKey>();
     key.send(KeyState::Open("0102".into()));
     screen.runs();
-    screen.sees("No account on this network");
+    screen.sees("No account on this workspace");
 }
 
 #[test]

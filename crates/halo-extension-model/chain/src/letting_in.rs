@@ -96,7 +96,7 @@ fn to_sign(ctx: &QueryCtx, yes: &Yes, from: String) -> Result<ToSign, Error> {
 fn why(agent: &str, node: &[u8]) -> String {
     let computer = design::fingerprint(node);
     format!(
-        "Let {agent} use the AI accounts on your computer\n{agent} has something to answer and no AI account that answers it: your computer {computer} holds one, and answers only whom you name. Approving lets {agent} use the accounts there from now on, on your plan or your key. If you don't approve, it stays silent until another account here answers it. You can take it off again at any time in Nodes, by Change beside AI accounts on that computer."
+        "Let {agent} use the AI accounts on your computer\n{agent} has something to answer and no AI account that answers it: your computer {computer} holds one, and answers only whom you name. Approving lets {agent} use the accounts there from now on, on your plan or your key. If you don't approve, it stays silent until another account here answers it. You can take it off again at any time in Computers, by Change beside AI accounts on that computer."
     )
 }
 
@@ -104,7 +104,7 @@ fn why(agent: &str, node: &[u8]) -> String {
 pub(crate) fn awaited(ctx: &QueryCtx, yes: &Yes) -> Result<String, Error> {
     let owner = halo_queue::owner_of(ctx, &yes.node)?;
     Ok(format!(
-        "{} has to let {} use the AI accounts on their computer {}: they are asked for it once, and can say so at any time in Nodes, by Change beside AI accounts there",
+        "{} has to let {} use the AI accounts on their computer {}: they are asked for it once, and can say so at any time in Computers, by Change beside AI accounts there",
         ctx.called(owner)?,
         ctx.called(yes.agent)?,
         design::fingerprint(&yes.node)

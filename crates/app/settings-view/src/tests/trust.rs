@@ -43,7 +43,7 @@ fn who_runs_the_network_opens_its_reports_from_account() {
     for touch in [false, true] {
         let mut cx = governed(vec![7, 9, 12], Vec::new(), touch);
         assert!(
-            cx.has_text("You and 2 others run this network."),
+            cx.has_text("You and 2 others run this workspace."),
             "touch {touch}: {:?}",
             cx.texts()
         );
@@ -159,7 +159,7 @@ fn a_computer_someone_manages_is_no_agent_of_theirs_and_ends_with_their_account(
     cx.run_until_parked();
     cx.simulate_click("settings/delete/begin");
     cx.run_until_parked();
-    let takes = "The account of the computer you manage ends too, and with it any say it gives you in this network’s changes.";
+    let takes = "The account of the computer you manage ends too, and with it any say it gives you in this workspace’s changes.";
     assert!(cx.has_text(takes), "{:?}", cx.texts());
     cx.simulate_input("settings/delete/name", "Maya");
     cx.simulate_click("settings/delete/confirm");

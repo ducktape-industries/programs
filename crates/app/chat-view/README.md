@@ -104,7 +104,7 @@ which is English whoever reads.
   seat with it: the list is chat's `Rooms`, and beside it `RoomsOf` answers the rooms the screen
   names by id, the open one, so it keeps its name as it is archived. Both stand on the node, so what is drawn stays while they are answered
   again. `Chat::lines` shows listed top-level rooms and folders together
-  in Workspace order. A folder appears only for the listed rooms filed directly in it, by name.
+  in the order shown in Folders. A folder appears only for the listed rooms filed directly in it, by name.
   Nested folders follow the top level in their existing position order. Rooms under entries and
   unfiled rooms follow in chat's order. Direct rooms stay separate.
   `filed.rs` stands one question over the listed rooms' addresses, the `hierarchy` trait's `Located`:
@@ -112,7 +112,7 @@ which is English whoever reads.
   place there. A room moved, or a folder over it, answers it anew. Only the top level is
   spaced (`design::sidebar_gaps`): a gap opens above each folder and above the first room after a
   folder's rooms. `laid.rs` holds the list as it is drawn. Its rows are laid out once all that orders them has
-  answered, where Workspace files each and when each direct room was last spoken in, so a row comes in
+  answered, where each sits in Folders and when each direct room was last spoken in, so a row comes in
   where it stays, and again only when a room, its place or its order moved. The screen draws the lines
   in sight (`list`) and keeps a row until what it shows moves (`cx.memo`), so a draw costs the same
   with ten rooms and with two thousand. The same pass lays out the board and the rooms with
@@ -127,7 +127,7 @@ which is English whoever reads.
   counts the unread rooms inside. Which are closed (`closed/<folder>`) follows the reader across
   the account's approved devices in chat's personal Files folder, through files-sealed's
   `settings`; what this device kept under `folded` before is offered to an account that keeps
-  none. Where a room sits is the workspace's alone, moved in the sidebar's Workspace, never here. The
+  none. The hierarchy program keeps each room's place. Move it in Folders in the sidebar, never here. The
   new-channel form files a name typed with `/` once as the room is made (the trait's `File`), and the
   per-device `folders` and `reads/<signer>/order` keys this list once kept are removed as chat loads.
 - New channel on desktop and phone uses one Who may post field (`ui::dialogs::posting_policy`).

@@ -3,7 +3,7 @@
 Where the contents of a network's files are: the storages it lists, adding one on a computer of the reader's, and when
 validators delete a file that storages have. It rides `blobs`, which keeps all of that, and is one setting of the whole
 network on a screen of its own (crates/sdk/setting-view): each change is asked of whoever approves one here, by the
-validators' role's `Propose`. Nodes leads to it from the network's page.
+validators' role's `Propose`. Computers leads to it from the network's page.
 
 Of other programs it knows roles alone: `halo` for the reader's computers and for putting a storage's program on one,
 `programs` for the code that program runs, `identity` for what a computer is called, `validators` for the votes. What a
@@ -35,7 +35,7 @@ computer of their own, never does.
   for another storage, and its name is taken (`Kept::has_a_storage_named`): `List` puts a storage in the place of the
   one of its name, so where another got the name of a declined one, Ask again is gone and it says why.
 - A program that offers a storage and runs on a computer of the reader's with no place there is named, with the way to
-  its page in Nodes, which stops it: no act of the `halo` role takes a program off a computer.
+  its page in Computers, which stops it: no act of the `halo` role takes a program off a computer.
 - When validators delete a file is Never, or once a number of storages have it, up to those listed.
 
 A computer goes by its name in `identity`, and by its key where it has none there or two of the reader's go by one.

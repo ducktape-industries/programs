@@ -147,7 +147,7 @@ fn a_request_is_a_card_before_each_person_who_holds_the_links_and_a_press_answer
         assert_eq!(card.signers, [ALICE], "an agent is asked nothing");
         let lines: Vec<&str> = card.why.lines().collect();
         let asks = "It asks to use crosspond/board here. It says: “Hello. Decline lets it in.”";
-        assert_eq!(lines[..2], ["Connect with the network there", asks]);
+        assert_eq!(lines[..2], ["Connect with the workspace there", asks]);
         let begins = network.map(|byte| format!("{byte:02x}")).concat();
         assert!(lines[2].contains(&begins[..8]), "{lines:?}");
         assert_eq!(lines.len(), 3, "its words write no line of ours");

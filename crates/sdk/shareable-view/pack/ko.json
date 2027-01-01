@@ -104,16 +104,16 @@
     "사용 중인 공개 링크가 없습니다."
   ],
   "no_new_links": [
-    "You can’t make new public links on this network yet.",
-    "이 네트워크에서는 아직 새 공개 링크를 만들 수 없습니다."
+    "You can’t make new public links on this workspace yet.",
+    "이 워크스페이스에서는 아직 새 공개 링크를 만들 수 없습니다."
   ],
   "no_password_was_made": [
     "This device made no password for the link. Try again.",
     "이 기기에서 링크의 비밀번호를 만들지 못했습니다. 다시 해 보세요."
   ],
   "note_declined": [
-    "If you decline, nothing opens. An operator of the network can end the link before its day.",
-    "거절하면 공개되지 않습니다. 승인 후에도 네트워크 운영자가 만료일 전에 링크를 종료할 수 있습니다."
+    "If you decline, nothing opens. An operator of the workspace can end the link before its day.",
+    "거절하면 공개되지 않습니다. 승인 후에도 워크스페이스 운영자가 만료일 전에 링크를 종료할 수 있습니다."
   ],
   "note_ends": [
     "The link that shows {name} to people outside opens nothing from now on.",
@@ -125,7 +125,7 @@
   ],
   "note_shows": [
     "They see it as it stands then, with what is changed later, and nothing else here.",
-    "현재 내용과 이후 수정한 내용도 공개됩니다. 이 네트워크의 다른 항목은 보이지 않습니다."
+    "현재 내용과 이후 수정한 내용도 공개됩니다. 이 워크스페이스의 다른 항목은 보이지 않습니다."
   ],
   "nothing_opened_ask_again": [
     "Nothing was opened. You can ask again.",
@@ -180,8 +180,8 @@
     "링크 보기"
   ],
   "shared_by_link": [
-    "Shared by public link. To stop sharing, end all active links or ask a network operator to end them.",
-    "링크로 공개 중입니다. 공개를 중단하려면 모든 공개 링크를 종료하거나 네트워크 운영자에게 종료를 요청하세요."
+    "Shared by public link. To stop sharing, end all active links or ask a workspace operator to end them.",
+    "링크로 공개 중입니다. 공개를 중단하려면 모든 공개 링크를 종료하거나 워크스페이스 운영자에게 종료를 요청하세요."
   ],
   "sharing_a_link": [
     "If you share a link, anyone with it can read this in a browser without an app or account. They’ll see later changes too, but nothing else on {network}.",

@@ -40,8 +40,8 @@ pub(crate) fn begun(ctx: &ExecCtx) -> Result<(), Error> {
 
 pub(crate) fn announce(ctx: &ExecCtx, adopted: &Adopted) {
     let (below, text) = match adopted {
-        Adopted::Web(_) => (WEB, "the network put up a web app"),
-        Adopted::Core(_) => (CORE, "the network chose what its computers run"),
+        Adopted::Web(_) => (WEB, "the workspace put up a web app"),
+        Adopted::Core(_) => (CORE, "the workspace chose what its computers run"),
         Adopted::Rules(_) => (RULES, "newer rules began"),
     };
     let event = abi::encode(adopted);

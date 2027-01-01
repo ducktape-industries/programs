@@ -270,7 +270,7 @@ asked of it goes: how many things were asked of it, done, could not be done and 
 
 A new network has all of these from its first five minutes. What the computers count comes from each of the
 network's own computers that metrics is placed on: its members, which every node of a new network is, and any
-other that the network sends metrics' work to. On a network that added metrics later, Nodes runs it on a computer
+other that the network sends metrics' work to. On a network that added metrics later, Computers runs it on a computer
 of yours: Software leads there, and so does the computer's own page. Somebody's laptop, with metrics on it or
 not, tells nothing: its silence would tell everybody when it is off, and its owner could have it say anything. What
 a program does there is in that program's own figures alone, where it says them of each thing it finished, as

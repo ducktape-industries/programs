@@ -27,6 +27,6 @@
   "this_did_not_read": ["This didn’t load: {why}", "불러오지 못했습니다: {why}"],
   "too_long": ["At most {most} characters", "최대 {most}자"],
   "what_can_be_counted": ["Add what you want to keep count of, like cups of coffee or books read.", "커피 잔 수나 읽은 책처럼 세고 싶은 것을 추가하세요."],
-  "what_it_is": ["The things people here keep count of, and how many of each there are.", "이 네트워크에서 함께 세는 것들과 각각의 수입니다."],
+  "what_it_is": ["The things people here keep count of, and how many of each there are.", "이 워크스페이스에서 함께 세는 것들과 각각의 수입니다."],
   "what_the_note_is_for": ["What counts, and what doesn’t.", "무엇을 세고 무엇을 세지 않는지 적습니다."]
 }

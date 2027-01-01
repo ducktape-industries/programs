@@ -15,7 +15,7 @@ use super::*;
 
 const ASK: &str = "apps-core-ask";
 const FETCH: &str = "apps-core-fetch";
-const CANNOT_GO_BACK: &str = "Once the new rules begin, the network cannot go back. A computer still on an older version stops following it until it is updated.";
+const CANNOT_GO_BACK: &str = "Once the new rules begin, the workspace cannot go back. A computer still on an older version stops following it until it is updated.";
 const SENT_NOTE: &str = "Validators restart one by one.";
 
 fn core_update(source: Option<Vec<u8>>) -> CoreUpdate {
@@ -99,7 +99,10 @@ fn a_new_version_whose_commit_the_node_cannot_tell_is_still_named() {
         offers: Some(offer),
         ..Computers::default()
     }));
-    reads(&cx, &["New version", "The one this app's node offers"]);
+    reads(
+        &cx,
+        &["New version", "The version the connected computer offers"],
+    );
 }
 
 #[test]
@@ -111,7 +114,7 @@ fn a_version_whose_files_did_not_all_come_is_not_asked_for() {
     press(&mut cx, ASK);
     reads(
         &cx,
-        &["Bringing the new version onto the network: 0 of 2 files."],
+        &["Bringing the new version onto the workspace: 0 of 2 files."],
     );
     has_none(&cx, &["apps-problem"]);
 
@@ -145,7 +148,7 @@ fn why_no_vote_started_is_said_on_the_halos_page_as_on_the_cores() {
 
 #[test]
 fn the_core_goes_in_the_one_vote_for_all_unless_it_is_unticked() {
-    let what = "The node and what runs the apps' work on it";
+    let what = "Core and the software that runs apps on it";
     let mut cx = network(on(offers_the_newest()));
     press(&mut cx, "apps-update-all");
     reads(&cx, &["Core and Halo", what]);
@@ -285,7 +288,7 @@ fn a_halo_of_its_own_is_listed_apart_and_one_inside_a_node_is_not() {
     press(&mut cx, "the-halo");
     reads(
         &cx,
-        &["Every computer here keeps the network, so its halo is inside its node."],
+        &["Every computer here keeps a copy of the workspace, so each runs Halo as part of Core."],
     );
 }
 
@@ -364,8 +367,12 @@ fn the_first_to_try_is_named_and_another_goes_first_only_where_two_may_be_away()
         ..turns()
     };
     for (validators, instead, votes) in [
-        (3, "the network waits until Eddy starts it again", false),
-        (4, "you can ask on the Nodes page to take node-1 out", false),
+        (3, "the workspace waits until Eddy starts it again", false),
+        (
+            4,
+            "you can ask on the Computers page to take node-1 out",
+            false,
+        ),
         (7, "you can ask to let another computer go first", true),
     ] {
         let nodes = vec![runs(Some(OLD_CORE), 1); validators];
@@ -404,7 +411,7 @@ fn a_version_the_first_went_back_from_says_why_and_can_be_tried_again() {
         &cx,
         &[
             "Update failed",
-            "The network goes on as before, on the version it had.",
+            "The workspace goes on as before, on the version it had.",
             "node-1 (Eddy) tried the new version and went back: it ended before it signed.",
             "Ask to try it again",
         ],
@@ -466,7 +473,7 @@ fn new_rules_are_a_vote_of_their_own_once_enough_validators_execute_them() {
         reads(
             &cx,
             &[
-                "New network rules. They cannot be undone, so they are asked for by themselves, under Core.",
+                "New workspace rules. They cannot be undone, so they are asked for by themselves, under Core.",
             ],
         );
         press(&mut cx, "the-core");

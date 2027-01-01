@@ -609,7 +609,7 @@ fn a_network_not_linked_for_want_of_egress_says_where_to_run_it_until_a_computer
         ..wants_harbor()
     };
     let (mut cx, here) = shows_on_chain(unserved, Votes::alone());
-    let needs = "Not linked yet: no computer here runs Web access for this network, which reaches the other one over the internet. Run it on yours from its page in Software, then try again.";
+    let needs = "Not linked yet: no computer here runs Web access for this workspace, which reaches the other one over the internet. Run it on yours from its page in Software, then try again.";
     reads(&cx, &["harbor", needs, "Open Web access in Software"]);
     here.releases.borrow_mut().egress_runs = true;
     cx.host().stand::<Halo>().moved();

@@ -768,7 +768,7 @@
     "나"
   ],
   "you_need_account_on_this": [
-    "You need an account on this network to make a task.",
-    "할 일을 만들려면 이 네트워크의 계정이 필요합니다."
+    "You need an account on this workspace to make a task.",
+    "할 일을 만들려면 이 워크스페이스의 계정이 필요합니다."
   ]
 }

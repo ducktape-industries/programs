@@ -2265,9 +2265,9 @@ the placed code that serves it, as it loads
 `Program::ON_A_COMPUTER`**, in the same part: a title and one sentence, for the person whose computer it
 is and for anybody who looks at what that computer runs, so it never says `your`. Its `works_for` says who has it
 work there: accounts its owner lets in, each by its slot's terms, which gives it a switch on the page of every
-computer in Nodes; the network alone, whose work names no account; or nobody by a call, for one that reads no
+computer in Computers; the network alone, whose work names no account; or nobody by a call, for one that reads no
 terms. The last two have no switch there: an owner puts them on a computer from their own page in Software, and
-they go by the name the catalog gives them. Nodes shows a program that says nothing by its id
+they go by the name the catalog gives them. Computers shows a program that says nothing by its id
 alone, and founding's `catalog` test fails on a founded one. The part
 `<program>.tool-files`, the `ducktape.tool-files` section, is
 the agent tools it brings ([Tool files](../../app/harness/README.md#tool-files)).

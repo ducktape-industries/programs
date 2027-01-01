@@ -5,7 +5,7 @@
   ],
   "anyone_here": [
     "anyone here",
-    "모든 네트워크 구성원"
+    "모든 워크스페이스 구성원"
   ],
   "belongs_to": [
     "Belongs to",
@@ -16,8 +16,8 @@
     "수정 권한"
   ],
   "group_owns_the_network": [
-    "The group {group} owns this network from now on",
-    "{group} 그룹을 네트워크 소유자로 지정할까요?"
+    "The group {group} owns this workspace from now on",
+    "{group} 그룹을 워크스페이스 소유자로 지정할까요?"
   ],
   "item_belongs_to_whom": [
     "{item} belongs to {whom} from now on",
@@ -89,10 +89,10 @@
   ],
   "whoever_approves_changes_here": [
     "whoever approves changes here",
-    "네트워크 승인 담당자"
+    "워크스페이스 승인 담당자"
   ],
   "whoever_is_in_it_is_an_owner": [
-    "Whoever is in it is an owner of the network.",
-    "그룹 구성원 모두가 네트워크 소유자가 됩니다."
+    "Whoever is in it is an owner of the workspace.",
+    "그룹 구성원 모두가 워크스페이스 소유자가 됩니다."
   ]
 }

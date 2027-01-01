@@ -1177,7 +1177,7 @@ fn a_provider_with_two_ways_offers_both_and_its_key_way_asks_for_the_key() {
 fn the_node_is_named_by_whom_it_belongs_to_and_picked_from_its_picker_where_there_are_more() {
     let (mut cx, _) = seated(Vec::new());
     tap(&mut cx, "accounts-add");
-    assert!(shows(&cx, "Mina's node"), "{:?}", cx.texts());
+    assert!(shows(&cx, "Mina's computer"), "{:?}", cx.texts());
     let called = design::short_hex(&abi::hex(&node()));
     assert!(shows(&cx, &called), "{:?}", cx.texts());
     with_model_on(&cx, &[1, 2]);
@@ -1199,7 +1199,7 @@ fn a_node_of_the_readers_is_called_as_the_apps_card_calls_it() {
     });
     cx.run_until_parked();
     tap(&mut cx, "accounts-add");
-    assert!(shows(&cx, "Your node"), "{:?}", cx.texts());
+    assert!(shows(&cx, "Your computer"), "{:?}", cx.texts());
     let called = design::fingerprint(&node());
     assert!(shows(&cx, &called), "{:?}", cx.texts());
 }

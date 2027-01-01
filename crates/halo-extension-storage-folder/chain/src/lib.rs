@@ -36,7 +36,7 @@ impl Kind for Folder {
         };
         Form {
             title: "Folder on a computer".into(),
-            note: "A NAS, a desktop's disk or an external one. Add a NAS in Nodes first, as a computer.".into(),
+            note: "A NAS, a desktop's disk or an external one. Add a NAS in Computers first, as a computer.".into(),
             lane: LANE.into(),
             on_the_node: true,
             fields: vec![Open::of(&folder)],

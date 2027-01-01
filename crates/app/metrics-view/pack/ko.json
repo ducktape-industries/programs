@@ -68,8 +68,8 @@
     "컴퓨터"
   ],
   "computers_count_it": [
-    "The network's computers count it by themselves.",
-    "네트워크의 컴퓨터가 스스로 셉니다."
+    "The workspace's computers count it by themselves.",
+    "워크스페이스의 컴퓨터가 스스로 셉니다."
   ],
   "dashboards": [
     "Dashboards",
@@ -352,8 +352,8 @@
     "프로그램 응답"
   ],
   "what_it_is": [
-    "How the network, its programs and its computers are doing now, and how they did before: how much they do, how long it takes and what they keep, read every five minutes.",
-    "네트워크, 프로그램, 컴퓨터의 현재 상태와 이전 기록을 비교합니다. 작업량, 소요 시간, 저장량을 5분마다 측정합니다."
+    "How the workspace, its programs and its computers are doing now, and how they did before: how much they do, how long it takes and what they keep, read every five minutes.",
+    "워크스페이스, 프로그램, 컴퓨터의 현재 상태와 이전 기록을 비교합니다. 작업량, 소요 시간, 저장량을 5분마다 측정합니다."
   ],
   "what_it_is_called": [
     "What it is called",
@@ -380,8 +380,8 @@
     "{who, particle, 이/가} {program}의 답으로 만들었습니다."
   ],
   "whole_network": [
-    "The whole network",
-    "네트워크 전체"
+    "The whole workspace",
+    "워크스페이스 전체"
   ],
   "whole_program": [
     "The whole program",

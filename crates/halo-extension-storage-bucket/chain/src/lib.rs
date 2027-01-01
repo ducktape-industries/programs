@@ -37,7 +37,7 @@ impl Kind for Bucket {
     fn form() -> Form {
         let address =
             "The S3 address of the server, like https://<account>.r2.cloudflarestorage.com";
-        let sealed = "Only the node it runs on can open it.";
+        let sealed = "Only the computer it runs on can open it.";
         Form {
             title: "Bucket (R2, S3)".into(),
             note: "Any S3 server at a public address. Whoever runs it has the files' contents too."

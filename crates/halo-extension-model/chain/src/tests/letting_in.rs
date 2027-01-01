@@ -191,7 +191,7 @@ fn an_owner_is_asked_once_of_an_agent_and_its_calls_wait_for_their_yes() {
     let Answering::Held(why) = answering(&chain, neon) else {
         panic!("it waits for somebody");
     };
-    for told in ["Owner", "Neon", "in Nodes"] {
+    for told in ["Owner", "Neon", "in Computers"] {
         assert!(why.contains(told), "{why}");
     }
     let of_no_provider = by_trait::choice(&chain, None, Some(neon));

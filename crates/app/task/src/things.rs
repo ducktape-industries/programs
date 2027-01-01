@@ -1,5 +1,5 @@
 //! What a list says of tasks: the one a link leads into, and those not finished, the newest first,
-//! each by its status, number and title. One kept in a Personal Workspace is its keeper's alone.
+//! each by its status, number and title. One kept in a personal folder is its keeper's alone.
 use ::program::{Error, QueryCtx};
 use store::things::{LISTED, Thing};
 use task_contract::listed_title;

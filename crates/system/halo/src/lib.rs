@@ -47,13 +47,13 @@ fn does(grants: &[Capability]) -> describe::Value {
     describe::Value::text(each.collect::<Vec<_>>().join("; "))
 }
 
-const UNNAMED_BY_PLACE: &str = "whatever it asks for that no name here says: writing to this network as that computer, connecting to other computers, putting files from it here where everyone reads them, and every folder and server its powers can open";
+const UNNAMED_BY_PLACE: &str = "whatever it asks for that no name here says: writing to this workspace as that computer, connecting to other computers, putting files from it here where everyone reads them, and every folder and server its powers can open";
 
-const KEPT_FOR_ITS_LINK: &str = "this network's name, a fingerprint of its founding, and the public keys of the computers that run it with each change of them. None of their addresses";
+const KEPT_FOR_ITS_LINK: &str = "this workspace's name, a fingerprint of its founding, and the public keys of the computers that run it with each change of them. None of their addresses";
 
-const WHO_SEES_ITS_ADDRESS: &str = "whoever opens a public link to a page or a file here, also one made before; nobody by such a link while the computers of its validators declare browsers-by-address, as newer ones do where the network has a web address";
+const WHO_SEES_ITS_ADDRESS: &str = "whoever opens a public link to a page or a file here, also one made before; nobody by such a link while the computers of its validators declare browsers-by-address, as newer ones do where the workspace has a web address";
 
-const FORGOTTEN: &str = "forgets this network once one of its computers is connected to it again";
+const FORGOTTEN: &str = "forgets this workspace once one of its computers is connected to it again";
 
 fn named(label: &'static str, items: Vec<String>) -> Option<describe::Field> {
     let said = (!items.is_empty()).then(|| items.join(", "));
@@ -104,7 +104,7 @@ fn lets_use_it(callers: &Callers) -> Option<describe::Field> {
     match callers {
         Callers::Everyone => Some(field(
             "lets use it",
-            Value::text("everyone in this network"),
+            Value::text("everyone in this workspace"),
         )),
         Callers::Named(people) if people.is_empty() => None,
         Callers::Named(people) => {
@@ -140,19 +140,19 @@ fn limits(node: &[u8], to: &Open<Share>) -> (String, Vec<describe::Field>) {
     let Some(share) = to.read() else {
         let unread = "in words this version does not read".to_owned();
         return (
-            "Limit how much of a computer this network uses".to_owned(),
+            "Limit how much of a computer this workspace uses".to_owned(),
             vec![computer, field("limit", Value::text(unread))],
         );
     };
     if share == Share::default() {
         return (
-            "Let this network use a computer without a limit".to_owned(),
+            "Let this workspace use a computer without a limit".to_owned(),
             vec![computer],
         );
     }
     let or_none = |limit: Option<String>| Value::text(limit.unwrap_or_else(|| NO_LIMIT.to_owned()));
     (
-        "Limit how much of a computer this network uses".to_owned(),
+        "Limit how much of a computer this workspace uses".to_owned(),
         vec![
             computer,
             field("CPUs", or_none(share.cpu.map(hundredths))),
@@ -208,18 +208,18 @@ pub fn describe(op: &Op) -> describe::Description {
         ),
         Op::Close { name } => (format!("Close lane · {name}"), vec![]),
         Op::Register { owner } => (
-            "Register node".to_owned(),
+            "Register computer".to_owned(),
             vec![field("asks", Value::text(owner.to_string()))],
         ),
         Op::RegisterInvited { name, invite, .. } => (
-            format!("Register node by invite · {name}"),
+            format!("Register computer by invite · {name}"),
             vec![field("invite", Value::text(abi::hex(invite)))],
         ),
         Op::Claim { node } => (
             "Make a computer yours".to_owned(),
             vec![field("key", Value::text(abi::hex(node)))],
         ),
-        Op::Leave => ("Leave as a node".to_owned(), vec![]),
+        Op::Leave => ("Leave as a computer".to_owned(), vec![]),
         Op::Place {
             node,
             program,
@@ -279,7 +279,7 @@ pub fn describe(op: &Op) -> describe::Description {
             )
         }
         Op::OpenMachine { node, open: true } => (
-            "Let everyone in this network use a computer of mine".to_owned(),
+            "Let everyone in this workspace use a computer of mine".to_owned(),
             vec![
                 field("computer", Value::text(abi::hex(node))),
                 field(
@@ -331,10 +331,13 @@ pub fn describe(op: &Op) -> describe::Description {
             (format!("Take away {program}'s optional grants"), vec![])
         }
         Op::Optional { program, grants } => (
-            format!("Let {program} do more on nodes"),
+            format!("Let {program} do more on computers"),
             vec![
                 field("lets it", does(grants)),
-                field("only where", Value::text("the node's owner also allows it")),
+                field(
+                    "only where",
+                    Value::text("the computer's owner also allows it"),
+                ),
             ],
         ),
         Op::Grants {
@@ -349,7 +352,7 @@ pub fn describe(op: &Op) -> describe::Description {
             let targets = (!row.targets.is_empty())
                 .then(|| field("writes to", Value::text(row.targets.join(", "))));
             (
-                format!("Let {program} run on nodes"),
+                format!("Let {program} run on computers"),
                 lets.into_iter().chain(targets).collect(),
             )
         }
@@ -358,11 +361,11 @@ pub fn describe(op: &Op) -> describe::Description {
             vec![field("policy", policy_text(policy))],
         ),
         Op::Unlist { node } => (
-            "Take a node off the list".to_owned(),
+            "Take a computer off the list".to_owned(),
             vec![field("node", Value::text(abi::hex(node)))],
         ),
         Op::TakeOut { node } => (
-            "Take a computer out of the network".to_owned(),
+            "Take a computer out of the workspace".to_owned(),
             vec![field("computer", Value::text(abi::hex(node)))],
         ),
         Op::Beside { key } => (
@@ -370,7 +373,7 @@ pub fn describe(op: &Op) -> describe::Description {
             vec![field("key", Value::text(abi::hex(key)))],
         ),
         Op::Coordinators { list } => (
-            "Name the network's coordinators".to_owned(),
+            "Name the workspace's coordinators".to_owned(),
             vec![field(
                 "coordinators",
                 Value::text(match list.is_empty() {
@@ -386,7 +389,7 @@ pub fn describe(op: &Op) -> describe::Description {
             )],
         ),
         Op::Hears { lost } => (
-            "Name the op that tells a program a node stopped running it".to_owned(),
+            "Name the op that tells a program a computer stopped running it".to_owned(),
             vec![field("op", Value::count(u64::from(*lost)))],
         ),
         Op::Lacks { grants } => (
@@ -398,7 +401,7 @@ pub fn describe(op: &Op) -> describe::Description {
         ),
         Op::LimitUse { node, to } => limits(node, to),
         Op::Lends { .. } => (
-            "Say how much of itself this computer can hold the network to".to_owned(),
+            "Say how much of itself this computer can hold the workspace to".to_owned(),
             Vec::new(),
         ),
         Op::CarryOn => ("Move halo's older rows on by a page".to_owned(), Vec::new()),
@@ -462,10 +465,10 @@ pub fn describe(op: &Op) -> describe::Description {
             let fields = [
                 does_if_any("lets it", &add.grants),
                 named("writes to", add.targets.clone()),
-                does_if_any("lets it, where a node's owner also allows it", optional),
+                does_if_any("lets it, where a computer's owner also allows it", optional),
             ];
             (
-                format!("Let {program} do more on nodes"),
+                format!("Let {program} do more on computers"),
                 fields.into_iter().flatten().collect(),
             )
         }
@@ -481,7 +484,7 @@ pub fn describe(op: &Op) -> describe::Description {
                 named("writes no more to", remove.targets.clone()),
             ];
             (
-                format!("Change what {program} may do on nodes"),
+                format!("Change what {program} may do on computers"),
                 fields.into_iter().flatten().collect(),
             )
         }
@@ -490,25 +493,28 @@ pub fn describe(op: &Op) -> describe::Description {
             add,
             remove,
         } => {
-            let only_where = field("only where", Value::text("the node's owner also allows it"));
+            let only_where = field(
+                "only where",
+                Value::text("the computer's owner also allows it"),
+            );
             let fields = [
                 does_if_any("lets it", add),
                 does_if_any("no longer", remove),
                 Some(only_where),
             ];
             (
-                format!("Change what more {program} may do on nodes"),
+                format!("Change what more {program} may do on computers"),
                 fields.into_iter().flatten().collect(),
             )
         }
         Op::StartAgain { node } => (
-            "Start a computer's node again".to_owned(),
+            "Restart Ducktape on a computer".to_owned(),
             vec![
                 field("node", Value::text(abi::hex(node))),
                 field(
                     "meanwhile",
                     Value::text(
-                        "agents' answers and new calls there wait some seconds, and so does the network if that computer alone runs it; commands and builds under way go on",
+                        "agents' answers and new calls there wait some seconds, and so does the workspace if that computer alone runs it; commands and builds under way go on",
                     ),
                 ),
             ],
@@ -589,17 +595,17 @@ pub fn describe(op: &Op) -> describe::Description {
                 ),
             ];
             (
-                "Change the network's coordinators".to_owned(),
+                "Change the workspace's coordinators".to_owned(),
                 fields.into_iter().flatten().collect(),
             )
         }
         Op::OpenByLink { through } => match through.is_empty() {
             true => (
-                "Let this network be found by its link no longer".to_owned(),
+                "Let this workspace be found by its link no longer".to_owned(),
                 vec![field("each server that kept it", Value::text(FORGOTTEN))],
             ),
             false => (
-                "Let this network be found by its link".to_owned(),
+                "Let this workspace be found by its link".to_owned(),
                 vec![
                     field(
                         "through",
@@ -612,7 +618,7 @@ pub fn describe(op: &Op) -> describe::Description {
                     field("that server keeps", Value::text(KEPT_FOR_ITS_LINK)),
                     field(
                         "who can look it up",
-                        Value::text("anyone who has this network's link"),
+                        Value::text("anyone who has this workspace's link"),
                     ),
                     field(
                         "who can see the internet address of its computer",
@@ -621,7 +627,7 @@ pub fn describe(op: &Op) -> describe::Description {
                     field(
                         "until",
                         Value::text(format!(
-                            "this network votes it off, or none of its computers was connected for {REMEMBERED_DAYS} days"
+                            "this workspace votes it off, or none of its computers was connected for {REMEMBERED_DAYS} days"
                         )),
                     ),
                 ],

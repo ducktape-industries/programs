@@ -72,8 +72,8 @@
     "{who}에게 답장"
   ],
   "anyone_on_this_network": [
-    "Anyone on this network",
-    "이 네트워크의 누구나"
+    "Anyone on this workspace",
+    "이 워크스페이스의 누구나"
   ],
   "approved_by_who_on_day": [
     "Approved by {who} on {day}",
@@ -93,7 +93,7 @@
   ],
   "ask_agent_here_to_connect": [
     "Ask an agent here to connect one: it needs the domain and its mail server, once. Then you add addresses on it.",
-    "이 네트워크의 에이전트에게 연결을 요청하세요. 도메인과 메일 서버는 한 번만 설정하면 됩니다. 이후에는 해당 도메인에 주소를 추가하세요."
+    "이 워크스페이스의 에이전트에게 연결을 요청하세요. 도메인과 메일 서버는 한 번만 설정하면 됩니다. 이후에는 해당 도메인에 주소를 추가하세요."
   ],
   "attach_files": [
     "Attach files",
@@ -204,8 +204,8 @@
     "{ending}처럼 끝부분을 지정하면 그 부분으로 끝나는 모든 주소의 메일을 받습니다. 주소마다 별도의 받은편지함이 생깁니다."
   ],
   "every_address_of_this_network": [
-    "Every address on this network. Open one to see who decides and who reads.",
-    "이 네트워크의 모든 주소입니다. 열면 관리자와 읽는 사람이 보입니다."
+    "Every address on this workspace. Open one to see who decides and who reads.",
+    "이 워크스페이스의 모든 주소입니다. 열면 관리자와 읽는 사람이 보입니다."
   ],
   "everyone_loses_all_mail_and_it": [
     "Everyone loses all the mail at this address, and no more comes in. This can't be undone.",
@@ -244,12 +244,12 @@
     "보낸 사람: {who}"
   ],
   "from_then_on_who_says": [
-    "From then on {who} says who reads this address, and can hand it on or close it. You can't take it back, but whoever approves changes in this network can.",
-    "주소 소유권을 {who}에게 이전합니다. 이후에는 새 소유자가 읽기 권한을 설정하고 주소를 이전하거나 닫을 수 있습니다. 직접 취소할 수 없으며 네트워크 변경 승인자만 되돌릴 수 있습니다."
+    "From then on {who} says who reads this address, and can hand it on or close it. You can't take it back, but whoever approves changes in this workspace can.",
+    "주소 소유권을 {who}에게 이전합니다. 이후에는 새 소유자가 읽기 권한을 설정하고 주소를 이전하거나 닫을 수 있습니다. 직접 취소할 수 없으며 워크스페이스 변경 승인자만 되돌릴 수 있습니다."
   ],
   "from_then_on_you_say": [
-    "From then on you say who reads this address, and can hand it on or close it. Nobody else who decides now can take it back, but whoever approves changes in this network can.",
-    "본인이 주소 소유자가 됩니다. 이후에는 직접 읽기 권한을 설정하고 주소를 이전하거나 닫을 수 있습니다. 기존 공동 관리자는 이전을 취소할 수 없으며 네트워크 변경 승인자만 되돌릴 수 있습니다."
+    "From then on you say who reads this address, and can hand it on or close it. Nobody else who decides now can take it back, but whoever approves changes in this workspace can.",
+    "본인이 주소 소유자가 됩니다. 이후에는 직접 읽기 권한을 설정하고 주소를 이전하거나 닫을 수 있습니다. 기존 공동 관리자는 이전을 취소할 수 없으며 워크스페이스 변경 승인자만 되돌릴 수 있습니다."
   ],
   "from_whom": [
     "From",
@@ -408,12 +408,12 @@
     "승인한 메일 {n}가지 · 오늘 {a_day}통 중 {sent}통"
   ],
   "network_did_not_take_it": [
-    "The network did not take it. Try again.",
-    "네트워크가 받지 않았습니다. 다시 시도하세요."
+    "The workspace did not take it. Try again.",
+    "워크스페이스가 받지 않았습니다. 다시 시도하세요."
   ],
   "network_took_it_and_named": [
-    "The network took it and named no number for it.",
-    "네트워크에서 접수했지만 응답에 번호가 없습니다."
+    "The workspace took it and named no number for it.",
+    "워크스페이스에서 접수했지만 응답에 번호가 없습니다."
   ],
   "new_mail": [
     "New mail",
@@ -496,12 +496,12 @@
     "나머지"
   ],
   "outside_this_network_it_travels": [
-    "Outside this network it travels as ordinary mail, which the mail servers on its way can read.",
-    "이 네트워크 밖에서는 보통 메일로 오가므로, 거쳐 가는 메일 서버는 읽을 수 있습니다."
+    "Outside this workspace it travels as ordinary mail, which the mail servers on its way can read.",
+    "이 워크스페이스 밖에서는 보통 메일로 오가므로, 거쳐 가는 메일 서버는 읽을 수 있습니다."
   ],
   "people_who_own_this_network": [
-    "The people who own this network add an address and say who reads it.",
-    "이 네트워크의 소유자가 주소를 추가하고 읽기 권한을 설정합니다."
+    "The people who own this workspace add an address and say who reads it.",
+    "이 워크스페이스의 소유자가 주소를 추가하고 읽기 권한을 설정합니다."
   ],
   "pick_another_agent_than": [
     "Pick another agent than {who}",
@@ -800,8 +800,8 @@
     "수신한 데이터가 메일 형식이 아닙니다."
   ],
   "what_it_is": [
-    "Mail at the network's own addresses, such as support@example.org, read and answered by the people of each.",
-    "support@example.org처럼 이 네트워크에서 쓰는 이메일 주소마다 담당자가 메일을 읽고 답합니다."
+    "Mail at the workspace's own addresses, such as support@example.org, read and answered by the people of each.",
+    "support@example.org처럼 이 워크스페이스에서 쓰는 이메일 주소마다 담당자가 메일을 읽고 답합니다."
   ],
   "what_it_quotes_left_out": [
     "The earlier mail it quotes is left out.",

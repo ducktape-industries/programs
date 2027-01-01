@@ -11,7 +11,7 @@ itself, until it finds one or no account is left; from then on Show more reads t
 search that its program cuts short before that says more accounts are left, never that
 nobody matches. Only the account shown is read whole (`Get` for its devices, `Who` for everything else that is known of
 it, its status too), and a revoked one is in none
-of the lists. Nor is a computer's, which Nodes shows: a search finds it beside the
+of the lists. Nor is a computer's, which Computers shows: a search finds it beside the
 programs, and its page calls it a computer. What a page says its account manages is its agents, by
 the same two rules (`managed` in `member.rs`), so the number over them is the number of rows.
 
@@ -109,7 +109,7 @@ answering one that ran out, so the card never says of it that somebody came in.
 A host whose text is no link shows that text instead of the code. Where the network names no server
 that leads a device in, an invite brings in only one on the same Wi-Fi or a private network with a computer of it
 (meeting-view): the row that makes one says so, and below it stands what brings in one from anywhere
-else, with the way to Nodes, where the network names a server (`duck://<chain>/halo/meet`). An invite
+else, with the way to Computers, where the network names a server (`duck://<chain>/halo/meet`). An invite
 that stands from before one was named says it on its own card, since it still brings in no other. An
 invite made on such a network that says nowhere where a computer is, as an app or a node from before
 makes it, would bring nobody: it is not kept, and the card says what to update. Which of the unused
@@ -121,7 +121,7 @@ first. Each row shows its end and withdraws by the full public key. An invite le
 its maker waits for the write or sees the code it has no row. A completed withdrawal disappears even before
 the list catches up. The account list and the invite list are read independently. If either fails, the other
 still works. The roster never asks the host to make a link. A computer that runs without the app joins
-from Nodes (`duck://<chain>/halo/add`).
+from Computers (`duck://<chain>/halo/add`).
 
 Approvals is what is done as a person without their yes, so an agent's account has none. Its first row leads to the
 app's own page of how this device checks who is there and which keys approve as them, by the app's own name for it

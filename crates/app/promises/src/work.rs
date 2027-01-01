@@ -465,7 +465,7 @@ fn why(promise: &Promise) -> String {
 
 fn brief_of_a_break(ctx: &QueryCtx, promise: &Promise, n: u64, link: &str) -> String {
     format!(
-        "This network agreed to keep this: {}{}\n\n{} [The promise]({link}) shows each one that counted against it, where, and since when. Reply in this task to take it. While the promise is broken, after 15 minutes without a reply or work here, the task goes to the next available taker, if any. Find what changed and mend that, so that it holds again: this task can be finished once the promise itself is back, and not before. {} If it comes back by itself, say here what had broken it and what you did about that before you finish. If it can no longer be kept beside something else that was promised, look first for a way that keeps both; else propose it otherwise (promises Propose, with over {}) and say what that costs, and an owner of the network decides.",
+        "This workspace agreed to keep this: {}{}\n\n{} [The promise]({link}) shows each one that counted against it, where, and since when. Reply in this task to take it. While the promise is broken, after 15 minutes without a reply or work here, the task goes to the next available taker, if any. Find what changed and mend that, so that it holds again: this task can be finished once the promise itself is back, and not before. {} If it comes back by itself, say here what had broken it and what you did about that before you finish. If it can no longer be kept beside something else that was promised, look first for a way that keeps both; else propose it otherwise (promises Propose, with over {}) and say what that costs, and an owner of the workspace decides.",
         promise.terms.words,
         why(promise),
         telling::which_time(ctx, promise.id, n),
@@ -482,7 +482,7 @@ fn brief_of_a_case(promise: &Promise, case: &Case, there: &str, link: &str) -> S
         hours => format!("It counts as kept if it is done within {hours} hours"),
     };
     format!(
-        "[This]({there}) came in, and this network agreed to keep [this promise]({link}): {}{}\n\n{within}. Finish it as cancelled where there is nothing to do, and it is not counted.",
+        "[This]({there}) came in, and this workspace agreed to keep [this promise]({link}): {}{}\n\n{within}. Finish it as cancelled where there is nothing to do, and it is not counted.",
         promise.terms.words,
         why(promise)
     )

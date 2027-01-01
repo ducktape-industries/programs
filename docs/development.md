@@ -421,7 +421,7 @@ Once genesis is done and the founder has claimed this computer's node, the proce
 the start (`procedure/placing.rs`), each with halo's `Place` as the founder: model and egress for everyone, to
 which the founder's vote then sends the network's work (`SendWork`), workspace, crosspond and metrics for the
 founder alone. It asks the founder nothing: who makes a network wants it to work, and each app has a switch in
-Nodes. What the team may do on that computer stands on the question of a provider, and once the team is made
+Computers. What the team may do on that computer stands on the question of a provider, and once the team is made
 workspace answers its members too, by name (`procedure/folder.rs`). A power stands beside an app in that list only
 once a person has said yes to that app and that power, both by name, as in `crates/sdk/founding/powers.toml`;
 `Place` brings along what it has no name for, writing to the network as the computer above all.
@@ -447,7 +447,7 @@ that takes its key or opens its page.
 Every question the procedure asks a founder must have a way on, also in a founding taken up again:
 whether it asks is read from whether an account answers, never from whether the pool holds one. Both
 `Choose`s offer `later` (`abi::founding::LATER`), the providers as their first row so it is in sight
-however many follow: the procedure then opens the first rooms, filed in the folder of the Workspace `onboarding.toml` names, and ends, with no team and no message of its lead;
+however many follow: the procedure then opens the first rooms, filed in the folder in Folders `onboarding.toml` names, and ends, with no team and no message of its lead;
 the model stays placed, so an account can be added at any time, and Agents then sets up the same team
 in one press (`crates/sdk/starting-team`, which the procedure and that page both send). Beside it, while
 the pool holds an account, `again` reads the held accounts anew. And a page or a key answered with `Chosen` moves to the
@@ -476,7 +476,7 @@ founding taken up again leaves one. The sidebar opens that room on the founder's
 (`crates/app/sidebar-view/src/begins.rs`), and whoever sees it for the first time sees the words come as
 if they were being written (`crates/app/conversations-view/README.md`).
 Between the rooms and the team it leaves the founder a first day (`procedure/first_day.rs`), made by
-frames they sign themselves, so all of it is theirs to delete: a shared page, first in Workspace, that lists what is
+frames they sign themselves, so all of it is theirs to delete: a shared page, first in Folders, that lists what is
 left to set up; a folder of tutorials, each a page that works on that network; and, where the pack recommends
 a network, a request for phone notices that come through it, which a line of the list explains. A line of the list is ticked by a
 query its page asks of the program that knows (`first_day/pages.rs`), so no agent and no program keeps the

@@ -1138,7 +1138,7 @@ mod tests {
                     text: "Not delivered".into(),
                     tone: Tone::Warning,
                 }],
-                hint: "The other network did not take it".into(),
+                hint: "The other workspace did not take it".into(),
                 action: Some("reason".into()),
             }],
         };

@@ -91,7 +91,7 @@ const MADE_UP_HEX: usize = 16;
 
 /// A refusal as a person reads it: the program's or the node's own
 /// sentence, but a program off the roster comes back as its bare id, so it
-/// is said in full (`crates/mobile-core/src/lib.rs:104-118`): "This network
+/// is said in full (`crates/mobile-core/src/lib.rs:104-118`): "This workspace
 /// runs no program called activity." One on the roster that does not run
 /// comes back under the same code as the node's own sentence.
 pub fn sentence(error: &Error) -> String {
@@ -284,11 +284,11 @@ mod tests {
         );
         assert_eq!(
             sentence(&error("unknown_program", "activity")),
-            "This network runs no program called activity."
+            "This workspace runs no program called activity."
         );
         assert_eq!(
             sentence(&error("unknown_program", "$bulk")),
-            "This network can’t take these changes as one yet. It can from protocol 3, once that is approved here."
+            "This workspace can’t take these changes as one yet. It can from protocol 3, once that is approved here."
         );
         assert_eq!(
             sentence(&error("unauthorized", OF_NO_ACCOUNT)),
@@ -418,15 +418,15 @@ mod tests {
         );
         assert_eq!(
             said(Ok(Submitted::InDoubt { frame, until: 9 })),
-            "This may have gone through: no answer came back. What you see is read again from the node."
+            "This may have gone through: no answer came back. What you see is read again from the computer."
         );
         assert_eq!(
             said(Err(error(refusal::RPC_CLIENT, "connection refused"))),
-            "Not sent: the node can’t be reached. Check the connection, then try again."
+            "Not sent: the computer can’t be reached. Check the connection, then try again."
         );
         assert_eq!(
             said(Err(error(refusal::NOT_CONNECTED, "no node"))),
-            "Not sent: not connected to a node."
+            "Not sent: not connected to a computer."
         );
         assert_eq!(
             said(Err(error(refusal::NEEDS_GESTURE, "needs a press or key"))),
@@ -461,11 +461,11 @@ mod tests {
         assert_eq!(said(Err(error(refusal::ASKED_ELSEWHERE, waits))), waits);
         assert_eq!(
             said(Err(error(refusal::REQUEST_CLOSED, "closed"))),
-            "This may have gone through: no answer came back. What you see is read again from the node."
+            "This may have gone through: no answer came back. What you see is read again from the computer."
         );
         assert_eq!(
             said(Err(error("unknown_program", "activity"))),
-            "That didn’t go through: This network runs no program called activity."
+            "That didn’t go through: This workspace runs no program called activity."
         );
     }
 

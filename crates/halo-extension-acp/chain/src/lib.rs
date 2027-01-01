@@ -168,7 +168,7 @@ impl Program for Acp {
 
     const ON_A_COMPUTER: Option<OnAComputer> = Some(OnAComputer {
         title: "ACP",
-        says: "Runs a coding agent that is on it, by a command its owner approved, as an agent of this network.",
+        says: "Runs a coding agent that is on it, by a command its owner approved, as an agent of this workspace.",
         works_for: WorksFor::Unasked,
     });
 

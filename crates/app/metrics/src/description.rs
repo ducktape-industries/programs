@@ -35,7 +35,7 @@ fn piece(work: &Work) -> (&'static str, Vec<Field>) {
 fn counted(node: Option<&Counts>, halo: Option<&Counts>) -> (&'static str, Vec<Field>) {
     let told = |counts: Option<&Counts>| counts.map_or(0, |counts| counts.told.len() as u64);
     let fields = vec![
-        field("things its node counted", Value::count(told(node))),
+        field("things its computer counted", Value::count(told(node))),
         field("things its halo counted", Value::count(told(halo))),
     ];
     ("Tell what a computer counted", fields)
@@ -44,7 +44,7 @@ fn counted(node: Option<&Counts>, halo: Option<&Counts>) -> (&'static str, Vec<F
 fn drawn(chart: &Chart) -> Vec<Field> {
     let things = match chart {
         Chart::Things { things, .. } if things.is_empty() => {
-            field("of", Value::text("the network as a whole"))
+            field("of", Value::text("the workspace as a whole"))
         }
         Chart::Things { things, .. } => field("of", Value::text(things.join(", "))),
         Chart::Most { how_many, .. } => {

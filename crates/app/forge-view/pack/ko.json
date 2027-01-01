@@ -1032,8 +1032,8 @@
     "병합하려면 고쳐야 합니다."
   ],
   "network_held_no_pack": [
-    "the network held no pack",
-    "네트워크가 팩을 보관하지 않았습니다"
+    "the workspace held no pack",
+    "워크스페이스가 팩을 보관하지 않았습니다"
   ],
   "new_branch_and_change": [
     "New branch and change",
@@ -1560,8 +1560,8 @@
     "저장소"
   ],
   "repositories_made_here_show": [
-    "Repositories made on this network show here.",
-    "이 네트워크에서 만든 저장소가 여기에 보입니다."
+    "Repositories made on this workspace show here.",
+    "이 워크스페이스에서 만든 저장소가 여기에 보입니다."
   ],
   "repository_heading": [
     "Repository",
@@ -1680,8 +1680,8 @@
     "{size}바이트"
   ],
   "size_bytes_above_this_networks": [
-    "{size} bytes, above this network's inline blob bound. Fetch the repository to read it.",
-    "파일 크기({size}바이트)가 이 네트워크에서 바로 읽을 수 있는 한도를 초과합니다. 저장소를 복제해 확인하세요."
+    "{size} bytes, above this workspace's inline blob bound. Fetch the repository to read it.",
+    "파일 크기({size}바이트)가 이 워크스페이스에서 바로 읽을 수 있는 한도를 초과합니다. 저장소를 복제해 확인하세요."
   ],
   "size_bytes_nothing_here_reads": [
     "{size} bytes. Nothing here reads as text.",
@@ -1824,8 +1824,8 @@
     "이 항목은 다른 저장소를 가리킵니다."
   ],
   "this_networks_forge_has_none": [
-    "This network’s Forge has none by that name. Check the link, or find it in the list.",
-    "이 네트워크의 Forge에 그 이름의 저장소가 없습니다. 링크를 확인하거나 목록에서 찾으세요."
+    "This workspace’s Forge has none by that name. Check the link, or find it in the list.",
+    "이 워크스페이스의 Forge에 그 이름의 저장소가 없습니다. 링크를 확인하거나 목록에서 찾으세요."
   ],
   "this_readme_is_not_text": [
     "This README is not text.",

@@ -221,7 +221,7 @@ pub fn describe(op: &Op) -> describe::Description {
             vec![room(session)],
         ),
         Op::Lift { node } => (
-            "Let a barred node lead sessions again".to_owned(),
+            "Let a barred computer lead sessions again".to_owned(),
             vec![field("node", Value::bytes(node))],
         ),
         Op::Fail {

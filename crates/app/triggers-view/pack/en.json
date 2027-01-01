@@ -49,7 +49,7 @@
     "since_to": "{since} to {over}",
     "since_when": "Since {since}",
     "tell_an_agent_to_notice": "Tell an agent what it should notice by itself. It picks the figure and the limit and sets it here.",
-    "the_whole_network": "The whole network",
+    "the_whole_network": "The whole workspace",
     "this_did_not_read": "This did not read: {why}.",
     "time_it_was_met": "Time it was met",
     "trigger": "Trigger",
@@ -71,6 +71,6 @@
   },
   "the_manifest_says": {
     "triggers": "Triggers",
-    "what_it_is": "The limits set on this network's figures: how each stands, whom it wakes, and what it was each time one was met."
+    "what_it_is": "The limits set on this workspace's figures: how each stands, whom it wakes, and what it was each time one was met."
   }
 }

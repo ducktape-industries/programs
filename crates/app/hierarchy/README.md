@@ -1,10 +1,10 @@
 # hierarchy
 
-People see this program as **Workspace**: one tree of folders, the same for everyone, in which they browse
+People see this program under **Folders**: one tree of folders, the same for everyone, in which they browse
 for the network's rooms, pages, tasks, files and whatever else has an address. A folder has a name and one
 line that says what belongs in it. Anything else in the tree is an entry, which is the address of something
 another program keeps, and an entry may hold entries, as a page holds its sub-pages. Filing changes where a
-thing is found. It changes nothing about who may read it, save in a Personal Workspace (below).
+thing is found. It changes nothing about who may read it, save in a personal folder (below).
 
 What somebody makes for everyone and puts nowhere, a room, a page, a task or a board, stands last at the top at
 once, where all see it and anyone moves it. One that was taken out, or made before that was so, is Ungrouped: it
@@ -43,9 +43,9 @@ What goes wrong most is the second folder nobody meant. `file_by_path` makes eac
 `launch` is not `Launch`, so copy names from what `level` answered. A folder made that way has no line yet:
 give it one with `describe_folder`.
 
-## Lay out a new network's Workspace
+## Set up Folders in a new workspace
 
-A new network's Workspace opens with what its founding made: a page that takes its founder through setting up,
+In a new workspace, Folders opens with what its founding made: a page that takes its founder through setting up,
 a folder with the first rooms and one with tutorials, each theirs to delete. A few folders with good lines, made
 before there is much to put in them, save sorting everything later:
 
@@ -157,12 +157,12 @@ in it is theirs to delete.
 
 ## Keep something to oneself
 
-A Personal Workspace is a folder that only the account which made it sees, with the pages and tasks in it. In
-every other account's Workspace it isn't there. It hides things from people and is no secret: every node
+A personal folder is a folder that only the account which made it sees, with the pages and tasks in it. In
+other accounts, it does not appear in Folders. It hides things from people and is no secret: every node
 holds the chain with all of it, so a password goes to secrets.
 
-Asked for one, tell the person to make it themselves, with **New Personal Workspace** in the + menu over
-the Workspace list, or ask them in approvals to sign `create_kept`. One you make is yours, and they could never
+Asked for one, tell the person to make it themselves, with **New personal folder** in the + menu over
+the Folders list, or ask them in approvals to sign `create_kept`. One you make is yours, and they could never
 open it. For the same reason you can't put a page into theirs, and what you wrote for them doesn't go in
 either: an entry goes in only while its owner alone made and changed it. They make the page there and paste.
 
@@ -291,14 +291,14 @@ sat, and its program says only that it is back.
   kept for the same account as the resource, or for no one if the resource was everyone's; an entry
   that would end up under itself does not go back either. Otherwise the resource is Ungrouped, as
   what a deleted folder held is, and one that ended in a kept folder goes last into its owner's own
-  Personal Workspace, the one made first (`y/`), or a new one. So a private resource is never read by
-  anyone else, and a shared one never disappears into someone's Personal Workspace.
+  personal folder, the one made first (`y/`), or a new one. So a private resource is never read by
+  anyone else, and a shared one never disappears into someone's personal folder.
 - **The order does not matter.** Of several that ended, one under another, each takes back what sat
   right under it, and with the last of them the same tree stands as before, whichever came back
   first. While one is still ended, what it held stays where it moved up to, or goes back to where a
   later `end` took it from.
-- What ended under a build that wrote no place down is Ungrouped, or in its owner's Personal
-  Workspace. A network that ran such a build again meanwhile has every place written before let go
+- What ended under a build that wrote no place down is Ungrouped, or in its owner's personal
+  folder. A network that ran such a build again meanwhile has every place written before let go
   (the walk "kept folders by owner"), since that build could not let go of the ones people changed.
 - `moved` carries the places as it carries the entries: one waiting to go back that is itself moved
   goes back under its new path, and one whose place is under what moved goes back under that. What
@@ -327,9 +327,9 @@ each goes to:
   under another entry has nothing sent of it, since it stays under that one.
 
 `fate` says what becomes of the thing with `with_all`: gone, recoverable where its program can bring it back (the `leaves` of
-its `removal`), ended, over already, or staying, as another's does. Taken out, a thing is Ungrouped. A folder within a Personal Workspace leaves what stays at the top of that
-workspace, still its owner's alone, and what is under a page that goes comes out from under it. Out of a Personal
-Workspace itself nothing is taken, since everyone would read it: it goes only with things that are gone, and
+its `removal`), ended, over already, or staying, as another's does. Taken out, a thing is Ungrouped. A folder within a personal folder leaves what stays at the top of that
+folder, still its owner's alone, and what is under a page that goes comes out from under it. Out of a personal
+folder itself nothing is taken, since everyone would read it: it goes only with things that are gone, and
 beside anything else the list is null, which the pages show before anything is sent.
 
 Whoever deletes reads every page first and says what goes and what stays before anything is sent. Then it sends one of
@@ -352,7 +352,7 @@ a level read a moment ago is never written back.
 
 ## Kept folders
 
-A kept folder, shown to people as a Personal Workspace (`create_kept`), sits at the top and is kept
+A kept folder, shown to people as a personal folder (`create_kept`), sits at the top and is kept
 for the account that made it: what sits within it, folders and entries at any depth, is read and
 changed by that account alone. It is a query gate, the workspace's own and that of each program
 whose resources go in, not secrecy: a node that reads the chain's blocks reads it all.
@@ -406,7 +406,7 @@ the role by publishing it with that role. Everybody else reaches it by the `hier
   that program's own account, as any account's ops do, and asks whom one is `kept` for.
 - A screen reads where things stand (`Located`), what levels list (`Beneath`) and what an account sends
   to delete a folder (`Emptying`), and sends what somebody does there: `File` puts a thing or a folder
-  somewhere, `Word` makes a folder or words one anew. The sidebar's Workspace is drawn and arranged by these alone,
+  somewhere, `Word` makes a folder or words one anew. The sidebar's Folders tab is drawn and arranged by these alone,
   and chat's and pages' lists group by them.
 - `File` refuses a place where others would come to read what somebody keeps for themselves alone,
   as `FileKept` does, unless it says that they agreed (`shown`), when it is this program's own `File`.

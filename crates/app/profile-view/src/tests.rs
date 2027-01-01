@@ -319,7 +319,7 @@ fn a_picture_goes_up_in_the_place_of_its_press_and_the_one_that_stands_stays_dra
     let host = cx.host();
     host.never::<Submit<Contract>>();
     let put = host.stream::<OpPut>();
-    let said = "Everyone on this network sees this logo.";
+    let said = "Everyone on this workspace sees this logo.";
     let is_off = |cx: &TestAppContext| cx.interactivity("cancel").aria.disabled == Some(true);
     let goes = |cx: &TestAppContext| cx.interactivity("change").aria.label.clone();
     cx.simulate_click("change");
@@ -378,7 +378,7 @@ fn a_logo_is_asked_about_before_it_goes_and_kept_by_a_press() {
     let mut cx = opened(true, true);
     cx.simulate_click("remove");
     cx.run_until_parked();
-    let goes = "Everyone on this network will see the letter L in its place.";
+    let goes = "Everyone on this workspace will see the letter L in its place.";
     assert!(cx.has_text(goes), "{:?}", cx.texts());
     assert!(cx.find("change").is_none());
     cx.simulate_click("remove-no");
@@ -433,7 +433,7 @@ fn a_network_with_no_owners_named_says_who_names_them() {
     cx.run_until_parked();
     assert!(cx.find("change").is_none());
     assert!(cx.has_text(
-        "Nobody may change the logo yet: this network has named no owners. Whoever approves \
+        "Nobody may change the logo yet: this workspace has named no owners. Whoever approves \
          changes here can name them."
     ));
 }
@@ -546,7 +546,7 @@ fn the_logo_is_named_and_what_became_of_it_is_said() {
     assert_eq!(mark.role, Some(Role::Image));
     assert_eq!(mark.aria.label.as_deref(), Some("The logo of lab"));
     let remove = cx.interactivity("remove").aria.label.clone();
-    assert_eq!(remove.as_deref(), Some("Remove the network logo"));
+    assert_eq!(remove.as_deref(), Some("Remove the workspace logo"));
     removes_the_logo(&mut cx);
     let says = |cx: &TestAppContext, words: &str| cx.heard().iter().any(|said| said == words);
     assert!(says(&cx, "The logo is removed."), "{:?}", cx.heard());

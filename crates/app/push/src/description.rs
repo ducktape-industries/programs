@@ -57,18 +57,18 @@ pub fn describe(op: &Op) -> Description {
             vec![field("accounts", Value::count(waits.len() as u64))],
         ),
         Op::RouteThrough { network, key } => (
-            "Send phone notices through a linked network's relay",
+            "Send phone notices through a linked workspace's relay",
             vec![
                 field("network", Value::text(abi::hex(network))),
                 field("sender", Value::text(abi::hex(key))),
             ],
         ),
         Op::RelaySaid { delivery } => (
-            "Take a linked network's answer about its relay",
+            "Take a linked workspace's answer about its relay",
             vec![field("link", Value::count(delivery.to))],
         ),
         Op::AskOver { link } => (
-            "Ask a linked network for its relay",
+            "Ask a linked workspace for its relay",
             vec![field("link", Value::count(*link))],
         ),
         Op::SendBatch { wakes, .. } => (

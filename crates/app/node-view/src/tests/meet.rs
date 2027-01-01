@@ -16,7 +16,7 @@ const RELAY: &str = "relay.example.org:9100";
 const TURN: &str = "nodes-link-turn";
 const ASK: &str = "nodes-server-0-ask";
 const ONLY_HERE: &str =
-    "duck://wasabi-725bcad1 opens this network only on a device that has been here before.";
+    "duck://wasabi-725bcad1 opens this workspace only on a device that has been here before.";
 
 type Shared = Rc<RefCell<Net>>;
 
@@ -203,9 +203,9 @@ fn the_server_a_linked_network_uses_is_asked_for_and_stands_once_the_vote_passed
 #[test]
 fn where_no_linked_network_uses_a_server_it_says_how_one_is_named() {
     let (cx, ..) = opened(Net::with_no_server());
-    let nobody = "No network linked to this one is known to use one.";
+    let nobody = "No workspace linked to this one is known to use one.";
     assert!(shows(&cx, nobody), "{:?}", cx.texts());
-    let needs = "A link is looked up at a server that introduces devices to each other, and this network names none.";
+    let needs = "A link is looked up at a server that introduces devices to each other, and this workspace names none.";
     reads(&cx, &[needs]);
     has_none(&cx, &[ASK, TURN, "nodes-link-told"]);
 }
@@ -223,7 +223,7 @@ fn the_networks_link_is_turned_on_and_off_again_by_a_vote_each() {
     press(&mut cx, TURN);
     let on = turned(vec![relay().key]);
     assert_eq!(testing::asked(&cx), std::slice::from_ref(&on));
-    reads(&cx, &["Network link: On", "0 of 1 approved"]);
+    reads(&cx, &["Workspace link: On", "0 of 1 approved"]);
     has_none(&cx, &[TURN]);
     passes(&mut cx, &held, &on, || {
         *net.borrow_mut() = Net {
@@ -231,7 +231,7 @@ fn the_networks_link_is_turned_on_and_off_again_by_a_vote_each() {
             ..Net::found_by_its_link()
         }
     });
-    let anywhere = "duck://wasabi-725bcad1 opens this network from anywhere. Members get in at once, a new phone is added from another device, and newcomers need an invite.";
+    let anywhere = "duck://wasabi-725bcad1 opens this workspace from anywhere. Members get in at once, a new phone is added from another device, and newcomers need an invite.";
     reads(&cx, &[anywhere, "Ask to turn it off"]);
     reads(&cx, &told);
     press(&mut cx, TURN);
@@ -243,7 +243,7 @@ fn the_networks_link_is_turned_on_and_off_again_by_a_vote_each() {
 
 #[test]
 fn where_the_computers_tell_no_browser_where_they_are_nobody_reads_that_they_do() {
-    let address = "While it is on, whoever opens a public link to a page or a file here can see the internet address of the computer this network runs on. That includes links made before.";
+    let address = "While it is on, whoever opens a public link to a page or a file here can see the internet address of the computer this workspace runs on. That includes links made before.";
     for (says, is_told) in [
         (Vec::new(), true),
         (vec!["stated-frames"], true),
@@ -261,7 +261,7 @@ fn where_the_computers_tell_no_browser_where_they_are_nobody_reads_that_they_do(
 #[test]
 fn where_anyone_may_make_an_account_the_link_asks_newcomers_for_no_invite() {
     let (cx, ..) = opened(Net::found_by_its_link());
-    let anyone = "duck://wasabi-725bcad1 opens this network from anywhere. Members get in at once, a new phone is added from another device, and anyone new can make an account.";
+    let anyone = "duck://wasabi-725bcad1 opens this workspace from anywhere. Members get in at once, a new phone is added from another device, and anyone new can make an account.";
     reads(&cx, &[anyone]);
 }
 
@@ -280,7 +280,7 @@ fn a_link_the_readers_app_does_not_find_the_network_by_is_not_said_to_open_it() 
         cx.run_until_parked();
         let opens = shows(
             &cx,
-            "duck://wasabi-725bcad1 opens this network from anywhere.",
+            "duck://wasabi-725bcad1 opens this workspace from anywhere.",
         );
         let elsewhere = shows(
             &cx,
@@ -301,7 +301,7 @@ fn a_link_no_server_has_taken_yet_says_what_it_waits_for() {
         is_taken: false,
         ..Net::found_by_its_link()
     });
-    let waits = "It is on, but no server has this network yet.";
+    let waits = "It is on, but no server has this workspace yet.";
     assert!(shows(&cx, waits), "{:?}", cx.texts());
     reads(&cx, &["Open Software", "Ask to turn it off"]);
 }

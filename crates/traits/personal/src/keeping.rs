@@ -141,7 +141,7 @@ impl Keepers {
         match self.is_shown(ctx, id)? {
             true => Ok(()),
             false => Err(unauthorized(format!(
-                "{} sits in another account's Personal Workspace: its owner alone reads it",
+                "{} sits in another account's personal folder: its owner alone reads it",
                 address(ctx, id)
             ))),
         }
@@ -177,7 +177,7 @@ impl Keepers {
             Keeper::Shared => Ok(()),
             Keeper::Of(owner) if owner == by => Ok(()),
             Keeper::Of(owner) => Err(unauthorized(format!(
-                "{} sits in another account's Personal Workspace: its owner alone changes it. {}",
+                "{} sits in another account's personal folder: its owner alone changes it. {}",
                 address(ctx, id),
                 ctx.ask_account_to_sign(owner, "this op")?
             ))),
