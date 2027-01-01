@@ -8918,7 +8918,6 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "activity-trait",
- "approvals-trait",
  "ducklink",
  "futures",
  "halo-role",

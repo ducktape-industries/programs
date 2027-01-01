@@ -40,8 +40,6 @@ policy-view = { path = "../../sdk/policy-view" }
 serde.workspace = true
 store = { path = "../../sdk/store" }
 futures.workspace = true
-# a device that asks to approve too, where another one signs
-approvals-trait = { path = "../../traits/approvals" }
 # an account is reported to whoever keeps what is said
 messaging-trait = { path = "../../traits/messaging" }
 # the direct room Open DM opens

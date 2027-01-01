@@ -1,5 +1,5 @@
-//! An account whose approvals ask for its person: many go out at one card on a device that can, and a
-//! device that can't leaves Approve out and names the keys that do.
+//! An account whose approvals ask for its person: many go out at one card on a device that signs with a guard,
+//! and any other leaves Approve out, names the keys that do and says where this one is let in.
 use approvals::{Called, Op};
 use view::host::Error;
 use view::methods::{
@@ -235,13 +235,13 @@ fn declining_many_asks_for_nobody() {
 }
 
 #[test]
-fn a_device_that_cant_check_leaves_approve_out_and_names_what_does() {
+fn a_device_that_signs_with_no_guard_leaves_approve_out_and_names_what_does() {
     let mut cx = on(&guarded(), GuardHere::default());
     press(&mut cx, "approval-alike-3");
     assert!(!shows(&cx, "approval-approve-all"), "{:?}", cx.texts());
     assert!(shows(&cx, "approval-decline-all"));
     let keys = "iPhone (Face ID)";
-    assert!(cx.has_text(&say!(this_device_cant_check_you, keys)));
+    assert!(cx.has_text(&say!(this_device_doesnt_approve_yet, keys)));
 }
 
 #[test]
@@ -254,25 +254,13 @@ fn an_open_request_on_such_a_device_is_declined_there_or_approved_elsewhere() {
 }
 
 #[test]
-fn a_device_that_could_check_says_where_it_is_let_in() {
-    let could = GuardHere {
-        key: None,
-        ..faced()
-    };
-    let mut cx = on(&guarded(), could);
-    press(&mut cx, "approval-alike-3");
-    let keys = "iPhone (Face ID)";
-    assert!(cx.has_text(&say!(this_device_doesnt_approve_yet, keys)));
-}
-
-#[test]
 fn words_on_paper_are_named_where_nothing_else_is_left() {
     let book = three();
     *book.guards.borrow_mut() = guards()[1..].to_vec();
     let mut cx = on(&book, GuardHere::default());
     press(&mut cx, "approval-alike-3");
     let keys = identity_role::RECOVERY_KEY_LABEL;
-    assert!(cx.has_text(&say!(this_device_cant_check_you, keys)));
+    assert!(cx.has_text(&say!(this_device_doesnt_approve_yet, keys)));
 }
 
 #[test]

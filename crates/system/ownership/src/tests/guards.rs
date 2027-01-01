@@ -48,7 +48,10 @@ fn whoever_has_a_guard_hands_something_on_and_changes_a_team_by_it_alone() {
     for op in &counted {
         let refused = act(&chain, "ada", op).unwrap_err();
         assert_eq!(refused.code, code::UNAUTHORIZED, "{op:?}");
-        assert!(refused.message.contains("your face"), "{refused}");
+        assert!(
+            refused.message.contains("checked that it's you"),
+            "{refused}"
+        );
     }
     assert_eq!(record(&chain, "n/1").unwrap().owner, ADA);
 

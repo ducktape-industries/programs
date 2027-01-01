@@ -1,4 +1,4 @@
-//! The Approvals page, as both designs draw it: what has each approval ask for the reader (`guarding`), whose requests go
+//! The Approvals page, as both designs draw it: the way to the app's page of how this device checks the reader, whose requests go
 //! through without their yes, with the switch that ends that for all and the list that adds one more, whom ops are
 //! entrusted to with the press that takes them back, and what was done as the reader without asking them.
 use identity_contract::{AgreedWith, DoneFor, Holder};
@@ -42,7 +42,7 @@ pub(super) fn pane(
     };
     let network = view.network();
     let is_unasked = !unasked.is_empty();
-    let mut lines = super::guarding::section(view, cx, ladder, theme);
+    let mut lines: Vec<AnyElement> = its_check(view, cx, ladder, theme).into_iter().collect();
     lines.extend(auto(view, unasked, cx, ladder, theme));
     let is_only_agreed = holders.is_empty() & is_unasked;
     if !is_only_agreed {
@@ -62,6 +62,26 @@ pub(super) fn pane(
     lines.extend(done(view, cx, ladder, theme));
     let pane = div().id(ID).flex().flex_col().w_full();
     pane.children(lines).into_any_element()
+}
+
+/// Leads to the app's own page, by the name the app gives it.
+fn its_check(
+    view: &Members,
+    cx: &mut Context<Members>,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Option<AnyElement> {
+    let page = view.its_check.as_ref()?;
+    let opens = cx.listener(|v: &mut Members, _: &ClickEvent, _, cx| v.show_its_check(cx));
+    let title = design::row_title(page.name.clone(), ladder, theme);
+    let about = said(say!(by_what_and_when).into(), ladder, theme);
+    let line = row(format!("{ID}/check"), ladder, theme)
+        .role(Role::Button)
+        .aria_label(page.name.clone())
+        .child(design::row_words(title).child(about))
+        .child(design::chevron(ladder, theme));
+    let line = design::focus_shown(design::pressed_row(line, ladder), theme, |style| style);
+    Some(line.focusable().on_click(opens).into_any_element())
 }
 
 /// Whether the reader is somebody whose approval is asked for: a person, or an account yet to be read.

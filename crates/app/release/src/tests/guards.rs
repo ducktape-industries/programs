@@ -21,7 +21,10 @@ fn whoever_has_a_guard_lets_an_arrived_release_in_by_it_alone() {
         assert!(counts(&op), "{op:?}");
         let refused = run(&host, signed(RING), op).unwrap_err();
         assert_eq!(refused.code, code::UNAUTHORIZED);
-        assert!(refused.message.contains("your face"), "{refused}");
+        assert!(
+            refused.message.contains("checked that it's you"),
+            "{refused}"
+        );
     }
     assert_eq!(arrival(&host, 1).state, State::Withdrawn);
 
@@ -35,7 +38,10 @@ fn whoever_has_a_guard_publishes_by_it_alone() {
     host.guarded_identity(who_is_here(), HOLDER, FACE);
     let refused = run(&host, signed(HOLDER), publishes(STABLE, PUBLISHED)).unwrap_err();
     assert_eq!(refused.code, code::UNAUTHORIZED);
-    assert!(refused.message.contains("your face"), "{refused}");
+    assert!(
+        refused.message.contains("checked that it's you"),
+        "{refused}"
+    );
 
     let by_the_face = base().signed(FACE.to_vec(), Some(HOLDER));
     run(&host, by_the_face, publishes(STABLE, PUBLISHED)).unwrap();

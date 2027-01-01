@@ -9,15 +9,15 @@ use view::methods::{
     Block, ChainBlock, ChainHeads, ChainTx, Head, Located, ProgramDescribe, Session, Tx, TxAsk,
     TxRef,
 };
-use view::testing::{FakeHost, TestAppContext};
+use view::testing::TestAppContext;
 use view::wire::{ContainerNode, Node};
 use view::{Hsla, StyleRefinement, Styled, Theme};
 
 mod approvals;
 mod faces;
-mod guarding;
 mod heard;
 mod invites;
+mod its_check;
 mod lines;
 mod linked;
 mod meeting;

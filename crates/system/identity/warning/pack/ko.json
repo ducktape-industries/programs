@@ -24,8 +24,8 @@
     "{who}님을 대신해 요청합니다"
   ],
   "after_the_last_any_key_does": [
-    "Once your account has no such key left, any device of yours does all that these keys were asked for, and none asks for your face.",
-    "마지막 본인 확인용 키까지 해제하면 내 모든 기기에서 얼굴 인증 없이도 해당 키가 필요했던 작업을 할 수 있습니다."
+    "Once your account has no such key left, any device of yours does all that these keys were asked for, and none checks that it’s you.",
+    "마지막 본인 확인용 키까지 해제하면 내 모든 기기에서 본인 확인 없이도 해당 키가 필요했던 작업을 할 수 있습니다."
   ],
   "always_approve_who": [
     "Always approve {who}?",
@@ -105,7 +105,7 @@
   ],
   "losing_them_all_is_for_good": [
     "If you lose every such key, your account never does any of this again. So keep recovery words on paper, or a second device that can.",
-    "본인 확인용 키를 모두 잃으면 이 계정으로는 위 작업을 다시는 할 수 없습니다. 복구 문구를 종이에 적어 두거나 승인할 수 있는 기기를 하나 더 준비하세요."
+    "본인 확인용 키를 모두 잃으면 이 계정으로는 위 작업을 다시는 할 수 없습니다. 복구 단어를 종이에 적어 두거나 승인할 수 있는 기기를 하나 더 준비하세요."
   ],
   "manager_can_give_it_back": [
     "The new manager, {manager}, decides whether to give it back.",
@@ -128,8 +128,8 @@
     "에이전트가 스스로 관리합니다. 검증자 투표로만 돌려받을 수 있습니다."
   ],
   "only_keys_like_this_do_from_now_on": [
-    "From now on each of these takes a key that asks for you first, by your face, a fingerprint, a passkey or your recovery words: approving, voting, inviting somebody or a computer, adding or removing another device, letting somebody act as you or acting as somebody else, making an agent or changing what runs one, letting somebody or an app onto your computer, handing over what is yours, changing a team, sharing a secret, changing an app, publishing one to other networks and stopping an agent for good. A device without one has to ask on another device of yours.",
-    "앞으로 다음 작업을 할 때마다 얼굴, 지문, 패스키 또는 복구 문구로 본인 확인을 합니다: 요청 승인, 투표, 사람 또는 컴퓨터 초대, 다른 기기 추가 또는 제거, 다른 사람에게 내 계정 사용 허용, 다른 사람 계정으로 작업, 에이전트 생성, 에이전트를 실행할 앱 변경, 컴퓨터 접근 허용(사람 또는 앱), 소유권 이전, 팀 변경, 비밀 정보 공유, 앱 변경, 다른 네트워크에 앱 배포, 에이전트 영구 중지. 본인 확인용 키가 없는 기기에서는 다른 본인 기기에 승인을 요청해야 합니다."
+    "From now on each of these takes a key that checks that it’s you first, by your face, a fingerprint, the device’s passcode or a passkey: approving, voting, inviting somebody or a computer, adding or removing another device, letting somebody act as you or acting as somebody else, making an agent or changing what runs one, letting somebody or an app onto your computer, handing over what is yours, changing a team, sharing a secret, changing an app, publishing one to other networks and stopping an agent for good. A device without one has to ask on another device of yours. Your recovery words let a new device in.",
+    "앞으로 다음 작업을 할 때는 얼굴, 지문, 기기 암호 또는 패스키로 본인 확인을 합니다: 요청 승인, 투표, 사람 또는 컴퓨터 초대, 다른 기기 추가 또는 제거, 다른 사람에게 내 계정 사용 허용, 다른 사람 계정으로 작업, 에이전트 생성, 에이전트를 실행할 앱 변경, 컴퓨터 접근 허용(사람 또는 앱), 소유권 이전, 팀 변경, 비밀 정보 공유, 앱 변경, 다른 네트워크에 앱 배포, 에이전트 영구 중지. 본인 확인용 키가 없는 기기에서는 다른 본인 기기에 승인을 요청해야 합니다. 새 기기는 복구 단어로 추가할 수 있습니다."
   ],
   "op_in_program": [
     "{op} in {program}",

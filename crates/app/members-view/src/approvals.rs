@@ -27,8 +27,6 @@ pub(crate) async fn ended(host: Host, op: Op) -> Ended {
 /// What a press here is about, one at a time each.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Press {
-    /// Which keys sign only once the person was checked.
-    Guards,
     /// Whose requests the person isn't asked about.
     Unasked,
     TakesBack(Holder),
@@ -117,14 +115,34 @@ impl Acting {
     }
 }
 
+/// The app's own page of how this device checks the person and when, by the key `host.pages` names it by.
+const ITS_CHECK: &str = "check";
+
 impl Members {
+    /// No program reads or changes how a device checks its person: where the app has a page for it, this one leads there.
+    pub(crate) fn follow_its_check(&mut self, cx: &mut Context<Self>) {
+        cx.follow::<WatchHostPages>((), |view, pages, cx| match pages {
+            Ok(HostPages { pages }) => {
+                view.its_check = pages.into_iter().find(|page| page.key == ITS_CHECK);
+                cx.notify();
+            }
+            Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
+            Err(refused) => cx.log_refused("the app's own pages", &refused),
+        })
+        .detach();
+    }
+
+    pub(crate) fn show_its_check(&mut self, cx: &mut Context<Self>) {
+        cx.host()
+            .notify::<HostShow>(Place::Page(ITS_CHECK.to_owned()));
+    }
+
     /// Reads it while its page is shown to somebody with an account, and rests it otherwise; a write
     /// on its way goes on.
     pub(crate) fn follow_acting(&mut self, is_shown: bool, cx: &mut Context<Self>) {
         let of = self.me.filter(|_| is_shown);
         if self.acting.of != of {
             self.acting.of = of;
-            self.read_guards(of, cx);
             self.read_acting(cx);
         }
     }

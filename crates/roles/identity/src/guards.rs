@@ -1,5 +1,5 @@
 //! Guards: the keys of an account that sign only once its person was checked, by a face, a fingerprint, a
-//! passkey or words on paper. While an account has one, an op that counts goes through signed by one alone.
+//! device's passcode, a passkey or words on paper. While an account has one, an op that counts goes through signed by one alone.
 //! Each program says which of its own ops count, refuses by [`by_guard`], and tells the app the same in
 //! its warning module.
 use abi::{AccountNumber, Scheme};
@@ -87,6 +87,6 @@ pub fn unguarded(labels: impl Iterator<Item = Option<String>>, ask: &str) -> Err
         false => format!("with one of these: {}", named.join(", ")),
     };
     unauthorized(format!(
-        "your account does this only with your face, fingerprint or passkey, and this was signed without it. Do it in the app {there}. {ask}"
+        "your account does this only once it was checked that it's you, and this was signed without that. Do it in the app {there}. {ask}"
     ))
 }

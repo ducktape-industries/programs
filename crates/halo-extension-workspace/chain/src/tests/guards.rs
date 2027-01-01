@@ -69,7 +69,10 @@ fn a_computer_opens_to_an_agent_by_its_owners_guard_alone_and_closes_by_any_key(
     for op in &counted {
         let refused = chain.submit(signed(OWNER_KEY), PROGRAM, op).unwrap_err();
         assert_eq!(refused.code, code::UNAUTHORIZED, "{op:?}");
-        assert!(refused.message.contains("your face"), "{refused}");
+        assert!(
+            refused.message.contains("checked that it's you"),
+            "{refused}"
+        );
     }
 
     for op in &counted[..3] {

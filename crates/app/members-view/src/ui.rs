@@ -22,7 +22,6 @@ use crate::{
 use view::design::Ladder;
 
 mod approvals;
-mod guarding;
 pub(super) mod invites;
 mod lines;
 pub(crate) mod phone;

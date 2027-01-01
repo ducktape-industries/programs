@@ -261,12 +261,15 @@ called anything else is a device's key here, which agrees with no other key's re
 ## Let nobody approve or vote without my face
 
 "Even with my phone in their hand, nobody should approve something as me" is a guard: a key on the person's account
-that signs only once they were checked, by a face, a fingerprint, a passkey or words on paper. Their app makes the key
-and puts it on, by the switch at the top of `duck://example-0a1b2c3d/identity/approvals`: give them that link, since it
-isn't yours to send. The switch wants recovery words or a passkey first, and makes those guards too. Another device of
-theirs asks there to be one as well, as a request that a guard they have already signs. On a phone or a Mac they can
-type their recovery words there instead, which asks no other device. That is the way back for somebody who enrolled
-another face or finger and can no longer approve: the device's key ended with that, and the words let its new one in.
+that signs only once they were checked, by a face, a fingerprint, the device's passcode, a passkey or words on paper.
+Their app makes the key and puts it on, on its own page "Check it's you" in Settings, where they say how each of their
+devices checks them. It isn't yours to send: give them `duck://example-0a1b2c3d/identity/approvals`, whose first row
+opens that page. Whoever wants no face takes the passcode, or no check. The page wants recovery words or a passkey first,
+and makes those guards too. Another device of theirs asks there to be one as well, as a request that a guard they have
+already signs. On a phone or a Mac they can type their recovery words there instead, which asks no other device. While the
+passcode approves, as it does until they turn that off, a face that isn't recognized stops nobody, and whoever holds the
+device and knows its passcode approves as them. With it off, a key ends as another face or finger is enrolled, and the
+words or another device let its new one in.
 From an account's first guard on, the network refuses this from every other key of it, whichever computer or program
 sent it:
 
@@ -294,13 +297,16 @@ agent does as itself changes in nothing.
 
 - `{"guards": {"account": 7, "page": {"after": null, "limit": 20}}}` lists the guards of account 7, with the name each was
   added under. An account with none is as accounts always were.
-- They tell you that something "does this only with your face": they sent it from a computer or a key that can't check
-  them. Give them the link of the request itself and name the device the refusal names.
+- Their face isn't recognized: the app asks for the passcode, or offers another device of theirs, in the sheet that comes
+  up. Where the passcode doesn't approve and no other device does, only recovery words let this one in again, on the same
+  page.
+- They tell you that something is done "only once it was checked that it's you": they sent it from a computer or a key
+  that can't check them. Give them the link of the request itself and name the device the refusal names.
 - Where another person agreed ahead to whatever they ask (`AgreeAhead`), that covers what they asked with the guard.
   What another key of theirs asked waits for that person's own yes.
 - Say before they turn it on that it holds against them too: whoever loses every guard never approves, votes or adds a
   device with that account again, and nobody can undo it. So they have two, one of them recovery words on paper.
-- To be asked for no face again they take every guard off, `SetGuards` with `guards` false, signed by one of them.
+- To be checked no more they take every guard off, `SetGuards` with `guards` false, signed by one of them.
 
 ## Block or suspend somebody
 
@@ -434,8 +440,9 @@ above them is not announced apart, so subscribe at each manager above an account
   suspend it. Send it when somebody asks who that is.
 - `duck://example-0a1b2c3d/programs/account`: the reader's own name, picture, devices and keys.
 - `duck://example-0a1b2c3d/identity/approvals`: what is done as the reader without asking them: Auto approvals and whom
-  it covers, what they always allowed whom, with Take back beside each, and what was done so. Send it when somebody is
-  tired of approving, or asks what you may do as them.
+  it covers, what they always allowed whom, with Take back beside each, and what was done so. Its first row opens the
+  app's own page of how their device checks that it is them: by Face ID, Touch ID, the passcode or not at all, and when.
+  Send it when somebody is tired of approving, asks what you may do as them, or can't or won't use their face.
 - `duck://example-0a1b2c3d/@ducktape-industries/harness/agents`: Agents, where the reader manages their agents,
   including those that run elsewhere. Old links to `programs/agents` lead there.
 - `duck://example-0a1b2c3d/identity/invites`: make an invite link and its QR code. Withdraw an unused invite at
@@ -632,6 +639,19 @@ travels with identity itself. An older page that submits after a slow read may h
 `GUARDS` (`src/guards.rs`) holds one row for each key of an account that signs only once its person was checked. An
 account without a row is judged as before there were guards.
 
+Three layers, and each speaks only to the one named before it:
+
+- **The device** checks its person, by a face, a finger or its passcode, and signs with the key that opens only then. How it
+  checks, how often and with what is between the person and the device: the app's own page, no op, no row here.
+- **The account** is identity. It knows which keys are the person's devices and which of them are guards, so it is here that
+  another device can approve instead, and here that a key is let in or taken off.
+- **A program** asks the account whether a guard signed (`identity_role::by_guard`) and never asks the device. So it works
+  the same from any app, a terminal or another network's client, and none of them has to be trusted to have asked.
+
+A screen that read or set how the device checks would tie a program to one app, and a page that somebody else wrote could
+talk a person out of their own lock. `host.guard` and `op.guard` of the view wire are from before this and stay for the
+views that use them; a new view asks the first only which key this device signs with.
+
 - **identity takes the account's word for it.** How a key is kept can't be seen from here, and nothing depends on it but
   the account itself: whoever names a key that signs without a face has weakened their own account and nobody else's.
   So any key names the first guard, and from then on a guard alone names or drops one.
@@ -639,10 +659,12 @@ account without a row is judged as before there were guards.
   program refuses by it (`identity_role::by_guard`, before the op does anything) and answers it to the app in its
   warning module, so that the app takes a guard for the signature without a list of its own. identity keeps no list of
   other programs' ops: one of them would wait for identity's code with every op it gets.
-- **A person reads twice what will take the check,** on the Approvals page and on the card that asks them to sign the
-  switch: `approving_takes_your_check` in members-view's words and `only_keys_like_this_do_from_now_on` in
-  identity-warning's. Both name each row of the table under `## Let nobody approve or vote without my face`, so an act
-  that comes to count is added to all three. A test of members-view holds the two sentences to one list.
+- **A person reads what will take the check before they agree to it,** on the card that asks them to sign the switch:
+  `only_keys_like_this_do_from_now_on` in identity-warning's words names each row of the table under
+  `## Let nobody approve or vote without my face`, so an act that comes to count is added to both. The app's own page
+  puts up no such card, since pressing there is the agreement and the check follows: it says in one sentence which kinds
+  of act take the check, so a new kind is added to that sentence too. The card with each row is what a page gets that
+  asks for the switch by an op.
 - **What signed the frame is judged, and nothing else.** A message a program sends passes, since no key of the account
   signed it: identity's own, as it acts for a person, was signed for by a key judged there. A program whose own choice
   is answered by one of its ops, as connect's `Approve`, therefore counts that op itself.

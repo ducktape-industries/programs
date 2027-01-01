@@ -457,7 +457,11 @@ fn a_person_with_a_guard_says_yes_by_it_and_no_by_any_key() {
     };
     let refused = says(ADAS, &Op::Ran { n }).unwrap_err();
     assert_eq!(refused.code, code::UNAUTHORIZED);
-    assert!(refused.message.contains("your face"), "{}", refused.message);
+    assert!(
+        refused.message.contains("checked that it's you"),
+        "{}",
+        refused.message
+    );
     assert_eq!(answered(&town.chain, n), []);
     says(ADAS_FACE, &Op::Ran { n }).unwrap();
     assert_eq!(answered(&town.chain, n), [(town.ada, Answered::Ran)]);

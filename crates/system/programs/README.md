@@ -307,8 +307,8 @@ gone: stop there and add beside it instead. Then put it up as above, with `expec
 
 ### Have an act take the person's face
 
-A person can have their account sign what matters only once they were checked, by a face, a fingerprint, a passkey or words on
-paper: a key that signs so is a guard (identity's guide, `## Let nobody approve or vote without my face`). What your app lets them
+A person can have their account sign what matters only once they were checked, by a face, a fingerprint, a
+device's passcode, a passkey or words on paper: a key that signs so is a guard (identity's guide, `## Let nobody approve or vote without my face`). What your app lets them
 give away and never get back, money above all, belongs to that. Say which ops do, once, as `counts`, and hand it to both who go by
 it. Your program refuses such an op where an account that has a guard signed it with another key. The app reads the answer out of
 your code before it signs, says on a card of its own what is signed, and asks for the face. It takes both: without the refusal
@@ -340,14 +340,13 @@ Here a count of more than 100 at once takes it:
  tally-contract = { workspace = true }
 --- a/tally/README.md
 +++ b/tally/README.md
-@@ -6,7 +6,9 @@ name, a note and a count, and stands in a list that everybody here reads and cha
+@@ -6,7 +6,8 @@ name, a note and a count, and stands in a list that everybody here reads and cha
  - `Add { name, note }` adds a thing, its count at 0, and returns its id. A name has at most 80
    characters and a note 500; an empty or a longer one is refused `invalid_input`.
  - `Count { id, by }` adds to its count and returns the new one. `Take { id, by }` takes back what was
 -  counted by mistake; more than there is is refused `invalid_input` and changes nothing.
 +  counted by mistake; more than there is is refused `invalid_input` and changes nothing. A count of
-+  more than 100 at once takes the person's face, fingerprint or passkey, where their account asks for
-+  it.
++  more than 100 at once takes the person being checked, where their account asks for it.
  - `Change { id, name, note }` changes what it is called and its note, and `Remove { id }` takes it away
    with its count, for good. Either is refused `not_found` for a thing that is not there.
  - `Things { page }` lists them, the first added first, and `Thing { id }` answers one.
@@ -446,7 +445,7 @@ REPO=mine ../programs/tools/pack.sh --view tally-view tally ../tally-3.wasm
 The first command writes the new crate into `Cargo.lock`, and packing finds `tally/warning` by itself. Put this up as the version
 before.
 
-- **It holds for whoever turned it on,** which each person does for themselves at `duck://example-0a1b2c3d/identity/approvals`.
+- **It holds for whoever turned it on,** which each person does for themselves from `duck://example-0a1b2c3d/identity/approvals`.
   Everybody else counts as before, and no app can ask it of them.
 - **An op takes it or doesn't.** There is one step, and `counts` sees the op alone, since the app asks it before anything is sent. A
   limit over what stands in your rows, such as so much a day, is a rule of your program beside it.

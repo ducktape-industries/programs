@@ -64,7 +64,11 @@ fn guarded() -> (MockHost, u64) {
 fn wants_a_guard(store: &MockHost, key: &[u8], op: Op) {
     let refused = refused(store, &signed(store, key), op);
     assert_eq!(refused.code, code::UNAUTHORIZED);
-    assert!(refused.message.contains("your face"), "{}", refused.message);
+    assert!(
+        refused.message.contains("checked that it's you"),
+        "{}",
+        refused.message
+    );
     assert!(refused.message.contains("sandbox"), "{}", refused.message);
 }
 
@@ -346,5 +350,8 @@ fn the_older_spelling_of_act_as_takes_the_same_guard() {
     };
     assert!(counts(&op));
     let refused = town.signs(ALICE, &op).unwrap_err();
-    assert!(refused.message.contains("your face"), "{refused:?}");
+    assert!(
+        refused.message.contains("checked that it's you"),
+        "{refused:?}"
+    );
 }

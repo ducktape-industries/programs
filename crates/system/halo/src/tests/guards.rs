@@ -190,7 +190,10 @@ fn a_program_or_a_person_comes_onto_a_computer_by_its_owners_guard_alone() {
         assert!(counts(op), "{op:?}");
         let refused = send(&chain, OPERATOR_KEY, op).unwrap_err();
         assert_eq!(refused.code, code::UNAUTHORIZED, "{op:?}");
-        assert!(refused.message.contains("your face"), "{refused}");
+        assert!(
+            refused.message.contains("checked that it's you"),
+            "{refused}"
+        );
     }
     assert_eq!(said(&chain), []);
 

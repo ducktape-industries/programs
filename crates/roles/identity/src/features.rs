@@ -68,7 +68,7 @@ pub(crate) const OPTIONAL: &[Feature] = &[
     },
     Feature {
         name: "guards",
-        without: "no key of an account wants its person's face, fingerprint, passkey or recovery words: every key of it signs whatever the account does",
+        without: "no key of an account asks for its person first, by a face, a fingerprint, a passcode, a passkey or recovery words: every key of it signs whatever the account does",
         asked: &["op AddGuard", "query Guards"],
     },
     Feature {

@@ -13,7 +13,10 @@ fn somebody_is_let_read_a_secret_by_its_makers_guard_alone_and_kept_from_it_by_a
 
     let refused = world.send(ALICE, offer("wifi", vec![BOB])).unwrap_err();
     assert_eq!(refused.code, code::UNAUTHORIZED);
-    assert!(refused.message.contains("your face"), "{refused}");
+    assert!(
+        refused.message.contains("checked that it's you"),
+        "{refused}"
+    );
     assert!(!world.may_read("wifi", BOB));
 
     world.signed(FACE, offer("wifi", vec![BOB])).unwrap();

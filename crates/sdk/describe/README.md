@@ -75,7 +75,7 @@ by its file (`crates/system/identity/warning`).
 
 The same module says whether an op counts: whether it says a person's yes, casts their vote,
 changes who acts as them or gives away what is hard to get back, so that an account with a guard (identity's `AddGuard`, a key that signs only
-after a face, a fingerprint, a passkey or words on paper) does it only signed by one. The program
+after a face, a fingerprint, a device's passcode, a passkey or words on paper) does it only signed by one. The program
 keeps that once, as `counts(&Op) -> bool` in its contract crate, a match with no `_` arm, and gives it
 to both who need it: its entry point refuses by it (`identity_role::by_guard(ctx)?` before an op
 that counts), and its warning crate's line names it, `describe::export!(Op, warning, counts =

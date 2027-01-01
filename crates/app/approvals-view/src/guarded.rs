@@ -1,5 +1,5 @@
 //! Whether an approval asks for the reader first, and whether this device can: the keys of their account that sign
-//! only then, as identity says them (`Guards`), beside how the app checks who is there.
+//! only then, as identity says them (`Guards`), beside the key this device signs with.
 use identity_role::{Key, PageRequest, RECOVERY_KEY_LABEL, ask, is_a_passkey};
 use view::prelude::*;
 
@@ -36,14 +36,7 @@ impl Guarded {
             return Approves::OnceChecked;
         }
         let keys = named(guards);
-        let could = matches!(
-            self.here.check,
-            Some(PersonCheck::Face | PersonCheck::Finger)
-        );
-        let why = match could {
-            true => say!(this_device_doesnt_approve_yet, keys),
-            false => say!(this_device_cant_check_you, keys),
-        };
+        let why = say!(this_device_doesnt_approve_yet, keys);
         Approves::Elsewhere { why }
     }
 }

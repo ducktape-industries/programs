@@ -1,12 +1,11 @@
 //! Members lists accounts, the reader's unused invites and the selected account or approvals.
 //! The app can open the invite card on its own. Both layouts draw from the same model.
 
-#[macro_use(as_is, say)]
+#[macro_use(say)]
 extern crate view as _;
 
 mod activity;
 mod approvals;
-mod guarding;
 mod invites;
 mod member;
 mod owned;
@@ -103,9 +102,9 @@ pub struct Members {
     /// What is done as the reader without their yes, while its page is shown.
     #[serde(skip)]
     acting: approvals::Acting,
-    /// Which keys of the reader sign only once their person was checked, while that page is shown.
+    /// The app's own page of how this device checks who is there, where it has one.
     #[serde(skip)]
-    guarding: guarding::Guarding,
+    its_check: Option<HostPage>,
     #[serde(skip)]
     device: invites::DeviceInviting,
     #[serde(skip)]
@@ -146,7 +145,7 @@ impl Default for Members {
             told: design::Told::default(),
             answers: design::Answers::default(),
             acting: approvals::Acting::default(),
-            guarding: guarding::Guarding::default(),
+            its_check: None,
             device: invites::DeviceInviting::default(),
             offers_share: false,
             meeting: meeting_view::Meeting::default(),
@@ -514,7 +513,7 @@ impl View for Members {
         );
         let computers = program::abi::role::HALO;
         cx.follow_seat(self, computers, |view| &mut view.computers, |_, _| {});
-        cx.follow_guard(|view| &mut view.guarding.here);
+        self.follow_its_check(cx);
         self.hold_trust(cx);
         self.read_screens(cx);
         self.read_lists(cx);
@@ -572,7 +571,6 @@ impl Members {
                 member.update(cx, Member::drop_draft);
             }
             self.acting = Default::default();
-            self.guarding = self.guarding.kept();
             self.device = Default::default();
             self.laid = Default::default();
             self.meeting = Default::default();

@@ -127,8 +127,8 @@ first.
 | `invite.create` | A validator signs one full node invite. Ask on a press of its own, never on opening a page. The app then asks the person, who can refuse. |
 | `invite.device` | Prepare a secret and link. Only a separate press to keep the key with identity lets anyone in. |
 | `host.key` | This device's key for the network, and whether it can sign. |
-| `host.guard` | How this device checks that its person is there, and the key of its own that signs only then. |
-| `op.guard` | The op that gives the person's account such a key of this device, for the view to send. |
+| `host.guard` | Which key of this device signs only once its person was checked, so that a view can say whether this device approves. How it checks them is here for views from before. |
+| `op.guard` | For views from before the app had its own page for it: the op that gives the person's account such a key of this device. |
 | `key.sign` | The person's signature on a message of the view's, under the purpose it names. |
 | `key.mls` | One call on this device's member of a program's encrypted groups. |
 | `key.mls_turn` | This view's turn on that member, against every other view of the device. |
@@ -215,10 +215,13 @@ What a view does ask: `op.submit_each` where one press answers several things th
 one card says them all, a device's own key checks the person once for them, and one refusal leaves the rest alone. A
 passkey checks the person once for each act, since a browser signs one thing at a time. Its answers come together, one
 for each act in the order asked; an end that a later app says and the view doesn't know is `None` there, and costs none
-of the others. A network's program refuses one act as it would refuse it sent alone. `host.guard` says how this
-device checks its person, for the words of a screen that offers it, and `op.guard` makes this device's key for that and
-answers identity's `AddGuard`, which the view sends. A host before level 136 refuses all three `unknown_request` and
-signs with the everyday key, so there an account with a guard is told by the program where to do it.
+of the others. A network's program refuses one act as it would refuse it sent alone. `host.guard` says
+which key of this device signs so, for a view that says whether this device approves. A host before level 136 refuses both
+`unknown_request` and signs with the everyday key, so there an account with a guard is told by the program where to do it.
+
+How a device checks its person, and changing that, is between the two of them: the app has a page for it (`check` among
+`host.pages`), no method sets it, and no program works differently by it (identity's README, `## Guards`). `op.guard`, which
+makes this device's key and answers identity's `AddGuard` for the view to send, is for views from before that page.
 
 ### Links
 

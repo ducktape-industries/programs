@@ -72,7 +72,10 @@ fn whoever_has_a_guard_changes_an_apps_code_and_hands_it_on_by_it_alone() {
         let named = format!("{op:?}");
         let refused = run(&store, by(ADA), op).unwrap_err();
         assert_eq!(refused.code, code::UNAUTHORIZED, "{named}");
-        assert!(refused.message.contains("your face"), "{refused}");
+        assert!(
+            refused.message.contains("checked that it's you"),
+            "{refused}"
+        );
     }
 
     run(&store, by_her_face(), set("lab/game", code)).unwrap();

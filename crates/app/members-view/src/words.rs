@@ -3,10 +3,9 @@
 //! types them inline in `app/(tabs)/members/index.tsx` and `[number].tsx`;
 //! each cites its line. Where the two trees say a thing differently, each
 //! word is named for where it shows.
-use identity_contract::{Holder, NamedOp, Op};
+use identity_contract::{Holder, NamedOp};
 use view::HelpSection;
 use view::design::{self, capital};
-use view::methods::PersonCheck;
 
 use crate::member::Leaving;
 
@@ -74,48 +73,6 @@ pub(crate) fn devices(count: usize) -> String {
 
 pub(crate) fn agent(number: u64) -> String {
     say!(account_agent, account = account(number))
-}
-
-fn check(check: PersonCheck) -> &'static str {
-    match check {
-        PersonCheck::Face => as_is!("Face ID"),
-        PersonCheck::Finger => as_is!("Touch ID"),
-        PersonCheck::Passkey => say!(passkey),
-    }
-}
-
-pub(crate) fn approve_with(by: PersonCheck) -> String {
-    say!(approve_with_check, check = check(by))
-}
-
-pub(crate) fn use_here(by: PersonCheck) -> String {
-    say!(use_check_on_this_device, check = check(by))
-}
-
-pub(crate) fn what_takes(by: PersonCheck, on: bool) -> String {
-    match on {
-        true => say!(approving_takes_your_check, check = check(by)),
-        false => say!(approving_would_take_your_check, check = check(by)),
-    }
-}
-
-/// What turning the check on ends for somebody whose computers approve changes to the network.
-pub(crate) fn computers_stop_approving(by: PersonCheck) -> String {
-    say!(your_computers_can_approve_now, check = check(by))
-}
-
-/// Why the reader is asked to sign `op`, which gives their account the key of a device, or makes a key
-/// that it has already one that approves.
-pub(crate) fn let_this_device_approve(op: &[u8]) -> String {
-    let label = match program::abi::decode::<Op>(op) {
-        Ok(Op::AddGuard { label, .. }) => label,
-        _ => None,
-    };
-    let what = match label {
-        Some(device) => say!(let_device_approve_as_you, device),
-        None => say!(let_another_device_approve).to_owned(),
-    };
-    format!("{what}\n{}", say!(it_asks_for_your_face_each_time))
 }
 
 pub(crate) fn device(index: usize) -> String {

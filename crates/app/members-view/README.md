@@ -122,18 +122,10 @@ the list catches up. The account list and the invite list are read independently
 still works. The roster never asks the host to make a link. A computer that runs without the app joins
 from Nodes (`duck://<chain>/halo/add`).
 
-Approvals is what a person's yes takes, and what is done as them without one, so an agent's account has none. Its first
-part (`guarding.rs`) has each approval ask for the person: the switch makes this device's key a guard (identity's
-`AddGuard`, for which the app makes a key that signs only once the device checked its person), and with it, in the same
-op, every passkey of the account and the recovery words that published themselves (`RecoveryKeys`), since from the first
-guard on no other key names one. It waits until the account has one of those, or losing the device would end their
-approving for good, and offers to make recovery words meanwhile. Off, it takes every guard off (`SetGuards`). To somebody
-whose computers approve changes to the network for them (the validators role's `Voters`) it says, while it is off, that
-they no longer can from then on: such a computer's key lies in a file, so the validators' program takes no word of it for
-a person who has a guard. Below stand the keys that approve as the person. A device that could and isn't one of them asks
-to be, by a request that one of them signs (`AskToSign`), or takes the recovery words, where they are a guard, on the
-app's own page (`Place::APPROVE_HERE`); one that can't check anybody says so. Nothing of it stands where the app or the
-network's identity knows no guards.
+Approvals is what is done as a person without their yes, so an agent's account has none. Its first row leads to the
+app's own page of how this device checks who is there and which keys approve as them, by the app's own name for it
+(`host.pages`, key `check`; `show_its_check` in `approvals.rs`). Nothing of that page is here: no program reads or sets how
+a device checks its person (identity's README, `## Guards`). An app that lists no such page gets no row.
 
 Auto approvals is identity's `AgreeAheadTo`: whatever those on its list ask of the person is done at once, as them. The
 person adds people and agents one at a time, found by name, and each counts by itself, their own agents too: an agent under
