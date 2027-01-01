@@ -1,6 +1,5 @@
-//! The device invite: a link stands as a code and is copied as it is, whatever it opens; an older host's text stands as
-//! itself, and the code goes once identity keeps the invite no more, never for a withdraw of its own, or once its time
-//! is over. The ones nobody used are listed in Members, each with its end and withdrawn by its key.
+//! The device invite: the whole link and its QR code stand on the card until used, withdrawn or out of time.
+//! Only the public key and lifetime go to identity. Members lists the invites nobody used.
 use super::own::*;
 use super::*;
 use abi::open::Open;
@@ -11,6 +10,12 @@ use view::methods::{DeviceInvite, InviteDevice, ShareText};
 use view::testing::laid::laid;
 
 pub(super) const LINK: &str = "duck://#B7K2Q9";
+pub(super) const LONG_LINK: &str = concat!(
+    "duck://#EXAMPLE7B5R3JK6QWF9T2CSZ4KXM8H6VJP3M2QZ",
+    "8J6L4X7CS5FR3W2P9VK8H7N6T2QD4Z3MG5Y6X8C9SRK2",
+    "F3BQ6Y9VH4W7C2J5R8XP3KG9N2M7D4Z5T3VB8R6QJ2CS",
+    "P7D2X9FM4V6N8KB3Z5WR7G2SC4H9QT6L8J3PX5END"
+);
 const OLDER_LINK: &str = "https://ducktape.industries/link/#DUCKTAPE-ACCESS:B7K2Q9";
 const KEY: [u8; 32] = [0x6b; 32];
 const OLDER: [u8; 32] = [0x5a; 32];
@@ -236,6 +241,7 @@ fn an_invite_that_another_device_approves_shows_here_once_identity_keeps_it() {
         host.refuse::<Submit<Identity>>(view::methods::refusal::ASKED_ELSEWHERE, waits);
         tap(&mut cx, "invites/device/button");
         assert!(says_so(&cx), "{:?}", cx.texts());
+        assert!(!cx.has_text(LINK));
         assert!(!shows(&cx, "code"));
         tap(&mut cx, "invites/device/new");
         assert!(!says_so(&cx), "declined there, another is asked for");
@@ -245,6 +251,7 @@ fn an_invite_that_another_device_approves_shows_here_once_identity_keeps_it() {
         is_kept.set(true);
         identity_moves(&mut cx);
         assert!(!says_so(&cx), "{:?}", cx.texts());
+        assert!(cx.has_text(LINK));
         assert!(shows(&cx, "code"));
         assert!(!is_listed(&cx, 0x6b));
         host.handle::<ClipboardWrite>(|_| Ok(()));
@@ -319,7 +326,7 @@ fn the_phone_gets_the_whole_invite_only_on_share_and_says_nothing_about_delivery
         goes_to(&mut cx, "invites");
         tap(&mut cx, "invites/device/button");
         assert_eq!(named(&cx, share), "Share invite");
-        assert!(!cx.texts().iter().any(|line| line.contains("ticket=")));
+        assert!(cx.has_text(text));
         let made = cx.find("invites/device/made").expect("the invite made");
         let card = laid(made, cx.styles(), 390.);
         let copy = card.place("invites/device/copy").unwrap();
@@ -346,22 +353,18 @@ fn the_phone_gets_the_whole_invite_only_on_share_and_says_nothing_about_delivery
 }
 
 #[test]
-fn an_invite_link_stands_as_a_code_and_is_copied_as_the_link() {
-    for (link, preview) in [
-        (LINK, "duck://#…"),
-        (OLDER_LINK, "https://…"),
-        (
-            "https://private.example/path?ticket=sample#part",
-            "https://…",
-        ),
+fn an_invite_link_stands_whole_with_its_code_and_is_copied_as_it_is() {
+    for link in [
+        LINK,
+        OLDER_LINK,
+        "https://private.example/path?ticket=sample#part",
+        "other://example.org/invite#part",
     ] {
         let (mut cx, _) = made(link);
         assert!(!shows(&cx, "share"));
         assert!(shows(&cx, "code"), "{:?}", cx.texts());
         assert!(!shows(&cx, "text"));
-        assert!(!cx.has_text(link));
-        assert!(!cx.texts().iter().any(|text| text.contains("ticket=")));
-        assert!(cx.has_text(preview));
+        assert!(cx.has_text(link));
         cx.host().handle::<ClipboardWrite>(move |text| {
             assert_eq!(text, link);
             Ok(())
@@ -373,18 +376,32 @@ fn an_invite_link_stands_as_a_code_and_is_copied_as_the_link() {
 }
 
 #[test]
-fn a_link_too_long_for_a_code_is_copied_but_never_printed() {
-    let link = format!("https://example.org/{}", "a".repeat(5000));
-    let (mut cx, _) = made(&link);
-    assert!(!shows(&cx, "code") && !shows(&cx, "text"));
-    assert!(!cx.has_text(&link));
-    assert_eq!(named(&cx, "invites/device/copy"), "Copy invite link");
-    cx.host().handle::<ClipboardWrite>(move |text| {
-        assert_eq!(text, link);
-        Ok(())
-    });
-    tap(&mut cx, "invites/device/copy");
-    assert_eq!(cx.answers(), [(1, "Copied")]);
+fn the_link_wraps_above_copy_and_scrolls_inside_its_box_even_without_a_qr_code() {
+    let too_long = format!("https://example.org/{}", "a".repeat(5000));
+    for (touch, width) in [(false, 520.), (true, 390.)] {
+        for (link, fits) in [(LONG_LINK, true), (too_long.as_str(), false)] {
+            let (mut cx, _) = made_on(link, touch);
+            assert_eq!(shows(&cx, "code"), fits);
+            let card = laid(cx.find("invites").unwrap(), cx.styles(), width);
+            let panel = card.place("invites/device/link").unwrap();
+            let copy = card.place("invites/device/copy").unwrap();
+            let words = card.said().into_iter().find(|s| s.says == link).unwrap();
+            assert!(panel.left > 0. && panel.right < width);
+            assert!(words.drawn.left >= panel.left && words.drawn.right <= panel.right);
+            assert!(words.drawn.height() > view::testing::laid::LETTER);
+            assert_eq!(words.drawn.bottom <= panel.bottom, fits);
+            assert!(panel.bottom <= copy.top);
+            assert_eq!(
+                cx.style("invites/device/link").overflow.y,
+                Some(view::wire::gpui::Overflow::Scroll)
+            );
+            assert_eq!(named(&cx, "invites/device/copy"), "Copy invite link");
+            cx.host().handle::<ClipboardWrite>(|_| Ok(()));
+            tap(&mut cx, "invites/device/copy");
+            assert_eq!(cx.host().requests::<ClipboardWrite>(), [link]);
+            assert_eq!(cx.answers(), [(1, "Copied")]);
+        }
+    }
 }
 
 #[test]
@@ -500,6 +517,7 @@ fn an_invite_used_up_takes_its_code_away_and_the_next_one_shows_its_own() {
     is_unused.set(false);
     identity_moves(&mut cx);
     assert!(!shows(&cx, "code") && !shows(&cx, "copy"));
+    assert!(!cx.has_text(LINK));
     assert!(cx.has_text("This invite is used up"), "{:?}", cx.texts());
     assert!(cx.has_text(say!(invited_by_you)), "{:?}", cx.texts());
     tap(&mut cx, "invites/device/another");

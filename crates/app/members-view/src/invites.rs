@@ -216,10 +216,7 @@ impl DeviceInviting {
 
 pub(crate) enum Presentation {
     Text,
-    Link {
-        code: Option<design::Qr>,
-        preview: Option<&'static str>,
-    },
+    Link(Option<design::Qr>),
 }
 
 /// The invite just made: when it ends, its code where its text is a link, whether it brings in only a
@@ -359,16 +356,9 @@ impl Members {
                 cx.notify();
             }
         });
-        let presentation = match invite.text.split_once("://") {
-            Some((scheme, _)) => Presentation::Link {
-                code: design::Qr::of(&invite.text),
-                preview: match scheme {
-                    "duck" => Some("duck://#…"),
-                    "https" => Some("https://…"),
-                    _ => None,
-                },
-            },
-            None => Presentation::Text,
+        let presentation = match invite.text.contains("://") {
+            true => Presentation::Link(design::Qr::of(&invite.text)),
+            false => Presentation::Text,
         };
         MadeInvite {
             presentation,

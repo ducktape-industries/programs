@@ -332,9 +332,9 @@ fn made_invite(
     let copy =
         cx.listener(|v: &mut Members, _: &ClickEvent, _, cx| v.give_invite(GiveBy::Clipboard, cx));
     let is_going = device.withdraws(&made.invite.key);
-    let (label, preview) = match &made.presentation {
-        Presentation::Link { preview, .. } => (say!(copy_invite_link), *preview),
-        Presentation::Text => (say!(copy_invite), None),
+    let (label, id, code) = match &made.presentation {
+        Presentation::Link(code) => (say!(copy_invite_link), "invites/device/link", code.as_ref()),
+        Presentation::Text => (say!(copy_invite), "invites/device/text", None),
     };
     let copy = design::button(COPY, label, ladder, theme, copy)
         .kind(design::Kind::Primary)
@@ -355,21 +355,33 @@ fn made_invite(
                 .enabled(!is_going);
             actions.child(share)
         });
-    let preview = preview.map(|address| {
+    let code = code.map(|code| {
         div()
-            .id("invites/device/link")
-            .font_family(design::fonts::FAMILY_MONO)
-            .text_type(ladder.secondary)
-            .text_color(theme.muted)
-            .child(address)
+            .flex()
+            .justify_center()
+            .pt(space::XS)
+            .child(code.drawn(
+                "invites/device/code",
+                say!(invite_as_qr_code),
+                px(side(DEVICE_INVITE_CODE, cx)),
+            ))
     });
-    let give = div()
-        .flex()
-        .flex_col()
-        .items_center()
-        .gap(space::XS)
-        .children(preview)
-        .child(actions);
+    let text = design::mono(made.invite.text.clone())
+        .text_type(ladder.secondary)
+        .whitespace_normal();
+    let scroll = div()
+        .id(id)
+        .w_full()
+        .min_w_0()
+        .max_h(ladder.secondary.line_h() * 8.)
+        .overflow_y_scroll()
+        .child(text);
+    let panel = div()
+        .p(space::SM)
+        .bg(theme.surface)
+        .border_1()
+        .border_color(theme.border)
+        .child(scroll);
     let (day, clock) = day(made.until, cx);
     let until = say!(works_until_once, day, clock);
     let until = title("invites/device/until", until, ladder, theme);
@@ -390,34 +402,14 @@ fn made_invite(
             .text_color(theme.danger)
             .motion(view::design::arrives())
     });
-    let shown = match &made.presentation {
-        Presentation::Link {
-            code: Some(code), ..
-        } => div().flex().justify_center().child(code.drawn(
-            "invites/device/code",
-            say!(invite_as_qr_code),
-            px(side(DEVICE_INVITE_CODE, cx)),
-        )),
-        Presentation::Link { code: None, .. } => div(),
-        Presentation::Text => div().child(
-            div()
-                .id("invites/device/text")
-                .p(space::LG)
-                .bg(theme.surface)
-                .border_1()
-                .border_color(theme.border)
-                .font_family(design::fonts::FAMILY_MONO)
-                .text_type(design::text::SECONDARY)
-                .child(made.invite.text.clone()),
-        ),
-    };
     column("invites/device/made")
         .child(until)
         .child(first)
         .children(reading)
         .children(download)
-        .child(shown.pt(space::XS))
-        .child(give)
+        .children(code)
+        .child(panel)
+        .child(actions)
         .children(refused)
 }
 

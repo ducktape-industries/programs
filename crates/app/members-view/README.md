@@ -96,13 +96,14 @@ new member can read even what was shared before they joined. It leaves this out 
 `follow_publisher` has read the site this network sends people to (profile, “Say where people here get
 Ducktape”). Neither goes in the code or the copy: Ducktape opens the link on its own.
 
-The link preview shows only the kind of link, never any of its contents. Copy invite link copies
-the whole link, even if it is too long for a QR code. A phone listing `host.share_text` offers Share
-beside Copy. Only that press gives the phone’s chooser the same whole invite, never the shortened preview.
+The card shows the whole link in a code box below the QR code, or on its own if it is too long for a QR code.
+It wraps to the width of the card and scrolls inside the box after eight lines. Copy invite link copies the
+original text without line breaks added. A phone listing `host.share_text` offers Share beside Copy.
+Only that press gives the phone’s chooser the same whole invite.
 The view gets no recipient or delivery report. Withdraw invite disables both actions while the write is out.
 Invite someone else returns to the lifetime choice. Closing the card drops its secret and its pending
 reads. Even if a write lands after the card closed, its code never appears in a later card.
-The code goes once identity's `UnusedInvite` query answers none, which is a device having come in
+The link and code go once identity's `UnusedInvite` query answers none, which is a device having come in
 with it or a withdraw elsewhere, or once the chain's time (`ChainHeads`) is past its end: identity goes on
 answering one that ran out, so the card never says of it that somebody came in.
 A host whose text is no link shows that text instead of the code. Where the network names no server

@@ -1,5 +1,5 @@
 //! The members view's screens for the design canvas: the roster, one member, the roster loading,
-//! empty and refused, and the phone invitation card.
+//! empty and refused, and the invitation card.
 use super::*;
 use view::testing::{Screen, export_screens};
 
@@ -36,7 +36,7 @@ fn open(state: &str) -> TestAppContext {
         }
         "invite" => {
             let mut cx = own::opened("invites", true, |cx| {
-                drop(invites::made_by_maya(cx, invites::LINK))
+                drop(invites::made_by_maya(cx, invites::LONG_LINK))
             });
             own::tap(&mut cx, "invites/device/button");
             cx
@@ -65,7 +65,7 @@ const fn screen(name: &'static str, state: &'static str, touch: bool) -> Screen 
     }
 }
 
-const SCREENS: [Screen; 8] = [
+const SCREENS: [Screen; 9] = [
     screen("desktop-roster", "roster", false),
     screen("desktop-member", "member", false),
     screen("desktop-loading", "loading", false),
@@ -73,6 +73,10 @@ const SCREENS: [Screen; 8] = [
     screen("desktop-refused", "refused", false),
     screen("phone-roster", "roster", true),
     screen("phone-member", "member", true),
+    Screen {
+        height: 1000,
+        ..screen("desktop-invite", "invite", false)
+    },
     Screen {
         height: 2400,
         ..screen("phone-invite", "invite", true)
