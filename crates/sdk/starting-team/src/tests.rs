@@ -297,7 +297,7 @@ fn chief_opens_with_the_same_script_in_every_language() {
     let english = says(&[], Some(LIST), true);
     assert!(english.starts_with("Hi <@4>, I'm chief"), "{english}");
     assert!(
-        english.contains("what do you do, and what do you use"),
+        english.ends_with("If you'd like to bring your work over, I can help with that too."),
         "{english}"
     );
     assert_eq!(says(&["ja", "en"], Some(LIST), true), english);

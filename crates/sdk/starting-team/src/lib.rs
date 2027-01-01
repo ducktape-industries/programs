@@ -487,9 +487,8 @@ pub fn first_words(founder: u64, list: Option<String>, builds: bool) -> String {
          tech builds what you ask for and tells you there how it goes. reviewer gives each change a \
          second look before it goes live. You can mention any of us in any channel.\n\n\
          {list}What would you like to make first? For example:\n\n{ideas}\n\n\
-         If nothing comes to mind, just tell me two things: what do you do, and what do you use for it \
-         now, like a spreadsheet, Notion or a group chat? I'll say what's worth making first, and help \
-         you bring over what you already have."
+         Or tell me a little about what you do and what you use now, like a spreadsheet, Notion or a \
+         group chat. If you'd like to bring your work over, I can help with that too."
     )
 }
 

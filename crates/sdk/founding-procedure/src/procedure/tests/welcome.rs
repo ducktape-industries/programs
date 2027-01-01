@@ -26,7 +26,7 @@ fn chiefs_first_message_stands_in_founders_with_the_list_before_chief_manages_it
         "{text}"
     );
     let asks = text.lines().last().unwrap_or_default();
-    assert!(asks.contains("what do you do"), "{asks}");
+    assert!(asks.contains("what you do and what you use now"), "{asks}");
     let sent = fake.sent.borrow();
     let speaks = format!("{} SpeakFor", harness::PROGRAM);
     let after = sent.iter().skip_while(|op| **op != speaks).skip(1);
