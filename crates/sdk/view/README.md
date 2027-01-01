@@ -2748,7 +2748,9 @@ part is `view::Visits`, one field of its state:
   reader's first press is then a visit over the page they pressed it on. A view opening on its root
   sends nothing by it: the host reads a view that has named no place as on its root, so a link into a
   view just opened has no root under it. A view opening elsewhere (its state restored) says where it
-  stands with a `Replace`.
+  stands with a `Replace`. What the host never says of a page, how deep a link landed the view, goes
+  in the snapshot with it (`$landing`), so the instance that takes over, after new code or after the
+  app started its views again, leaves Back there to the window as the last one did.
 - **Say how the reader arrived**, before that settle: `routed()` when `host.route` or a link
   followed inside the view brought them (a visit even to the place already shown);
   `returned()` when `host.return` did; `replaces()` when the view popped a page, closed the

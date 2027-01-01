@@ -58,6 +58,7 @@ pub(crate) struct AppState {
     pub dirty: Cell<bool>,
     /// The chain's time, as the view last heard it.
     pub time: Cell<Option<u64>>,
+    pub landing: Cell<Option<crate::snapshot::Landing>>,
     pub alive: Cell<bool>,
     pub globals: RefCell<Rc<Globals>>,
     pub uniform_lists: crate::element::UniformLists,
@@ -199,6 +200,7 @@ impl App {
                 events: Default::default(),
                 dirty: Cell::new(true),
                 time: Cell::new(None),
+                landing: Cell::default(),
                 alive: Cell::new(true),
                 globals: RefCell::new(globals),
                 uniform_lists: Default::default(),

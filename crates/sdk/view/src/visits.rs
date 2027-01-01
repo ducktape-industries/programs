@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use crate::design::{self, Ladder};
 use crate::methods::{HostBefore, HostNavigate, HostReturn, HostRoute, Method, Navigation};
 use crate::prelude::Theme;
+use crate::snapshot::Landing;
 use crate::{ClickEvent, Context, Div, View, Window};
 
 /// Where a view stands: the page it shows, how many pages that is over its root, and how the page
@@ -93,6 +94,8 @@ pub struct Visits {
     opened_on: Option<Stands>,
     unsent: Vec<Navigation>,
     nowhere: Option<String>,
+    /// Made by [`Visits::follow`]: one a view holds before that has nothing to keep.
+    follows: bool,
 }
 
 enum Arriving {
@@ -104,7 +107,8 @@ enum Arriving {
 
 impl Visits {
     /// The history of a view that opens where it `stands`: the reader's first step from there is a
-    /// visit over it.
+    /// visit over it. A view that goes on from another instance's state stands on a page a link
+    /// landed on as that one did, so Back there still leads where it led.
     #[must_use]
     pub fn follow<V: View>(
         cx: &mut Context<V>,
@@ -127,6 +131,7 @@ impl Visits {
                         .follow::<HostBefore>((), move |view, before, cx| match before {
                             Ok(before) => {
                                 of(view).before = Some(before);
+                                of(view).keeps_landing(cx);
                                 cx.notify();
                             }
                             Err(refusal) => cx.log_refused("whether a visit is before", &refusal),
@@ -146,10 +151,21 @@ impl Visits {
             });
         })
         .detach();
+        let Landing { landed, before } = cx.inner.landing.get().unwrap_or_default();
         Self {
             depth: stands.depth,
             opened_on: Some(stands),
+            landed,
+            before,
+            follows: true,
             ..Self::default()
+        }
+    }
+
+    fn keeps_landing<V: 'static>(&self, cx: &Context<V>) {
+        let (landed, before) = (self.landed, self.before);
+        if self.follows {
+            cx.inner.landing.set(Some(Landing { landed, before }));
         }
     }
 
@@ -315,6 +331,7 @@ impl Visits {
             (Some(step), None) => self.unsent.push(step),
             (Some(_), Some(false)) | (None, _) => {}
         }
+        self.keeps_landing(cx);
     }
 
     pub fn pops(&self, depth: usize) -> bool {
@@ -395,6 +412,8 @@ mod tests {
         const NAME: &'static str = "Shelf";
         const CAPABILITIES: &'static [Capability] = &[Capability::Host];
         fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+            // As a view that opens again what it kept, which settles before it follows.
+            self.settle(cx);
             self.visits = Visits::follow(
                 cx,
                 self.where_it_stands(),
@@ -827,6 +846,23 @@ mod tests {
         view.read(|shelf| assert_eq!(shelf.open, ["a"]));
         assert_eq!(steps(&cx).last(), Some(&Navigation::Replace(place("a"))));
         assert_eq!(cx.back_handler(), None, "Back from there is the window's");
+    }
+
+    #[test]
+    fn the_instance_that_goes_on_from_a_landed_page_leaves_back_there_to_the_window() {
+        let (mut cx, _view) = opened();
+        a_visit_is_before(&mut cx, true);
+        route(&mut cx, "a");
+        let kept = cx.snapshot().unwrap();
+        let mut next = TestAppContext::new();
+        let view = next.restore::<Shelf>(&kept).unwrap();
+        next.run_until_parked();
+        let is_landed = || view.read(|shelf| shelf.visits.landed_on(1));
+        assert!(is_landed(), "before the host says anything of this window");
+        assert_eq!(next.back_handler(), None, "not the view's own pop");
+        a_visit_is_before(&mut next, false);
+        assert!(!is_landed(), "the host's word stands over what was kept");
+        assert!(next.back_handler().is_some());
     }
 
     fn a_visit_is_before(cx: &mut TestAppContext, before: bool) {

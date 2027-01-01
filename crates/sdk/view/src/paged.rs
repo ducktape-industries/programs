@@ -987,6 +987,7 @@ mod tests {
             answers,
             time: None,
             words: None,
+            landing: None,
         };
         let state = crate::snapshot::remembering(view, &remembered).unwrap();
         let mut cx = TestAppContext::new();

@@ -781,6 +781,10 @@ fn a_link_stays_alone_as_history_arrives_and_after_a_restore() {
     assert!(shows_task(&cx));
     assert!(cx.find("tasks-list").is_none());
     press(&mut cx, "task-page-back");
+    let back = view::methods::Navigation::Back;
+    assert_eq!(last_step(&cx), Some(back), "Back is still the window's");
+    assert!(cx.find("tasks-list").is_none());
+    press(&mut cx, "task-page-list");
     assert!(cx.find("tasks-list").is_some());
 }
 
