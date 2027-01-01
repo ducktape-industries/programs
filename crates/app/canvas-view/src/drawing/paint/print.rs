@@ -59,10 +59,11 @@ pub struct Sight {
 }
 
 impl Sight {
-    /// What of a picture over `whole` is made, and nothing where that is out of sight. Each other part
-    /// is another picture to the app, so what was made of it `before` is kept while it shows all that
-    /// is seen and is not too large.
-    fn part(self, whole: Reach, before: Option<Reach>) -> Option<Reach> {
+    /// What of a picture is made, and nothing where that is out of sight. Each other part is another
+    /// picture to the app, so what was made of it `before` is kept while it shows all that is seen and
+    /// is not too large.
+    fn part(self, written: &Written, before: Option<Reach>) -> Option<Reach> {
+        let whole = written.reach;
         let [wide, high] = self.area.size();
         if is_small(whole.size(), [wide, high]) {
             return Some(whole);
@@ -72,7 +73,10 @@ impl Sight {
         // that. So a square that stays below one by a turn of the wheel costs least.
         let pixels = (far * self.scale * 1.25).log2().ceil().exp2() / 1.13;
         let most = pixels / self.scale;
-        let square = |side: f32| whole.and(self.area.square(side.min(most)));
+        let square = |side: f32| {
+            let part = whole.and(self.area.square(side.min(most)))?;
+            Some(written.roomy(part, most))
+        };
         // A pan or a zoom out goes on the way that left the one before behind.
         let ahead = square(far * 1.5)?;
         let needed = whole.and(self.area).unwrap_or(ahead);
@@ -112,10 +116,9 @@ impl Print {
         let is_alike =
             |last: &&Print| Rc::ptr_eq(&last.written, written) || last.written == *written;
         let alike = last.filter(is_alike);
-        let whole = written.reach;
         let shows = match sight {
-            Some(sight) => sight.part(whole, alike.map(|last| last.shows))?,
-            None => whole,
+            Some(sight) => sight.part(written, alike.map(|last| last.shows))?,
+            None => written.reach,
         };
         let finest = sight.map_or(f32::INFINITY, |sight| sight.finest(shows));
         let scale = sight.map_or(1., |sight| sight.scale);

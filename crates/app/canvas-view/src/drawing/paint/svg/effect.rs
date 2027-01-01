@@ -30,13 +30,23 @@ pub(super) struct Filter {
 }
 
 impl Filter {
-    /// The filter for a picture of what is in `shows`, parts of which are seen once more from as far
-    /// as `beyond`.
-    pub fn write(&self, shows: Reach, beyond: f32, file: &mut String) {
-        let needs = shows.out(self.looks + beyond);
-        let seen = { self.stands.inverse() }.and_then(|back| needs.placed(&back).and(self.over));
+    /// What of it a picture needs, and nothing where that is none of it.
+    fn needed(&self, seen: &Seen) -> Option<Reach> {
+        let needs = seen.from(self.looks).placed(&self.stands.inverse()?);
+        needs.and(self.over)
+    }
+
+    /// How far past the picture that goes.
+    pub fn past(&self, seen: &Seen) -> f32 {
+        let needed = self.needed(seen);
+        needed.map_or(0., |needed| needed.placed(&self.stands).past(seen.shows))
+    }
+
+    /// The filter for a picture.
+    pub fn write(&self, seen: &Seen, file: &mut String) {
         let [left, top, ..] = self.over.0;
-        let over = seen.unwrap_or(Reach([left, top, left + NOWHERE, top + NOWHERE]));
+        let nowhere = Reach([left, top, left + NOWHERE, top + NOWHERE]);
+        let over = self.needed(seen).unwrap_or(nowhere);
         let _ = write!(
             file,
             r#"<filter id="{}" filterUnits="userSpaceOnUse" {} color-interpolation-filters="sRGB">{}</filter>"#,
@@ -520,16 +530,22 @@ impl Page<'_> {
             return None;
         }
         let looks = spreads(blur);
-        let clip = self.clip(edge);
+        let far = most(blur) * SPREAD;
         // One that grows is of no more than what lies behind the box itself.
         let under = match blur {
             FeBlur::Gaussian(_) => UNDER.to_owned(),
-            FeBlur::Progressive(_) => format!("<g {clip}>{UNDER}</g>"),
+            FeBlur::Progressive(_) => {
+                // All of that, also where the picture shows a part of the box.
+                self.beyond += far * layer::scale(&self.space);
+                let clip = self.seen_from(far, |page| page.clip(edge, None));
+                format!("<g {clip}>{UNDER}</g>")
+            }
         };
         let over = edge.reach.out(looks);
-        let blurred = self.filtered(&under, over, looks, |page, turn, over| {
+        let blurred = self.filtered(&under, over, far, |page, turn, over| {
             page.blur(blur, bounds, turn, over)
         });
+        let clip = self.clip(edge, Some(over));
         Some(Piece::through(
             format!("<g {clip}>{blurred}</g>"),
             edge.element(r##"fill="#fff""##),
@@ -552,7 +568,7 @@ impl Page<'_> {
         let pictures = &self.painter.drawing.pictures;
         let lens = pictures.lens(glass, size, radii, &turn)?;
         let looks = bends(glass);
-        let clip = self.clip(edge);
+        let clip = self.clip(edge, Some(Reach::from(bounds)));
         // The app bends light by what a map says times how large a unit is, twice. So a unit of the
         // filter is as far as light is bent at most, and the map says how much of that.
         let far = lens.far;
@@ -565,12 +581,15 @@ impl Page<'_> {
             .placed(&grown(1. / far));
         let back = turn.inverse()?;
         let stands = self.space.compose(&back).compose(&grown(far));
-        let mut what = String::new();
-        let mut source = "SourceGraphic";
+        // The app ends where it is to bend a layer that it cut, since that is smaller than the filter.
+        // Laid over nothing it is as large.
+        let mut what =
+            r#"<feMerge result="under"><feMergeNode in="SourceGraphic"/></feMerge>"#.to_owned();
+        let mut source = "under";
         if glass.blur_radius > 0.5 {
             let _ = write!(
                 what,
-                r#"<feGaussianBlur stdDeviation="{}" result="blurred"/>"#,
+                r#"<feGaussianBlur in="under" stdDeviation="{}" result="blurred"/>"#,
                 glass.blur_radius / far
             );
             source = "blurred";

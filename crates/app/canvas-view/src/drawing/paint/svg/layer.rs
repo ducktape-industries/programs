@@ -16,6 +16,90 @@ const MOST: usize = 64;
 const SOLID: &str =
     r#"<feComponentTransfer><feFuncA type="linear" slope="255"/></feComponentTransfer>"#;
 
+/// What the element of a layer has where it may say how much of the layer is needed, before the
+/// number of its [`Near`]. No word of a canvas has it, as `<` is written another way there.
+const NEAR: &str = "<near ";
+
+/// What a picture shows of what is written.
+pub(super) struct Seen {
+    pub shows: Reach,
+    /// How far off a part of it may be shown once more.
+    pub beyond: f32,
+    /// How far past it anything is looked for at most.
+    pub most: f32,
+}
+
+impl Seen {
+    /// Where all is that has a part in it, for what looks at as much as `looks` past itself.
+    pub fn from(&self, looks: f32) -> Reach {
+        self.shows.out((looks + self.beyond).min(self.most))
+    }
+}
+
+/// How much of a layer is needed. The app makes one as large as all that is in it, in sight or not,
+/// but cuts it past three times the size of the picture from where the layer round it begins. So
+/// where several that begin far off stand in each other, it would cut off what is in sight.
+#[derive(PartialEq)]
+pub(super) struct Near {
+    /// The space its element is in.
+    stands: AffineTransform,
+    /// All that is in it, where that is known.
+    holds: Option<Reach>,
+    /// What its element lets through.
+    leaves: Reach,
+    /// How far past what is seen of it what is round it looks.
+    looks: f32,
+}
+
+impl Near {
+    /// What of it is needed: all of it, a part, or nothing.
+    fn needed(&self, seen: &Seen) -> Option<Reach> {
+        let needs = seen
+            .from(self.looks + MARGIN)
+            .placed(&self.stands.inverse()?);
+        let all = self.holds.filter(|holds| needs.holds(*holds, 0.));
+        all.or_else(|| needs.and(self.leaves.out(MARGIN)))
+    }
+
+    /// How far past the picture that goes.
+    pub fn past(&self, seen: &Seen) -> f32 {
+        let needed = self.needed(seen);
+        needed.map_or(0., |needed| needed.placed(&self.stands).past(seen.shows))
+    }
+
+    /// What its element says for a picture, and the filter that names.
+    fn write(&self, at: usize, seen: &Seen, file: &mut String) -> String {
+        let Some(needed) = self.needed(seen) else {
+            return r#" display="none""#.to_owned();
+        };
+        if self.holds == Some(needed) {
+            return String::new();
+        }
+        let _ = write!(
+            file,
+            r#"<filter id="near{at}" filterUnits="userSpaceOnUse" {} color-interpolation-filters="sRGB"><feOffset/></filter>"#,
+            needed.said()
+        );
+        format!(r#" filter="url(#near{at})""#)
+    }
+}
+
+/// `words` with each layer of them as near as a picture needs it.
+pub(super) fn put_near(words: &str, nears: &[Near], seen: &Seen, file: &mut String) {
+    let said = { nears.iter().enumerate() }.map(|(at, near)| near.write(at, seen, file));
+    let said: Vec<String> = said.collect();
+    let mut parts = words.split(NEAR);
+    file.push_str(parts.next().unwrap_or_default());
+    for part in parts {
+        let Some((at, rest)) = part.split_once('>') else {
+            continue;
+        };
+        let near = { at.parse::<usize>().ok() }.and_then(|at| said.get(at));
+        file.push_str(near.map_or("", String::as_str));
+        file.push_str(rest);
+    }
+}
+
 /// Markup, and where it draws.
 #[derive(Clone, Default)]
 pub(super) struct Piece(Vec<Layer>);
@@ -44,6 +128,14 @@ enum Lies {
 }
 
 impl Layer {
+    /// Where all stands that it shows, its own and what is under it.
+    fn sees(&self) -> Reach {
+        match &self.lies {
+            Lies::Through { looks, .. } => self.reach.out(*looks),
+            _ => self.reach,
+        }
+    }
+
     fn within(self, element: &str) -> Self {
         let within = |markup: &str| format!("<g {element}>{markup}</g>");
         Layer {
@@ -85,6 +177,12 @@ impl Piece {
         reaches.reduce(Reach::or).unwrap_or(Reach([0.; 4]))
     }
 
+    /// Where all stands that it shows, its own and what is under it.
+    pub fn sees(&self) -> Reach {
+        let all = self.0.iter().map(Layer::sees);
+        all.reduce(Reach::or).unwrap_or(Reach([0.; 4]))
+    }
+
     /// Whether it looks the same whatever is under it.
     pub fn is_plain(&self) -> bool {
         self.0.iter().all(|layer| matches!(layer.lies, Lies::Over))
@@ -112,16 +210,6 @@ impl Piece {
             }
         }
         Some(all)
-    }
-
-    /// Each layer of it as `faint` as that.
-    pub fn faded(self, faint: f32) -> Self {
-        if faint >= 1. {
-            return self;
-        }
-        let element = format!(r#"opacity="{faint}""#);
-        let layers = self.0.into_iter().map(|layer| layer.within(&element));
-        Piece(layers.collect())
     }
 
     /// The same in the space it is `placed` in.
@@ -153,11 +241,36 @@ impl Piece {
 }
 
 impl Page<'_> {
+    /// What an element that makes a layer says besides, for the layer to be no larger than what is seen
+    /// of it. All that is in it is `holds`, if that is known, and it lets through what is in `leaves`.
+    pub fn near(&mut self, holds: Option<Reach>, leaves: Reach) -> String {
+        self.nears.push(Near {
+            stands: self.space,
+            holds,
+            leaves,
+            looks: self.around,
+        });
+        format!("{NEAR}{}>", self.nears.len() - 1)
+    }
+
+    /// Each layer of `piece` as `faint` as that.
+    pub fn each_faded(&mut self, piece: Piece, faint: f32) -> Piece {
+        if faint >= 1. {
+            return piece;
+        }
+        let reach = piece.reach();
+        let element = format!(r#"opacity="{faint}"{}"#, self.near(Some(reach), reach));
+        let layers = { piece.0.into_iter() }.map(|layer| layer.within(&element));
+        Piece(layers.collect())
+    }
+
     /// `element` round all of `piece`. What of that shows what is under it shows only what of the
     /// piece itself is.
     pub fn within(&mut self, piece: Piece, element: &str) -> Piece {
         let reach = piece.reach();
-        Piece::new(format!("<g {element}>{}</g>", self.laid(piece)), reach)
+        let near = self.near(Some(reach), reach);
+        let markup = format!("<g {element}{near}>{}</g>", self.laid(piece));
+        Piece::new(markup, reach)
     }
 
     /// `piece` as a whole mixed into what is under it.
@@ -178,6 +291,7 @@ impl Page<'_> {
         // What is under the next one: how it is drawn once more, where, and at what cost.
         let mut under: Vec<(String, Reach, usize)> = Vec::new();
         for layer in piece.0 {
+            let sees = layer.sees();
             let Layer {
                 mut markup,
                 reach,
@@ -185,7 +299,6 @@ impl Page<'_> {
             } = layer;
             let mut costs = 1;
             if let Lies::Through { from, looks, .. } = &lies {
-                let sees = reach.out(*looks);
                 let seen = under
                     .iter()
                     .filter(|(_, other, _)| other.and(sees).is_some());
@@ -204,7 +317,8 @@ impl Page<'_> {
                 markup = self.named(&markup);
             }
             if let Lies::Mixed(mode) = lies {
-                markup = format!(r#"<g style="mix-blend-mode:{mode}">{markup}</g>"#);
+                let near = self.near(Some(reach), reach);
+                markup = format!(r#"<g style="mix-blend-mode:{mode}"{near}>{markup}</g>"#);
             }
             all.push_str(&markup);
             if are_seen_again {

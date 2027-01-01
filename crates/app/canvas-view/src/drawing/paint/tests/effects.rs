@@ -7,7 +7,7 @@ use grida::cg::fe::{
 use grida::cg::types::{BlendMode, CornerSmoothing, SolidPaint};
 
 use super::*;
-use crate::drawing::LeftOut;
+use crate::drawing::{LeftOut, Reach};
 
 fn without(drawing: &Drawing) -> Vec<LeftOut> {
     Vec::from_iter(drawing.left_out(&Beneath::default()))
@@ -338,6 +338,112 @@ fn a_frame_dragged_over_another_keeps_as_many_pictures() {
     }
     // The title is the one it was, and the other is one at each step.
     assert_eq!(all.len(), 21);
+}
+
+/// The app would cut off what is in sight of layers that stand in each other and begin far off, as
+/// those of a pane far down a card in a frame do.
+#[test]
+fn a_pane_far_down_a_card_shows_each_layer_near_it() {
+    let sky = rectangle("sky", [0., 0., 400., 900.], |shape| {
+        shape.fills = across(&[CGColor::RED, CGColor::BLUE]);
+    });
+    let card = container("card", [0., 0., 400., 900.], |card| {
+        card.clip = true;
+        card.corner_radius = RectangularCornerRadius::circular(80.);
+    });
+    let pane = rectangle("pane", [300., 790., 60., 60.], |shape| {
+        shape.effects.glass = Some(FeLiquidGlass {
+            light_intensity: 0.5,
+            light_angle: 45.,
+            refraction: 1.,
+            depth: 14.,
+            dispersion: 0.5,
+            blur_radius: 2.,
+            active: true,
+        });
+    });
+    let frame = container("f", [0., 0., 400., 900.], |frame| {
+        frame.clip = true;
+        frame.fills = solid(INK);
+    });
+    let (pictures, _) = seen(&drawing_of(frame.with([card.with([sky]), pane])));
+    assert!(pictures.iter().all(|file| !file.contains("<near")));
+    let file = { pictures.iter() }.find(|file| file.contains("<feDisplacementMap"));
+    let file = file.unwrap();
+    // Only what is as large as the filter may be bent, which a layer that is cut is not.
+    assert_eq!(file.matches("SourceGraphic").count(), 1, "{file}");
+    assert!(file.contains(r#"<feMergeNode in="SourceGraphic"/>"#));
+    let element = |rest: &str| rest.split_once('>').unwrap().0.to_owned();
+    let cuts = file.split("<g clip-path=").skip(1).map(element);
+    let (near, own): (Vec<String>, Vec<String>) =
+        cuts.partition(|cut| cut.contains(r##"filter="url(#near"##));
+    assert_eq!([near.len(), own.len()], [2, 1], "{file}");
+    for filter in file.split(r#"<filter id="near"#).skip(1).map(element) {
+        for side in ["width", "height"] {
+            let (_, size) = filter.split_once(&format!(r#"{side}=""#)).unwrap();
+            let size: f32 = size.split_once('"').unwrap().0.parse().unwrap();
+            assert!(size < 150., "{filter}");
+        }
+    }
+}
+
+/// What stands in a blur is cut where the picture is small beside how far that looks. So a low bar
+/// has room round it, unless that would be more than the screen has, and then it looks less far.
+#[test]
+fn a_low_bar_has_room_for_what_its_blur_looks_at() {
+    let bar = |radius| {
+        let sky = rectangle("sky", [0., 0., 400., 900.], |shape| {
+            shape.fills = across(&[CGColor::RED, CGColor::BLUE]);
+        });
+        let bar = rectangle("bar", [50., 800., 300., 44.], |shape| {
+            let blur = FeBlur::Gaussian(FeGaussianBlur { radius });
+            shape.effects.backdrop_blur = Some(FeBackdropBlur { blur, active: true });
+        });
+        // It stands only where the blur of the bar looks.
+        let beside = rectangle("beside", [360., 800., 20., 44.], |shape| {
+            shape.fills = solid(0x102030ff);
+        });
+        let frame = container("f", [0., 0., 400., 900.], |frame| {
+            frame.clip = true;
+            frame.fills = solid(INK);
+        });
+        drawing_of(frame.with([sky, beside, bar]))
+    };
+    let side = |element: &str, side: &str| -> f32 {
+        let (_, size) = element.split_once(&format!(r#" {side}=""#)).unwrap();
+        size.split_once('"').unwrap().0.parse().unwrap()
+    };
+    let blurred = |radius| {
+        let (pictures, _) = seen(&bar(radius));
+        let blurred = { pictures.into_iter() }.find(|file| file.contains("<feGaussianBlur"));
+        let blurred = blurred.unwrap();
+        (side(&blurred, "height"), blurred.contains("#102030"))
+    };
+    assert_eq!(blurred(3.), (48., false));
+    let (high, sees_beside) = blurred(40.);
+    assert!((120. ..130.).contains(&high), "{high}");
+    assert!(sees_beside);
+
+    let drawing = bar(40.);
+    view::testing::lower::<(), _>(|_| drawing.paint(1., None, None, &Beneath::default()));
+    let prints = drawing.laid.prints.borrow();
+    let written = { prints.values() }.flat_map(|kept| &kept.written).flatten();
+    let small = Reach::from(Rectangle {
+        x: 100.,
+        y: 10.,
+        width: 20.,
+        height: 20.,
+    });
+    for written in written {
+        assert_eq!(written.roomy(small, 20.), small);
+        let file = String::from_utf8(written.file(small, 1.)).unwrap();
+        for filter in file.split("<filter ").skip(1) {
+            assert!(
+                side(filter, "width") <= 60. && side(filter, "height") <= 60.,
+                "{filter}"
+            );
+        }
+    }
 }
 
 /// A file may have any number, and what is told in steps of one that is none would never end.

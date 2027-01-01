@@ -24,7 +24,7 @@ mod layer;
 
 use effect::{Filter, Grain};
 pub use effect::{SPREAD, bends, cast_far, spreads};
-use layer::Piece;
+use layer::{Near, Piece, Seen};
 
 /// A combined shape is put together this many times as large as it is, for its bends to be as
 /// fine as they are seen close up.
@@ -42,9 +42,10 @@ pub struct Written {
     /// What is made for what is seen of it alone.
     filters: Vec<Filter>,
     grains: Vec<Grain>,
+    nears: Vec<Near>,
     /// How far off a part of it may be shown once more.
     beyond: f32,
-    /// The box it draws.
+    /// The box it draws in, with room for what its effects look at.
     pub reach: Reach,
     /// What of it stands over the picture.
     pub rest: Vec<Rest>,
@@ -58,8 +59,41 @@ pub struct Rest {
 }
 
 impl Written {
+    fn seen(&self, shows: Reach) -> Seen {
+        Seen {
+            shows,
+            beyond: self.beyond,
+            most: f32::INFINITY,
+        }
+    }
+
+    /// How long each side of a picture of it has to be for none of its layers to be cut: the app cuts
+    /// one three sides of the picture from where the layer round it begins, and both may go past the
+    /// picture.
+    fn least(&self, seen: &Seen) -> f32 {
+        let filters = self.filters.iter().map(|filter| filter.past(seen));
+        let nears = self.nears.iter().map(|near| near.past(seen));
+        let [most, next] = filters.chain(nears).fold([0_f32; 2], |[most, next], past| {
+            [most.max(past), next.max(past.min(most))]
+        });
+        (most + next) / 2.
+    }
+
+    /// `shows`, with as much round it as a picture of it needs, and no side longer than `most` for
+    /// that.
+    pub fn roomy(&self, shows: Reach, most: f32) -> Reach {
+        let least = (self.least(&self.seen(shows)) + MARGIN).min(most);
+        shows.longer(shows.size().map(|side| (least - side).max(0.) / 2.))
+    }
+
     /// The file of what of it is in `shows`, for a unit that is `scale` pixels on the screen.
     pub fn file(&self, shows: Reach, scale: f32) -> Vec<u8> {
+        let mut seen = self.seen(shows);
+        let side = shows.size()[0].min(shows.size()[1]);
+        if self.least(&seen) > side {
+            // There is no room for more, and it is better missing on all sides than on two.
+            seen.most = side;
+        }
         let [left, top, ..] = shows.0;
         let [width, height] = shows.size();
         let head = format!(
@@ -84,12 +118,12 @@ impl Written {
             file.push_str(r#""/>"#);
         }
         for filter in &self.filters {
-            filter.write(shows, self.beyond, &mut file);
+            filter.write(&seen, &mut file);
         }
         for grain in &self.grains {
             grain.write(shows, scale, &mut file);
         }
-        file.push_str(&self.words);
+        layer::put_near(&self.words, &self.nears, &seen, &mut file);
         file.into_bytes()
     }
 }
@@ -122,6 +156,7 @@ pub fn written(
         photos: Vec::new(),
         filters: Vec::new(),
         grains: Vec::new(),
+        nears: Vec::new(),
         made: 0,
         space: AffineTransform::identity(),
         around: 0.,
@@ -135,15 +170,18 @@ pub fn written(
     let written = piece.map(|piece| {
         let reach = piece.reach().out(MARGIN);
         let markup = page.laid(piece);
-        Written {
+        let mut written = Written {
             words: format!("{}</defs>{markup}</svg>", page.defs),
             photos: page.photos,
             filters: page.filters,
             grains: page.grains,
+            nears: page.nears,
             beyond: page.beyond,
             reach,
             rest: page.rest,
-        }
+        };
+        written.reach = written.roomy(reach, f32::INFINITY);
+        written
     });
     (written, lies_on)
 }
@@ -430,8 +468,8 @@ fn steps(segments: &[CanvasSegment]) -> String {
 enum Ink {
     /// What a `fill` or a `stroke` names, and how much of it is seen.
     Hue(String, f32),
-    /// What covers the shape and is cut to it.
-    Cover(String),
+    /// What covers the shape and is cut to it, and where that draws.
+    Cover(String, Reach),
 }
 
 /// The line round a shape.
@@ -512,6 +550,7 @@ struct Page<'a> {
     photos: Vec<Arc<Image>>,
     filters: Vec<Filter>,
     grains: Vec<Grain>,
+    nears: Vec<Near>,
     made: usize,
     /// The space that is written in, as it stands in the picture.
     space: AffineTransform,
@@ -592,11 +631,12 @@ impl Page<'_> {
             }
             Paint::SweepGradient(_) | Paint::DiamondGradient(_) => {
                 let picture = gradient::picture(paint, area, over.area(), gradient::FINE)?;
-                Ink::Cover(format!(
+                let markup = format!(
                     r#"<image {} preserveAspectRatio="none" href="data:image/png;base64,{}"/>"#,
                     over.said(),
                     BASE64_STANDARD.encode(picture.bytes())
-                ))
+                );
+                Ink::Cover(markup, over)
             }
             Paint::Image(paint) => return self.photo(paint, area, over),
         })
@@ -626,11 +666,9 @@ impl Page<'_> {
         });
         let image = format!(r##"<use href="#{}"{filter}/>"##, photo_named(at));
         let ImagePaintFit::Tile(tile) = &paint.fit else {
-            return Some(Ink::Cover(format!(
-                r#"<g transform="{}" opacity="{}">{image}</g>"#,
-                matrix(&placed),
-                paint.opacity
-            )));
+            let markup = format!(r#"<g transform="{}">{image}</g>"#, matrix(&placed));
+            let stands = Reach([0., 0., sides[0], sides[1]]).placed(&placed);
+            return Some(self.covering(markup, stands, paint.opacity));
         };
         let whole = matches!(tile.repeat, ImageRepeat::Repeat);
         let laid = if whole {
@@ -651,28 +689,49 @@ impl Page<'_> {
             ImageRepeat::RepeatX => Reach([seen[0], 0., seen[2], sides[1]]),
             _ => Reach([0., seen[1], sides[0], seen[3]]),
         };
-        Some(Ink::Cover(format!(
-            r#"<rect {} transform="{}" fill="url(#{name})" opacity="{}"/>"#,
+        let markup = format!(
+            r#"<rect {} transform="{}" fill="url(#{name})"/>"#,
             row.said(),
-            matrix(&placed),
-            paint.opacity
-        )))
+            matrix(&placed)
+        );
+        Some(self.covering(markup, row.placed(&placed), paint.opacity))
     }
 
-    /// The paints over each other, as far as `over`, before they are cut to a shape.
-    fn covers(&mut self, paints: &[(&Paint, Ink)], over: Reach) -> String {
-        let cover = |(paint, ink): &(&Paint, Ink)| {
-            let mixed = mixed(paint.blend_mode());
-            match ink {
-                Ink::Hue(color, seen) => format!(
-                    r#"<rect {} fill="{color}" fill-opacity="{seen}"{mixed}/>"#,
-                    over.said()
-                ),
-                Ink::Cover(markup) if mixed.is_empty() => markup.clone(),
-                Ink::Cover(markup) => format!("<g{mixed}>{markup}</g>"),
+    /// `markup` that draws in `reach` as a cover of which so much is `seen`.
+    fn covering(&mut self, markup: String, reach: Reach, seen: f32) -> Ink {
+        let markup = match seen >= 1. {
+            true => markup,
+            false => {
+                let near = self.near(Some(reach), reach);
+                format!(r#"<g opacity="{seen}"{near}>{markup}</g>"#)
             }
         };
-        paints.iter().map(cover).collect()
+        Ink::Cover(markup, reach)
+    }
+
+    /// The paints over each other, as far as `over`, before they are cut to a shape, and where they
+    /// draw.
+    fn covers(&mut self, paints: Vec<(&Paint, Ink)>, over: Reach) -> (String, Reach) {
+        let (mut all, mut whole) = (String::new(), over);
+        for (paint, ink) in paints {
+            let (markup, reach) = match ink {
+                Ink::Hue(color, seen) => {
+                    let all = over.said();
+                    let markup = format!(r#"<rect {all} fill="{color}" fill-opacity="{seen}"/>"#);
+                    (markup, over)
+                }
+                Ink::Cover(markup, reach) => (markup, reach),
+            };
+            let mixed = mixed(paint.blend_mode());
+            if mixed.is_empty() {
+                all.push_str(&markup);
+            } else {
+                let near = self.near(Some(reach), over);
+                let _ = write!(all, "<g{mixed}{near}>{markup}</g>");
+            }
+            whole = whole.or(reach);
+        }
+        (all, whole)
     }
 
     fn inks<'p>(
@@ -697,9 +756,9 @@ impl Page<'_> {
                 color = color,
                 seen = seen
             )),
-            inks => {
-                let covers = self.covers(inks, over);
-                let clip = self.clip(edge);
+            _ => {
+                let (covers, reach) = self.covers(inks, over);
+                let clip = self.clip(edge, Some(reach));
                 format!(r#"<g {clip} style="isolation:isolate">{covers}</g>"#)
             }
         };
@@ -745,8 +804,9 @@ impl Page<'_> {
                 color = color,
                 seen = seen
             )),
-            inks => {
-                let covers = self.covers(inks, reach);
+            _ => {
+                let (covers, whole) = self.covers(inks, reach);
+                let near = self.near(Some(whole), reach);
                 let line = edge.element(&as_is!(r##"{words} stroke="#fff""##, words = words));
                 let name = self.define(|name| {
                     format!(
@@ -754,13 +814,13 @@ impl Page<'_> {
                         reach.said()
                     )
                 });
-                format!(r#"<g mask="url(#{name})" style="isolation:isolate">{covers}</g>"#)
+                format!(r#"<g mask="url(#{name})" style="isolation:isolate"{near}>{covers}</g>"#)
             }
         };
         let markup = match align {
             StrokeAlign::Center => markup,
             StrokeAlign::Inside => {
-                let clip = self.clip(edge);
+                let clip = self.clip(edge, Some(reach));
                 format!("<g {clip}>{markup}</g>")
             }
             StrokeAlign::Outside => {
@@ -771,7 +831,8 @@ impl Page<'_> {
                         r##"<mask id="{name}" maskUnits="userSpaceOnUse" {all}><rect {all} fill="#fff"/>{hole}</mask>"##
                     )
                 });
-                format!(r#"<g mask="url(#{name})">{markup}</g>"#)
+                let near = self.near(Some(reach), reach);
+                format!(r#"<g mask="url(#{name})"{near}>{markup}</g>"#)
             }
         };
         let piece = Piece::new(markup, reach);
@@ -815,7 +876,7 @@ impl Page<'_> {
         let is_one = effects.needs_opacity_isolation() || !effects.noises.is_empty();
         let paint = Piece::over(paint, rounds).map(|paint| match is_one {
             true => self.faded(paint, faint),
-            false => paint.faded(faint),
+            false => self.each_faded(paint, faint),
         });
         Piece::over(Piece::over(all, paint), self.inner_shadows(edge, effects))
     }
@@ -823,10 +884,11 @@ impl Page<'_> {
     /// `piece` as a whole as `faint` as that.
     fn faded(&mut self, piece: Piece, faint: f32) -> Piece {
         match piece.is_plain() || faint >= 1. {
-            true => piece.faded(faint),
+            true => self.each_faded(piece, faint),
             false => {
                 let reach = piece.reach();
-                Piece::new(self.laid(piece), reach).faded(faint)
+                let whole = Piece::new(self.laid(piece), reach);
+                self.each_faded(whole, faint)
             }
         }
     }
@@ -1214,8 +1276,9 @@ impl Page<'_> {
                                 reach.said()
                             )
                         });
+                        let near = self.near(Some(behind.reach()), reach);
                         let behind = self.laid(behind);
-                        let markup = format!(r#"<g mask="url(#{name})">{behind}</g>"#);
+                        let markup = format!(r#"<g mask="url(#{name})"{near}>{behind}</g>"#);
                         Some(Piece::new(markup, reach))
                     })
                 }
@@ -1226,12 +1289,13 @@ impl Page<'_> {
     }
 
     fn cut(&mut self, piece: Piece, edge: &Edge) -> Option<Piece> {
-        let clip = self.clip(edge);
+        let clip = self.clip(edge, Some(piece.reach()));
         piece.cut(&clip, edge.reach)
     }
 
-    /// What cuts an element to a shape, in the element's own words.
-    fn clip(&mut self, edge: &Edge) -> String {
+    /// What cuts an element to a shape, in the element's own words. All in that is `holds`, if it is
+    /// known.
+    fn clip(&mut self, edge: &Edge, holds: Option<Reach>) -> String {
         let rule = if edge.even_odd {
             r#" clip-rule="evenodd""#
         } else {
@@ -1239,7 +1303,8 @@ impl Page<'_> {
         };
         let shapes = edge.shapes(rule);
         let name = self.define(|name| format!(r#"<clipPath id="{name}">{shapes}</clipPath>"#));
-        format!(r#"clip-path="url(#{name})""#)
+        let near = self.near(holds, edge.reach);
+        format!(r#"clip-path="url(#{name})"{near}"#)
     }
 
     /// All of the picture `nodes` are.
@@ -1270,7 +1335,7 @@ impl Page<'_> {
         if piece.is_plain() {
             return Some(piece);
         }
-        match self.under(nodes.first()?, piece.reach()) {
+        match self.under(nodes.first()?, piece.sees()) {
             Some(under) => Some(self.with_what_is_under(under, piece)),
             // What can't be told would be hidden by a picture with the rest of it.
             None => piece.without_what_is_under(),
