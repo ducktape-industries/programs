@@ -110,6 +110,13 @@ fn posting(room: &ChannelRow) -> Posting {
     }
 }
 
+/// Chat says what a room hears under its own account, which holds no seat. The room's owner chose to
+/// hear it, so that line stands whatever the post policy.
+fn is_chat(ctx: &QueryCtx, sender: &Principal) -> Result<bool, Error> {
+    let chat = identity_role::account_of(ctx, &ctx.env().program)?;
+    Ok(chat.is_some() && sender.account() == chat)
+}
+
 pub(crate) fn may_post(
     ctx: &QueryCtx,
     kind: &str,
@@ -121,7 +128,7 @@ pub(crate) fn may_post(
     }
     let room = crate::state::channel(ctx, id)?;
     let holds_a_seat = MEMBERS.has(ctx, &(room.id.clone(), sender.clone()));
-    let admitted = room.admits(sender, holds_a_seat);
+    let admitted = room.admits(sender, holds_a_seat) || is_chat(ctx, sender)?;
     let writes_to_a_peer = admitted && is_direct(&room.id);
     let Some(author) = sender.account().filter(|_| writes_to_a_peer) else {
         return Ok(admitted);

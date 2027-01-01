@@ -224,6 +224,31 @@ fn a_room_shows_what_moves_below_what_it_hears_as_its_programs_news() {
 }
 
 #[test]
+fn a_members_only_room_shows_what_it_hears_and_lets_in_no_one_else() {
+    let chain = chain();
+    let kept = Op::CreateChannel {
+        channel_id: "committee".into(),
+        name: "committee".into(),
+        post_policy: PostPolicy::MembersOnly,
+    };
+    run(&chain, ADA, &kept).unwrap();
+    run(&chain, ADA, &hear("committee", FEED, true)).unwrap();
+    announce(
+        &chain,
+        Subscriptions::Announce(moved(NIGHT, "Makers Night moved")),
+    );
+    assert_eq!(subjects(&chain, "committee"), ["Makers Night moved"]);
+
+    let bo = Query::MayPost {
+        kind: crate::discussed::ROOM.into(),
+        id: "committee".into(),
+        sender: Principal::Account(2),
+    };
+    let may: Reply = chain.query(crate::PROGRAM, &bo).unwrap();
+    assert_eq!(may, Reply::MayPost(false));
+}
+
+#[test]
 fn a_line_is_headed_by_what_its_program_calls_the_thing() {
     let chain = chain();
     run(&chain, ADA, &hear("general", FEED, true)).unwrap();

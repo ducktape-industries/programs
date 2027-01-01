@@ -244,6 +244,7 @@ An address is a link without `duck://` and the network. Name one thing, or what 
 everything below. `Hears` reads back what the room is told, and the next thing that happens there shows
 as a line with its link. It rings nobody and wakes no agent, so it is for keeping a room informed; what
 somebody must act on is a message that tags them, and what your own work waits for is a task's `Await`.
+The line is chat's own, so a members-only room shows it too, where only its owner and the seated post.
 
 ## Share a room with another network
 
