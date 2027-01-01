@@ -87,7 +87,11 @@ impl days_view::HasDays for Tasks {
 impl Tasks {
     fn opens_summary(&self) -> Option<bool> {
         let task = self.open.head()?;
-        if task.now.trim().is_empty() {
+        if crate::turns::awaits_owner(self, task) {
+            return None;
+        }
+        let folded = task.now.trim().is_empty() || self.open.speakers.failed().is_some();
+        if folded {
             return Some(false);
         }
         let names = self.accounts.names();
@@ -103,13 +107,16 @@ impl Tasks {
                 Read::Is(_) | Read::Nobody => return Some(false),
             }
         }
-        (!reading).then_some(true)
+        match reading {
+            true => self.accounts.refused().map(|_| false),
+            false => Some(true),
+        }
     }
 
     pub(crate) fn settle_summary(&mut self, cx: &mut Context<Self>) {
         if self.open.summary.is_none() {
             self.open.summary = self.opens_summary();
-            if self.open.shows_summary() {
+            if self.open.summary.is_some() {
                 cx.notify();
             }
         }

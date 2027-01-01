@@ -173,24 +173,6 @@ fn toggle(open: bool, look: &OpenedLook, cx: &mut Context<Tasks>) -> Stateful<Di
         .on_click(toggle)
 }
 
-fn says(
-    view: &Tasks,
-    task: &Head,
-    is_a_phones: bool,
-    look: &OpenedLook,
-    cx: &mut Context<Tasks>,
-) -> Div {
-    let named = (task.id, task.title.as_str());
-    div()
-        .min_w_0()
-        .flex()
-        .flex_col()
-        .gap(space::XS)
-        .child(titled(view, named, is_a_phones, look, cx))
-        .children(days(view, look, cx))
-        .children(now(view, task, look, cx))
-}
-
 fn refusal(view: &Tasks, task: &Head, look: &OpenedLook, cx: &App) -> Option<Stateful<Div>> {
     let over = matches!(task.status, Word::Done | Word::Cancelled);
     let here = over && view.details_stand(cx) == Details::Folded;
@@ -204,37 +186,54 @@ fn phone_row(view: &Tasks, look: &OpenedLook, cx: &App) -> bool {
 
 fn head(view: &Tasks, look: &OpenedLook, cx: &mut Context<Tasks>) -> Stateful<Div> {
     let is_a_phones = phone_row(view, look, cx);
-    let Some(task) = view.open.head() else {
-        return head_to_come(view, is_a_phones, look, cx);
+    let task = view.open.head();
+    let named = task.map(|task| (task.id, task.title.as_str()));
+    let called = view.opened.zip(view.open.called.as_deref());
+    let coming = || design::coming("task-reading", READING, &look.ladder, &look.theme);
+    let Some(named) = named.or(called) else {
+        let task = coming()
+            .head(design::Lead::Nothing)
+            .said(design::placeholder::ROWS);
+        return div().id("task-head").child(task.build());
+    };
+    let head = framed(is_a_phones, look).flex_none();
+    let title = div()
+        .flex_1()
+        .min_w_0()
+        .flex()
+        .flex_col()
+        .gap(space::XS)
+        .child(titled(view, named, is_a_phones, look, cx));
+    let arrow = match task {
+        Some(_) => toggle(view.open.shows_summary(), look, cx).into_any_element(),
+        None => div().flex_none().size(look.ladder.hit).into_any_element(),
+    };
+    let row = |words: Div| {
+        div()
+            .flex()
+            .items_start()
+            .gap(space::XS)
+            .child(words)
+            .child(arrow)
+    };
+    let Some((task, open)) = task.zip(view.open.summary) else {
+        let rest = coming().inset().said(design::placeholder::ROWS);
+        return head.child(row(title)).child(rest.build());
     };
     let lead = turns::leading(view, task, look, cx);
-    let row = div().flex().items_start().gap(space::XS);
-    let head = framed(is_a_phones, look).flex_none();
-    if view.open.shows_summary() {
-        let named = (task.id, task.title.as_str());
-        let lead = match lead {
-            Some(lead) => lead.flex_1().min_w_0().into_any_element(),
-            None => titled(view, named, is_a_phones, look, cx)
-                .flex_1()
-                .min_w_0()
-                .into_any_element(),
-        };
-        let row = row.child(lead).child(toggle(true, look, cx));
-        return head.child(row);
+    if open {
+        return head.child(row(title.children(lead)));
     }
-    let row = row
-        .child(says(view, task, is_a_phones, look, cx).flex_1())
-        .child(toggle(false, look, cx));
+    let preview = title
+        .children(days(view, look, cx))
+        .children(now(view, task, look, cx));
+    let row = row(preview);
     let refused = refusal(view, task, look, cx).map(|line| line.truncate());
     head.child(row).children(lead).children(refused)
 }
 
 fn body(view: &Tasks, look: &OpenedLook, cx: &mut Context<Tasks>) -> Stateful<Div> {
-    let is_a_phones = phone_row(view, look, cx);
     let rest = view.open.head().map(|task| {
-        let named = (task.id, task.title.as_str());
-        let title = turns::keeps_title_in_body(view, task)
-            .then(|| titled(view, named, is_a_phones, look, cx));
         let stages = (!task.stages.is_empty()).then(|| stages::way(task, look));
         div()
             .flex()
@@ -243,7 +242,6 @@ fn body(view: &Tasks, look: &OpenedLook, cx: &mut Context<Tasks>) -> Stateful<Di
             .px(look.sizes.side)
             .py(space::SM)
             .children(refusal(view, task, look, cx))
-            .children(title)
             .children(days(view, look, cx))
             .children(now(view, task, look, cx))
             .children(stages)
@@ -260,23 +258,6 @@ fn body(view: &Tasks, look: &OpenedLook, cx: &mut Context<Tasks>) -> Stateful<Di
             .min_h(look.ladder.hit)
             .overflow_y_scroll(),
     }
-}
-
-fn head_to_come(
-    view: &Tasks,
-    is_a_phones: bool,
-    look: &OpenedLook,
-    cx: &mut Context<Tasks>,
-) -> Stateful<Div> {
-    let task = design::coming("task-reading", READING, &look.ladder, &look.theme);
-    let Some(named) = view.opened.zip(view.open.called.as_deref()) else {
-        let task = task.head(design::Lead::Nothing);
-        let task = task.said(design::placeholder::ROWS);
-        return div().id("task-head").child(task.build());
-    };
-    framed(is_a_phones, look)
-        .child(titled(view, named, is_a_phones, look, cx))
-        .child(task.inset().said(design::placeholder::ROWS).build())
 }
 
 fn framed(is_a_phones: bool, look: &OpenedLook) -> Stateful<Div> {

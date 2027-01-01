@@ -151,6 +151,11 @@ fn is_read(view: &Tasks, account: u64) -> bool {
     !matches!(view.accounts.names().read(account), Read::Coming)
 }
 
+pub(crate) fn awaits_owner(view: &Tasks, task: &Head) -> bool {
+    let unread = task.owner.is_some_and(|owner| !is_read(view, owner));
+    unread && view.accounts.refused().is_none()
+}
+
 fn helped(view: &Tasks, task: &Head) -> Vec<Helped> {
     let mut helpers = Vec::new();
     let mut add = |agent, said: &str, opens, is_coming: bool| {
@@ -260,20 +265,20 @@ pub(crate) fn at_the_end(view: &Tasks, task: &Head) -> AtTheEnd {
     }
 }
 
-pub(crate) fn keeps_title_in_body(view: &Tasks, task: &Head) -> bool {
-    agent(view, task).is_none() || !in_the_flow(&owner(view, task))
-}
-
 pub(crate) fn leading(
     view: &Tasks,
     task: &Head,
     look: &OpenedLook,
     cx: &mut Context<Tasks>,
 ) -> Option<Stateful<Div>> {
-    if !keeps_title_in_body(view, task) {
+    if awaits_owner(view, task) {
         return None;
     }
     let turn = owner(view, task);
+    let below = in_the_flow(&turn) && agent(view, task).is_some();
+    if below {
+        return None;
+    }
     let lead = cell(view, &turn, look, cx);
     let next = next(view, task, look, cx);
     Some(

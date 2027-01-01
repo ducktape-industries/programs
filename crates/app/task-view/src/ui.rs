@@ -11,7 +11,7 @@ use view::{Div, FontWeight, Memo, Rems, Stateful};
 use working_view::asks::{Asks, asks};
 use working_view::lists::{Look, Sizes, is_wide};
 
-use crate::laid::{Key, Line};
+use crate::laid::{Fold, Key, Line};
 use crate::list::{Began, List, PutAway};
 use crate::measures::{Opened, OpenedLook};
 use crate::panes::{Details, Panes};
@@ -67,6 +67,7 @@ fn head(
     view: &List,
     word: Word,
     place: usize,
+    fold: Fold,
     first: bool,
     painting: &Painting,
     cx: &mut Context<List>,
@@ -74,13 +75,12 @@ fn head(
     let id = Section::Of(word).named();
     let (said, beside) = section_words(word, view.count_in(word), view.beside_the_count(word));
     let (items, look) = (painting.items.clone(), painting.look);
-    let open = view.is_open(word);
     let lit = view.laid.is_lit(place);
     let deps = (
         said.clone(),
         beside.clone(),
         first,
-        open,
+        fold,
         lit,
         items.kept(place),
         look.sizes,
@@ -97,6 +97,17 @@ fn head(
             None => said.clone(),
         };
         let words = head_words(said.clone(), more, CLOSED.contains(&word), &look);
+        let arrow = match fold {
+            Fold::Reading => design::spinner_sized(
+                "section-reading",
+                say!(reading),
+                ladder.icon_row,
+                theme.muted,
+            ),
+            Fold::Shut | Fold::Open => {
+                design::fold_mark(fold == Fold::Open, ladder.icon_row).text_color(theme.muted)
+            }
+        };
         let raised = theme.surface;
         let line = div()
             .id(format!("section-{id}"))
@@ -113,11 +124,12 @@ fn head(
             .hover(move |style| style.bg(raised))
             .when(lit, |line| line.bg(theme.hover))
             .child(words)
-            .child(design::fold_mark(open, ladder.icon_row).text_color(theme.muted));
+            .child(arrow);
         let line = items
             .item(place, design::pressed_row(line, ladder), Role::Button)
             .aria_label(label)
-            .aria_expanded(open);
+            .aria_busy(fold == Fold::Reading)
+            .aria_expanded(fold == Fold::Open);
         heading(format!("section-{id}-head"), 2)
             .flex_none()
             .when(CLOSED.first() == Some(&word), |head| head.pt(space::LG))
@@ -285,8 +297,8 @@ fn line(view: &List, at: usize, painting: &Painting, cx: &mut Context<List>) -> 
     };
     let drawn = match line {
         Line::Asks => yours(view, painting.room, look, cx).map(Stateful::into_any_element),
-        Line::Head { word, place } => {
-            Some(head(view, *word, *place, at == 0, painting, cx).into_any_element())
+        Line::Head { word, place, fold } => {
+            Some(head(view, *word, *place, *fold, at == 0, painting, cx).into_any_element())
         }
         Line::LiveHead { under_way, at_work } => {
             Some(live_head(view, *under_way, *at_work, look).into_any_element())

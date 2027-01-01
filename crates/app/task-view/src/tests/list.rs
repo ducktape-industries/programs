@@ -183,6 +183,37 @@ fn a_rule_stands_between_two_sections_and_none_under_the_pages_head() {
 }
 
 #[test]
+fn older_sections_expand_with_their_rows_and_not_with_a_page_of_empty_space() {
+    for section in ["done", "cancelled"] {
+        let mut cx = opened_with(false, false);
+        let head = format!("section-{section}");
+        let state = format!("line-state-{section}");
+        cx.host()
+            .handle_or_hold::<Asked<::task::Task>>(|query| match query {
+                Query::NewestInStatus { .. } => None,
+                query => Some(answer(query, false)),
+            });
+        press(&mut cx, &head);
+        assert!(cx.find(&state).is_none());
+        assert!(cx.find("section-cancelled").is_some());
+        assert!(cx.interactivity(&head).aria.busy);
+        assert_eq!(cx.interactivity(&head).aria.expanded, Some(false));
+        press(&mut cx, &head);
+        assert!(!cx.interactivity(&head).aria.busy);
+        press(&mut cx, &head);
+        assert!(cx.interactivity(&head).aria.busy);
+        cx.host()
+            .handle::<Asked<::task::Task>>(|query| answer(query, false));
+        cx.host().answer_held::<Asked<::task::Task>>();
+        cx.run_until_parked();
+        assert!(!cx.interactivity(&head).aria.busy);
+        assert_eq!(cx.interactivity(&head).aria.expanded, Some(true));
+        assert_eq!(cx.find(&state).is_some(), section == "cancelled");
+        assert_eq!(cx.find("older-1105").is_some(), section == "done");
+    }
+}
+
+#[test]
 fn a_line_at_the_lists_end_opens_onto_every_older_task_and_stays_open() {
     let mut cx = opened_with(false, false);
     press(&mut cx, "section-done");

@@ -113,6 +113,79 @@ fn spoken_by(cx: &TestAppContext, accounts: &'static [u64]) {
         });
 }
 
+fn wait_for_speakers(cx: &TestAppContext) {
+    cx.host()
+        .handle_or_hold::<Asked<messaging_trait::Asked>>(|query| match query {
+            messaging_trait::Query::Speakers { .. } => None,
+            query => Some(talk(query)),
+        });
+}
+
+#[test]
+fn the_first_title_has_its_last_width_and_now_comes_in_its_own_place() {
+    let title = |cx: &TestAppContext| {
+        let laid = laid_within(cx.node("task-page"), cx.styles(), PHONE);
+        laid.place("task-title").unwrap()
+    };
+    let cases: [(&'static [u64], bool); 2] = [(&[], true), (&[15], false)];
+    for (writers, open) in cases {
+        let mut cx = opened_with(false, true);
+        cx.simulate_resize(PHONE.0, PHONE.1);
+        cx.run_until_parked();
+        wait_for_speakers(&cx);
+        cx.host()
+            .handle_or_hold::<Asked<::task::Task>>(|query| match query {
+                Query::Task { .. } => None,
+                query => Some(answer(query, false)),
+            });
+        press(&mut cx, "task-1111");
+        let first = title(&cx);
+        cx.host()
+            .handle::<Asked<::task::Task>>(|query| answer(query, false));
+        cx.host().answer_held::<Asked<::task::Task>>();
+        cx.run_until_parked();
+        assert_eq!(title(&cx), first);
+        assert!(cx.find("task-now").is_none());
+        spoken_by(&cx, writers);
+        cx.host().answer_held::<Asked<messaging_trait::Asked>>();
+        cx.run_until_parked();
+        assert_eq!(title(&cx), first);
+        assert_eq!(cx.interactivity("task-summary").aria.expanded, Some(open));
+        let part = if open {
+            "task-summary-body"
+        } else {
+            "task-head"
+        };
+        assert!(holds(cx.node(part), "task-now"));
+    }
+}
+
+#[test]
+fn the_arrow_still_opens_now_before_the_speakers_come_or_if_the_read_fails() {
+    for pressed in [false, true] {
+        let mut cx = opened_with(false, false);
+        wait_for_speakers(&cx);
+        press(&mut cx, "task-1111");
+        assert!(cx.find("task-now").is_none());
+        if pressed {
+            press(&mut cx, "task-summary");
+            assert!(holds(cx.node("task-summary-body"), "task-now"));
+        }
+        cx.host()
+            .handle::<Asked<messaging_trait::Asked>>(|query| match query {
+                messaging_trait::Query::Speakers { .. } => Err(Error::new("unavailable", "Away")),
+                query => talk(query),
+            });
+        cx.host().answer_held::<Asked<messaging_trait::Asked>>();
+        cx.run_until_parked();
+        assert_eq!(
+            cx.interactivity("task-summary").aria.expanded,
+            Some(pressed)
+        );
+        assert!(cx.find("task-now").is_some());
+    }
+}
+
 #[test]
 fn notices_and_the_owners_words_leave_now_open_until_the_reader_folds_it() {
     for touch in [false, true] {
@@ -298,7 +371,9 @@ fn the_touch_title_and_details_follow_the_list_in_and_out_of_the_window() {
     let mut cx = opened_with(false, true);
     cx.simulate_resize(PHONE.0, PHONE.1);
     press(&mut cx, "task-1111");
-    for header in ["task-head", "task-summary-body"] {
+    for open in [false, true] {
+        let header = "task-head";
+        assert_eq!(cx.interactivity("task-summary").aria.expanded, Some(open));
         cx.simulate_resize(1600., 900.);
         cx.run_until_parked();
         assert!(cx.find("tasks-list").is_some());

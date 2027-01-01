@@ -148,6 +148,35 @@ fn end(cx: &TestAppContext) -> conversation::frame::AtTheEnd {
 }
 
 #[test]
+fn an_unread_agent_never_takes_a_row_above_the_conversation() {
+    for now in ["", SAID_NOW] {
+        let mut cx = opened_with(false, true);
+        cx.host().never::<Asked<identity_role::Contract>>();
+        cx.host()
+            .handle::<Asked<::task::Task>>(move |query| match query {
+                Query::Task { task: TASK } => {
+                    let mut task = row(TASK, "Payment words", Status::Active, now, 90 * DAY);
+                    task.owner = Some(75);
+                    Ok(Reply::Task(Some(task)))
+                }
+                query => answer(query, false),
+            });
+        route(&mut cx, &TASK.to_string());
+        assert!(cx.find("task-turns").is_none());
+        assert!(cx.find("task-now").is_none());
+        press(&mut cx, "task-summary");
+        assert!(cx.find("task-turns").is_none());
+        assert_eq!(cx.find("task-now").is_some(), !now.is_empty());
+        people(&cx);
+        cx.host().answer_held::<Asked<identity_role::Contract>>();
+        cx.run_until_parked();
+        assert!(cx.find("task-turns").is_none());
+        assert_eq!(end(&cx).first.unwrap().agent, 75);
+        assert_eq!(cx.interactivity("task-summary").aria.expanded, Some(true));
+    }
+}
+
+#[test]
 fn the_frame_gets_all_the_sessions_and_who_leads_but_no_copy_of_any_turn() {
     for touch in [false, true] {
         let here = |agent| (agent, ::task::resource(TASK));

@@ -11,6 +11,14 @@ use crate::list::{List, Listing};
 use crate::sections::{CLOSED, OPEN, Section};
 use crate::{Row, Word};
 
+/// What stands under a status heading in this layout.
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub(crate) enum Fold {
+    Shut,
+    Reading,
+    Open,
+}
+
 /// A line of the list, with its place if the arrows walk it.
 #[derive(Clone)]
 pub(crate) enum Line {
@@ -18,6 +26,7 @@ pub(crate) enum Line {
     Head {
         word: Word,
         place: usize,
+        fold: Fold,
     },
     LiveHead {
         under_way: Option<u64>,
@@ -185,9 +194,9 @@ impl Laying {
         place
     }
 
-    fn head(&mut self, word: Word) {
+    fn head(&mut self, word: Word, fold: Fold) {
         let place = self.next_place();
-        self.lines.push(Line::Head { word, place });
+        self.lines.push(Line::Head { word, place, fold });
     }
 
     fn task(&mut self, section: Section, row: &Rc<Row>, since: u64) {
@@ -274,15 +283,23 @@ impl List {
     }
 
     fn lay_section(&self, word: Word, laying: &mut Laying) {
-        laying.head(word);
-        if !self.is_open(word) {
+        let listing = self.section(word);
+        let first_page =
+            CLOSED.contains(&word) && listing.is_some_and(|list| list.pages.is_loading());
+        let fold = match self.is_open(word) {
+            false => Fold::Shut,
+            true if first_page => Fold::Reading,
+            true => Fold::Open,
+        };
+        laying.head(word, fold);
+        if fold != Fold::Open {
             return;
         }
         let says_nothing = word == Word::Active && self.count_in(word) == Some(0);
         if says_nothing {
             return;
         }
-        if let Some(listing) = self.section(word) {
+        if let Some(listing) = listing {
             let is_yours = |row: &&Rc<Row>| word == Word::Waiting && self.yours.has(row.id);
             let rows = listing.pages.rows().iter().filter(|row| !is_yours(row));
             laying.listing(Section::Of(word), listing, rows);
