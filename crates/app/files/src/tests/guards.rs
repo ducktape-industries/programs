@@ -520,6 +520,7 @@ fn a_file_beneath_a_chat_message_is_also_the_programs_its_uploader_named_to_take
     let written = policy(&chain, one);
     assert_eq!(written.owner, ownership::Party::Account(1));
     assert_eq!(written.write, ownership::Writers::Listed(vec![talk]));
+    assert_eq!(written.name, ownership::APPS_POLICY);
     assert_eq!(
         written.id,
         policy(&chain, two).id,

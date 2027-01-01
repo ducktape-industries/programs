@@ -206,6 +206,7 @@ ownership: walk of that index let go
 ownership: index of programs defaults name let go
 ownership: walk of defaults let go
 ownership: policies by whom they let write
+ownership: policies of apps' lists named for people
 pages: history by block
 pages: words
 pages: writers

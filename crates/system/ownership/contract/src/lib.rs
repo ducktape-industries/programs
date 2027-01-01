@@ -22,6 +22,10 @@ pub const PROGRAM: &str = "ownership";
 /// The policy of an owner's that lets anyone write, as it is called.
 pub const OPEN_POLICY: &str = "Open";
 
+/// The policy of a list that a program keeps for an owner, as it is called until its owner names it. What
+/// the program itself knows the list by is a key, which no person is shown.
+pub const APPS_POLICY: &str = "Rule set by an app";
+
 /// A named set of accounts; its manager adds and removes them and renames or hands on the group.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Group {

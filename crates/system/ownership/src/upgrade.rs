@@ -4,7 +4,7 @@ use ::program::{Error, ExecCtx};
 use moves::Move;
 
 use crate::Op;
-use crate::rules::{note_switches, note_what_they_say};
+use crate::rules::{name_lists, note_switches, note_what_they_say};
 use crate::tables::{SAYS, SAYS_NOTED, SWITCHED, SWITCHES_NOTED};
 
 pub(crate) const MOVES: &[Move] = &[
@@ -34,6 +34,7 @@ pub(crate) const MOVES: &[Move] = &[
     })
     .whole_at(SAYS_NOTED.table(), |ctx| SAYS_NOTED.begun(ctx))
     .refilling(&[SAYS.table()]),
+    Move::new("policies of apps' lists named for people", name_lists),
 ];
 
 pub(crate) fn carry_on(ctx: &ExecCtx) -> Result<(), Error> {

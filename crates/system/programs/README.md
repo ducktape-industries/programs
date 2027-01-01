@@ -2758,17 +2758,20 @@ writes. A file or link put over a folder replaces it, so it answers to every
 guard beneath it as a Remove does, and those guards go with it. A file created
 beneath a chat message has a row of its own, so it is its uploader's as their
 message is: claimed, or, where the file's meta names the program that takes it
-out with its message, recorded with `Adopt` (below).
+out with its message, recorded with `Record` (below).
 
 A claim links the new row to its creator's default policy. **A row whose writers
 that default does not say is written unclaimed**, and in the same run the program
-sends the ownership role `Adopt` with the row's key, its owner, its kind and the
-rule: `Rule::List` names the list, whom it lets write and whose policy it is, and
-every row adopted on a list of that name shares the one policy. The guard judges
-the run before what it sent is delivered, and leaves a key with no record alone,
-so the record is there by the end of the transaction, and a refused `Adopt` takes
-the row back with it. Use it only for what the op's own sender asked: files adopts
-a file for the program its uploader's put names.
+sends the ownership role `Record` with the row's key, its owner, its kind and the
+rule: `Rule::List` says whom a list lets write, whose policy it is and, in `at`, the
+program's own key for it, and every row recorded with that key shares the one
+policy. Nobody is shown the key: people read `Rule set by an app` until the owner
+names the policy, and a program whose rule needs a name in their words sends
+`LetWrite` with one. The guard judges the run before what it sent is delivered,
+and leaves a key with no record alone, so the record is there by the end of the
+transaction, and a refused `Record` takes the row back with it. Use it only for
+what the op's own sender asked: files records a file so for the program its
+uploader's put names.
 
 A program that moves an owned row to another
 key (a renamed path) writes the new key unclaimed, sends the ownership role

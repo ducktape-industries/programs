@@ -222,6 +222,13 @@ contract (`store::labels`): a policy as who may write by it now, with its name a
 write · Only me (#2)`), since a name says nothing of what it lets in. One whose items were switched reads as who may
 write them since. An app that does not ask shows the number.
 
+A name is for people and finds nothing. Three are given by the program itself: `Only me`, `Open`, and `Rule set by an app`
+for a list that a program keeps for an owner (`Rule::List`), such as the one that lets conversations take out the files
+of a message. The program's own key for the list (`at`) is kept in `converted/` beside the policy's number, which is how
+the next item on that list comes to the same policy whatever its owner calls it or changes in it. Earlier builds made the
+name of that key, account numbers and ids included, so an upgrade names those anew (`name_lists`) and leaves each that its
+owner has named.
+
 ## Handing records over
 
 A program that hands owned rows to another program moves their records with them, owner, policy

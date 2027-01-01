@@ -637,7 +637,7 @@ fn a_program_records_owners_once_and_by_the_rule_it_names() {
     let (second, _) = adopted(&chain, "n/room-2");
     assert_eq!(first.policy, second.policy, "one policy per list");
     assert_eq!(second.owner, BOB);
-    assert_eq!(listed.name, "adopter: room");
+    assert_eq!(listed.name, APPS_POLICY);
     let opened = adopted(&chain, "n/open").0;
     let again = vec![
         item("n/mine", BOB, Rule::Open),
@@ -967,4 +967,62 @@ fn an_upgrade_walks_every_move_over_what_an_earlier_build_kept() {
         || chain.host(PROGRAM).exec(chain.env(PROGRAM)),
         crate::upgrade::MOVES,
     );
+}
+
+#[test]
+fn a_list_an_earlier_build_named_by_its_key_gets_a_name_for_people_and_is_found_as_before() {
+    let mut chain = adopting();
+    let ids = [("adopter", "o/adopter")];
+    let write = || Writers::Listed(vec![Party::Program("bot".into())]);
+    let joins = |chain: &MockChain, program: &str, at: &str, key: &str| {
+        let list = Rule::List {
+            at: at.into(),
+            write: write(),
+            by: ADA,
+        };
+        let op = Adopting::Adopt(vec![item(key, ADA, list)]);
+        chain.submit(by("ada"), program, &op).unwrap();
+        record_of(chain, program, key).unwrap().policy
+    };
+    let named = |chain: &MockChain, policy: PolicyId, name: &str| {
+        let edit = Op::Edit {
+            policy,
+            name: name.to_owned(),
+            write: write(),
+        };
+        act(chain, "ada", &edit).unwrap();
+    };
+    let key = "what account 1 put for program bot to take out";
+    let by_its_key = joins(&chain, "adopter", key, "n/1");
+    named(&chain, by_its_key, &format!("adopter: {key}"));
+    let by_her = joins(&chain, "adopter", "hers", "n/2");
+    named(&chain, by_her, "adopter: my files");
+    let no_list = made(&chain, "ada", &format!("adopter: {key}"), write());
+    chain.seat::<Adopter>("o/adopter");
+    chain.register("o/adopter", 105);
+    renamed(&mut chain, &ids);
+    let since_renamed = joins(&chain, "o/adopter", "hall", "n/3");
+    named(&chain, since_renamed, "o/adopter: hall");
+
+    moves::walked(
+        || chain.host(PROGRAM).exec(chain.env(PROGRAM)),
+        crate::upgrade::MOVES,
+    );
+    let name = |id| {
+        let Reply::Policy(Some(policy)) = ask(&chain, Query::Policy { id }) else {
+            panic!("policy {id} is kept")
+        };
+        policy.name
+    };
+    assert_eq!(name(by_its_key), APPS_POLICY);
+    assert_eq!(name(since_renamed), APPS_POLICY);
+    assert_eq!(name(by_her), "adopter: my files");
+    assert_eq!(name(no_list), format!("adopter: {key}"));
+    for (at, key, policy) in [
+        (key, "n/4", by_its_key),
+        ("hers", "n/5", by_her),
+        ("hall", "n/6", since_renamed),
+    ] {
+        assert_eq!(joins(&chain, "o/adopter", at, key), policy, "{at}");
+    }
 }

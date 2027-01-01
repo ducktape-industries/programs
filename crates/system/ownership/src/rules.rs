@@ -23,8 +23,8 @@ use crate::tables::{
     SAYS, SAYS_NOTED, SWITCHED, SWITCHES_NOTED, WATCHERS,
 };
 use crate::{
-    Adopted, Group, GroupId, KEY_END, KeyEvent, Linked, ONLY_ME, OPEN_POLICY, Party, Policy,
-    PolicyId, Reach, Record, Rule, Scope, ScopeDefault, Writers,
+    APPS_POLICY, Adopted, Group, GroupId, KEY_END, KeyEvent, Linked, ONLY_ME, OPEN_POLICY, Party,
+    Policy, PolicyId, Reach, Record, Rule, Scope, ScopeDefault, Writers,
 };
 
 fn keep_policy(ctx: &ExecCtx, policy: &Policy) -> Result<(), Error> {
@@ -1184,10 +1184,29 @@ fn converted(
     if let Some(id) = CONVERTED.get(ctx, &row)? {
         return Ok(id);
     }
-    let name = format!("{program}: {}", row.1);
-    let id = made(ctx, by, name, write)?;
+    let id = made(ctx, by, APPS_POLICY.into(), write)?;
     CONVERTED.put(ctx, &row, &id);
     Ok(id)
+}
+
+/// Earlier builds called a list's policy by the id its program ran under then and the program's own key for
+/// the list. One that its owner has named since keeps that name.
+pub(crate) fn name_lists(ctx: &ExecCtx, after: Option<Vec<u8>>) -> Result<Option<Vec<u8>>, Error> {
+    let lists = CONVERTED.batch(ctx, after.as_deref(), 100)?;
+    for ((program, at), id) in lists.rows {
+        let Some(policy) = POLICIES.get(ctx, &id)? else {
+            continue;
+        };
+        let before_the_key = policy.name.strip_suffix(&at);
+        let Some(named) = before_the_key.and_then(|name| name.strip_suffix(": ")) else {
+            continue;
+        };
+        if NAMES.stored(ctx, named)? == program {
+            let name = APPS_POLICY.to_owned();
+            POLICIES.put(ctx, &id, &Policy { name, ..policy });
+        }
+    }
+    Ok(lists.next)
 }
 
 pub(crate) fn create_for(
