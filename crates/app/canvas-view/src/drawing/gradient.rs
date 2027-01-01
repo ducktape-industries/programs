@@ -12,7 +12,7 @@ use grida_editor::paint_session::gradient::ops::color_at;
 use view::{Image, ImageFormat};
 
 /// How many points the picture is wide and high. Between them the screen mixes the colours itself.
-const SIDE: u16 = 64;
+pub(super) const SIDE: u16 = 64;
 
 /// The colour `paint` has at each point of its box, which is one wide and one high.
 pub fn hues(paint: &Paint) -> Option<impl Fn([f32; 2]) -> CGColor> {

@@ -118,6 +118,14 @@ The icons are Lucide's, as the app carries them: `tools/icon-table.py` writes th
 
 A move may change only the lists of children, not a node's own fields. `Seen` follows parents all the way to the screen and drops the layouts of both screens affected, even on a change to the links alone. The walk cannot take more steps than there are links, even if a file points back to itself. When two people move things, the document detaches moved children before inserting them, so a child stands in only one place. Saving from the desk and saving a draw both keep the current file's mode and metadata.
 
+## How a frame is drawn
+
+`canvas-document::letters` measures the lines for Grida's layout. The editor, `Look` and the paper all use those breaks. `Lines::row` places each line, including its baseline where several letter sizes share the line, any space to distribute between words and the mark that fits on the last line. The paper gives the host whole words to shape. Where the file sets a distance between letters, the paper places them by the same ligatures, advances and kerning pairs that measured them. A rule above, across or below them follows the metrics of their face. While someone types, the field draws its own underline or strike.
+
+Grida gives `canvas-view` the outline of each shape. `crates/app/canvas-view/src/drawing/paint/path.rs` combines the outlines of a compound shape in its own coordinates before placing it on the paper. A child without an outline, such as a group or a text, rules out the whole combination. It takes a changing stroke width from Grida's vector network. `path-geometry` takes paths in screen points: it expands a stroke with its joins and caps and cuts it to the inside or outside of the shape where asked. Where the shape has an opacity of its own, the fill, the stroke and their overlap must not be painted one atop another. The paper mixes the colours of the overlap first and puts the opacity on each part once. A gradient border takes its colours in samples inside those same parts.
+
+`crates/app/canvas-view/src/drawing/left_out.rs` names what the paper cannot show as it stands in the file, such as a picture in a shape or an outline on text. The notice on the paper covers the frames in sight. Showing a frame never changes its file.
+
 ## How a draw comes about
 
 No block lays a drawing out. `Draw` takes a work number for the ids of the nodes it makes and the files chunks it holds. It asks canvas's `Work` with `Ctx::query_outside`. One validator reads the file outside the block, opens it in Grida's editor, does the steps and reads what stands from the document that came of it. It answers the new file and the id of the file it started with. The contents are that validator's word: no other validator lays it out again.

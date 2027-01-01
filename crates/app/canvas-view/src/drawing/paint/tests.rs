@@ -198,6 +198,7 @@ fn words_take_their_measured_breaks_to_the_screen() {
                 words.text_style.font_size = 10.;
                 words.width = Some(30.);
                 words.max_lines = Some(4);
+                words.ellipsis = Some(String::new());
             }),
             scale,
         );
@@ -207,6 +208,130 @@ fn words_take_their_measured_breaks_to_the_screen() {
             .collect();
         assert_eq!(rows, ["aaaa", "bbbb", "", "가나다"]);
     }
+}
+
+#[test]
+fn the_last_line_leaves_room_for_the_mark_that_follows_it() {
+    for (mark, last) in [
+        (None, "these many word..."),
+        (Some(""), "these many words"),
+        (Some("!"), "these many words!"),
+    ] {
+        let (tree, _) = paint(
+            words(
+                "Only two lines of these many words are to be shown",
+                |words| {
+                    words.text_style = TextStyleRec::from_font("Instrument Sans", 18.);
+                    words.width = Some(160.);
+                    words.max_lines = Some(2);
+                    words.ellipsis = mark.map(str::to_string);
+                },
+            ),
+            1.,
+        );
+        let shown: Vec<_> = nodes(&tree)
+            .into_iter()
+            .filter_map(wire::Node::text)
+            .collect();
+        assert_eq!(shown, ["Only two lines of", last]);
+    }
+}
+
+#[test]
+fn the_host_gets_the_features_and_a_rule_the_width_of_the_tabular_digits() {
+    use grida::cg::types::{
+        FontFeature, TextDecorationLine, TextDecorationRec, TextDecorationStyle,
+    };
+    let (tree, styles) = paint(
+        words("1111", |words| {
+            let mut style = TextStyleRec::from_font("Instrument Sans", 20.);
+            style.font_kerning = false;
+            style.font_features = Some(vec![FontFeature {
+                tag: "tnum".into(),
+                value: true,
+            }]);
+            style.text_decoration = Some(TextDecorationRec {
+                text_decoration_line: TextDecorationLine::Overline,
+                text_decoration_style: Some(TextDecorationStyle::Dashed),
+                text_decoration_thickness: Some(2.),
+                ..TextDecorationRec::none()
+            });
+            words.text_style = style;
+        }),
+        1.,
+    );
+    let features = nodes(&tree)
+        .into_iter()
+        .find_map(|n| styles[n.style()?].text.font_features.as_ref())
+        .unwrap();
+    assert_eq!(
+        features.0.as_slice(),
+        [("tnum".to_owned(), 1), ("kern".to_owned(), 0)]
+    );
+    let [
+        CanvasCommand::Draw {
+            shape: wire::CanvasShape::Path(path),
+            stroke: Some(stroke),
+            ..
+        },
+    ] = commands(&tree)
+    else {
+        panic!()
+    };
+    assert_eq!(stroke.dash, vec![80. / 14., 40. / 14.]);
+    assert!((stroke.width - 1.52).abs() < 0.01);
+    let Some(wire::CanvasSegment::Line([x, y])) = path.last() else {
+        panic!()
+    };
+    assert!((*x - 48.).abs() < 0.01);
+    assert!(*y < 1.);
+}
+
+#[test]
+fn the_default_overline_uses_the_letters_ink_at_its_own_thickness() {
+    use grida::cg::types::{TextDecorationLine, TextDecorationRec};
+    let (tree, _) = paint(
+        words("Overline", |text| {
+            text.text_style = TextStyleRec::from_font("Instrument Sans", 20.);
+            text.text_style.text_decoration = Some(TextDecorationRec {
+                text_decoration_line: TextDecorationLine::Overline,
+                text_decoration_color: Some(CGColor::from_rgba(0, 0, 0, 0)),
+                ..TextDecorationRec::none()
+            });
+        }),
+        1.,
+    );
+    let [
+        CanvasCommand::Draw {
+            stroke: Some(stroke),
+            ..
+        },
+    ] = commands(&tree)
+    else {
+        panic!()
+    };
+    assert_eq!(stroke.width, 1.);
+    assert!((stroke.color.a - 0.76).abs() < 0.01);
+}
+
+#[test]
+fn the_paper_says_which_parts_of_a_text_it_cannot_draw() {
+    use crate::drawing::LeftOut;
+    use grida::cg::types::{TextDecorationLine, TextDecorationRec};
+    let paper = drawing(words("underlined", |text| {
+        text.text_style.font_width = Some(80.);
+        text.strokes = solid(INK);
+        text.stroke_width = 1.;
+        text.text_style.text_decoration = Some(TextDecorationRec {
+            text_decoration_line: TextDecorationLine::Underline,
+            text_decoration_skip_ink: Some(true),
+            ..TextDecorationRec::none()
+        });
+    }));
+    assert_eq!(
+        paper.left_out(),
+        &std::collections::BTreeSet::from([LeftOut::Axes, LeftOut::Edges, LeftOut::Ink])
+    );
 }
 
 #[test]
@@ -271,6 +396,34 @@ fn a_middle_dot_and_a_bullet_are_not_the_width_of_an_apostrophe() {
 }
 
 #[test]
+fn the_field_keeps_the_line_while_typing() {
+    use grida::cg::types::{TextDecorationLine::*, TextDecorationRec};
+    for line in [Underline, LineThrough] {
+        let drawing = drawing(words("edit", |text| {
+            text.text_style.text_decoration = Some(TextDecorationRec {
+                text_decoration_line: line,
+                ..TextDecorationRec::none()
+            });
+        }));
+        let field = view::div().into_any_element();
+        let shown = drawing
+            .lettered(
+                "n",
+                1.,
+                Typed {
+                    words: "editing",
+                    field,
+                },
+            )
+            .unwrap();
+        let (tree, styles, _) = view::testing::lower::<(), _>(|_| shown);
+        let text = &styles[tree.style().unwrap()].text;
+        assert_eq!(text.underline.is_some(), matches!(line, Underline));
+        assert_eq!(text.strikethrough.is_some(), matches!(line, LineThrough));
+    }
+}
+
+#[test]
 fn words_as_wide_as_they_are_stay_on_one_line_while_they_are_typed() {
     let drawing = drawing(words("", |words| {
         words.text_style = TextStyleRec::from_font("Inter", 10.);
@@ -283,6 +436,41 @@ fn words_as_wide_as_they_are_stay_on_one_line_while_they_are_typed() {
     };
     assert_eq!(width(""), Some(px(10.).into()));
     assert_ne!(width("Hello"), width("Hell"));
+}
+
+#[test]
+fn a_small_run_shares_the_baseline_and_keeps_its_letter_spacing() {
+    let node = runs(
+        "Bigfit",
+        20.,
+        180.,
+        &[(3, "Instrument Sans"), (3, "Instrument Sans")],
+    );
+    let Node::AttributedText(mut text) = node.node.record().clone() else {
+        unreachable!()
+    };
+    let small = &mut text.attributed_string.runs[1].style;
+    small.font_size = 10.;
+    small.letter_spacing = grida::cg::types::TextLetterSpacing::Fixed(-1.);
+    let offset = super::letters::baseline(&text.attributed_string.runs[0].style)
+        - super::letters::baseline(&text.attributed_string.runs[1].style);
+    assert!((offset - 9.7).abs() < 0.001);
+    let (tree, styles) = paint(Stands::of("n", Node::AttributedText(text)), 1.);
+    let all = nodes(&tree);
+    let shown: Vec<_> = all.iter().filter_map(|n| n.text()).collect();
+    assert_eq!(shown, ["Big", "fi", "t"]);
+    let part = all
+        .iter()
+        .find(|node| {
+            node.children().len() == 2
+                && node.children()[0].text().is_none()
+                && nodes(&node.children()[0])
+                    .iter()
+                    .any(|n| n.text() == Some("fi"))
+        })
+        .unwrap();
+    let style = &styles[part.style().unwrap()];
+    assert_eq!(style.margin.top, Some(px(offset).into()));
 }
 
 #[test]
@@ -342,23 +530,30 @@ fn a_box_uses_its_own_dash_lengths_and_radii_at_screen_scale() {
     );
     let [
         CanvasCommand::Draw {
-            shape:
-                wire::CanvasShape::Rectangle {
-                    position,
-                    size,
-                    radius,
-                },
-            stroke: Some(stroke),
+            shape: wire::CanvasShape::Path(dashes),
+            fill: Some(_),
+            stroke: None,
             ..
         },
     ] = commands(&tree)
     else {
         panic!()
     };
-    assert_eq!(*position, [0.5; 2]);
-    assert_eq!(*size, [49., 19.]);
-    assert_eq!(*radius, [1.5; 4]);
-    assert_eq!(stroke.dash, [1.5, 2.5]);
+    let mut left = vec![];
+    let points = dashes.iter().filter_map(|p| match p {
+        wire::CanvasSegment::Move(p) | wire::CanvasSegment::Line(p) => Some(*p),
+        _ => None,
+    });
+    let min_x = points.clone().map(|p| p[0]).fold(f32::INFINITY, f32::min);
+    let min_y = points.clone().map(|p| p[1]).fold(f32::INFINITY, f32::min);
+    for [x, y] in points {
+        if (x - min_x).abs() < 0.001 {
+            left.push(y - min_y);
+        }
+    }
+    for expected in [18., 16.5, 14., 12.5, 10., 8.5, 6., 4.5] {
+        assert!(left.iter().any(|y| (y - expected).abs() < 0.02), "{left:?}");
+    }
 }
 
 #[test]
@@ -583,25 +778,43 @@ fn a_line_with_a_gradient_goes_through_its_colours_round_a_box_and_along_a_curve
     let mut round = NodeFactory::new().create_ellipse_node();
     round.fills = Paints::default();
     round.size.width = 200.;
-    round.strokes = gradient.clone();
+    round.size.height = 100.;
+    round.strokes = gradient;
     round.stroke_width = SingularStrokeWidth(Some(4.));
-    for node in [edged, Stands::of("n", Node::Ellipse(round))] {
-        let (tree, _) = paint(node.clone(), 1.);
-        let hues: std::collections::BTreeSet<String> = nodes(&tree)
-            .into_iter()
-            .filter_map(|node| match node {
-                wire::Node::Canvas { commands, .. } => Some(commands),
-                _ => None,
-            })
-            .flatten()
-            .filter_map(|command| match command {
-                CanvasCommand::Draw { stroke, .. } => {
-                    stroke.as_ref().map(|stroke| format!("{:?}", stroke.color))
-                }
-                _ => None,
-            })
-            .collect();
-        assert!(hues.len() > 20, "{:?}: {hues:?}", node.node);
+    let ellipse = |align| {
+        let mut edge = round.clone();
+        edge.stroke_style.stroke_align = align;
+        Stands::of("n", Node::Ellipse(edge))
+    };
+    for (node, span) in [
+        (edged, None),
+        (ellipse(StrokeAlign::Inside), Some([200., 100.])),
+        (ellipse(StrokeAlign::Outside), Some([208., 108.])),
+    ] {
+        let (tree, _) = paint(node, 1.);
+        let mut hues = std::collections::BTreeSet::new();
+        let mut edge = Vec::new();
+        for command in commands(&tree) {
+            if let CanvasCommand::Draw {
+                shape: wire::CanvasShape::Path(path),
+                fill,
+                stroke,
+                ..
+            } = command
+            {
+                let ink = stroke.as_ref().map(|line| line.color).or(*fill).unwrap();
+                hues.insert(format!("{ink:?}"));
+                edge.extend_from_slice(path);
+            }
+        }
+        assert!(hues.len() > 20, "{hues:?}");
+        if let Some([width, height]) = span {
+            let [w, h] = span_of(&edge);
+            assert!(
+                (w - width).abs() < 0.1 && (h - height).abs() < 0.1,
+                "{w} x {h}"
+            );
+        }
     }
 }
 
@@ -675,4 +888,182 @@ fn from_afar_a_screen_is_a_few_canvases_and_what_nobody_could_read_is_bars() {
         .filter_map(wire::Node::text)
         .collect();
     assert_eq!(words, ["Welcome", "back"]);
+}
+
+fn span_of(path: &[wire::CanvasSegment]) -> [f32; 2] {
+    let mut low = [f32::INFINITY; 2];
+    let mut high = [f32::NEG_INFINITY; 2];
+    for step in path {
+        let at = match step {
+            wire::CanvasSegment::Move(p) | wire::CanvasSegment::Line(p) => p,
+            _ => continue,
+        };
+        for i in 0..2 {
+            low[i] = low[i].min(at[i]);
+            high[i] = high[i].max(at[i]);
+        }
+    }
+    [high[0] - low[0], high[1] - low[1]]
+}
+
+fn combination(op: grida::cg::types::BooleanPathOperation) -> Stands {
+    use grida::node::schema::BooleanPathOperationNodeRec;
+    let shape = NodeFactory::new().create_rectangle_node();
+    let combined = Node::BooleanOperation(BooleanPathOperationNodeRec {
+        op,
+        active: true,
+        opacity: 1.,
+        blend_mode: shape.blend_mode,
+        mask: None,
+        effects: shape.effects,
+        corner_radius: None,
+        transform: Some(shape.transform),
+        fills: solid(INK),
+        strokes: Paints::default(),
+        stroke_style: shape.stroke_style,
+        stroke_width: SingularStrokeWidth(None),
+    });
+    Stands::of("combined", combined)
+}
+
+#[test]
+fn a_non_shape_invalidates_the_whole_combination() {
+    use grida::cg::types::BooleanPathOperation::*;
+    for op in [Union, Difference] {
+        let children = [
+            rectangle("a", [20., 20., 100., 40.], |_| {}),
+            words("none", |_| {}),
+        ];
+        let (tree, _) = paint(combination(op).with(children), 1.);
+        assert!(
+            !nodes(&tree)
+                .iter()
+                .any(|n| matches!(n, wire::Node::Canvas { .. }))
+        );
+    }
+}
+
+#[test]
+fn combined_shapes_use_each_childs_position_and_the_parents_ink() {
+    use grida::cg::types::BooleanPathOperation::*;
+    for (op, width, rings) in [
+        (Union, 130., 1),
+        (Difference, 30., 1),
+        (Intersection, 70., 1),
+        (Xor, 130., 2),
+    ] {
+        let children = [
+            rectangle("a", [20., 20., 100., 40.], |_| {}),
+            rectangle("b", [50., 20., 100., 40.], |_| {}),
+        ];
+        let (tree, _) = paint(combination(op).with(children), 1.);
+        let [
+            CanvasCommand::Draw {
+                shape: wire::CanvasShape::Path(path),
+                fill: Some(_),
+                stroke: None,
+                ..
+            },
+        ] = commands(&tree)
+        else {
+            panic!()
+        };
+        let [w, h] = span_of(path);
+        assert!(
+            (w - width).abs() < 0.01 && (h - 40.).abs() < 0.01,
+            "{op:?}: {path:?}"
+        );
+        assert_eq!(
+            path.iter()
+                .filter(|step| matches!(step, wire::CanvasSegment::Close))
+                .count(),
+            rings
+        );
+    }
+}
+
+#[test]
+fn a_stars_fill_never_moves_with_its_border() {
+    let draw = |align| {
+        let mut star = NodeFactory::new().create_regular_star_polygon_node();
+        star.fills = solid(INK);
+        star.strokes = solid(0xff0000ff);
+        star.stroke_width = SingularStrokeWidth(Some(5.));
+        star.stroke_style.stroke_align = align;
+        let (tree, _) = paint(Stands::of("n", Node::RegularStarPolygon(star)), 1.);
+        let [
+            CanvasCommand::Draw {
+                shape: wire::CanvasShape::Path(fill),
+                ..
+            },
+            CanvasCommand::Draw {
+                shape: wire::CanvasShape::Path(edge),
+                stroke: None,
+                ..
+            },
+        ] = commands(&tree)
+        else {
+            panic!()
+        };
+        (span_of(fill), span_of(edge))
+    };
+    let (before, inside) = draw(StrokeAlign::Inside);
+    let (after, outside) = draw(StrokeAlign::Outside);
+    assert_eq!(before, after);
+    for i in 0..2 {
+        assert!((inside[i] - before[i]).abs() < 0.01);
+        assert!(outside[i] > after[i]);
+    }
+}
+
+#[test]
+fn only_the_text_that_reaches_past_a_rounded_corner_needs_a_cut() {
+    use crate::drawing::LeftOut;
+    let paper = |at| {
+        let frame = container("f", [0., 0., 400., 300.], |frame| {
+            frame.clip = true;
+            frame.corner_radius = RectangularCornerRadius::circular(40.);
+        });
+        let box_at_corner = container("box", [0., 0., 200., 100.], |child| {
+            child.fills = solid(INK)
+        });
+        let label = text("label", at, "Title", |words| words.fills = solid(INK));
+        drawing_of(frame.with([box_at_corner.with([label])]))
+    };
+    assert!(!paper([24., 24.]).left_out().contains(&LeftOut::Clips));
+    assert!(paper([0., 0.]).left_out().contains(&LeftOut::Clips));
+}
+
+#[test]
+fn a_faded_box_lays_its_colors_over_one_another_before_it_fades() {
+    let box_ = rectangle("n", [20., 20., 100., 50.], |fill| {
+        fill.opacity = 0.5;
+        fill.fills =
+            Paints::new([0xff0000ff, 0x0000ff80].map(|rgba| solid(rgba).as_slice()[0].clone()));
+    });
+    let (tree, styles) = paint(box_.clone(), 1.);
+    let colors: Vec<_> = nodes(&tree)
+        .into_iter()
+        .filter_map(|node| {
+            styles[node.style()?]
+                .background
+                .as_ref()?
+                .color()?
+                .as_solid()
+        })
+        .collect();
+    assert_eq!(colors.len(), 1);
+    let mixed = colors[0].to_rgb();
+    assert!((mixed.r - 127. / 255.).abs() < 0.01);
+    assert!((mixed.b - 128. / 255.).abs() < 0.01);
+    let (tree, _) = paint(box_, 0.25);
+    let [
+        CanvasCommand::Draw {
+            fill: Some(color), ..
+        },
+    ] = commands(&tree)
+    else {
+        panic!()
+    };
+    assert!((color.a - 0.5).abs() < 0.01);
 }

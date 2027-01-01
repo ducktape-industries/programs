@@ -20,6 +20,8 @@ pub mod regular_star;
 pub mod rrect;
 #[path = "../../upstream/grida/src/shape/srrect_orthogonal.rs"]
 pub mod srrect_orthogonal;
+#[path = "../../upstream/grida/src/shape/stroke_varwidth.rs"]
+pub mod stroke_varwidth;
 #[path = "../../upstream/grida/src/shape/vector.rs"]
 pub mod vector;
 

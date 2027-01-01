@@ -23,8 +23,7 @@ use canvas_document::letters::{self, Lines};
 use canvas_document::{Area, read};
 use grida::cg::types::Paint;
 use grida::math2::rect::Rectangle;
-use grida::node::scene_graph::SceneGraph;
-use grida::node::schema::NodeId;
+use grida::node::schema::{Node, NodeId, NodeTrait};
 use grida_editor::document::Fragment;
 
 use crate::document::Document;
@@ -85,11 +84,9 @@ impl Drawing {
         pictures: Rc<Pictures>,
         unread: Option<LeftOut>,
     ) -> Option<Drawing> {
-        let graph = &layout.scene.graph;
         let mut left_out = BTreeSet::from_iter(unread);
-        left_out::of(graph, &layout.frame, &mut left_out);
         let mut parts = HashSet::new();
-        part(graph, &layout.frame, &mut parts);
+        part(&layout, &layout.frame, None, &mut parts, &mut left_out);
         let laid = Laid {
             number: LAID.fetch_add(1, Ordering::Relaxed),
             layout,
@@ -223,11 +220,35 @@ impl Laid {
 
 /// Parts what is under `id` so that each part has some nodes of its own, and answers how many are in
 /// none yet.
-fn part(graph: &SceneGraph, id: &NodeId, parts: &mut HashSet<NodeId>) -> usize {
+fn part(
+    layout: &Layout,
+    id: &NodeId,
+    corners: Option<&left_out::Corners<'_>>,
+    parts: &mut HashSet<NodeId>,
+    left_out: &mut BTreeSet<LeftOut>,
+) -> usize {
     /// Fewer than these cost less to draw than to keep apart.
     const MANY: usize = 24;
-    let children = graph.get_children(id).into_iter().flatten();
-    let within: usize = children.map(|child| part(graph, child, parts)).sum();
+    let graph = &layout.scene.graph;
+    let Ok(node) = graph.get_node(id) else {
+        return 0;
+    };
+    if !node.active() {
+        return 0;
+    }
+    let children = graph
+        .get_children(id)
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    let own = left_out::of(layout, id, node, !children.is_empty(), corners, left_out);
+    if matches!(node, Node::BooleanOperation(_)) {
+        return 1;
+    }
+    let corners = own.as_ref().or(corners);
+    let within: usize = children
+        .iter()
+        .map(|child| part(layout, child, corners, parts, left_out))
+        .sum();
     if within < MANY {
         return within + 1;
     }

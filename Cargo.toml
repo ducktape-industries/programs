@@ -36,6 +36,7 @@
 #                   chat-completions (a model adapter for a server that speaks those, less what is its own),
 #                   anthropic-messages, openai-responses and gemini-generate (the words of the other three
 #                   ways a model is asked, for each adapter whose provider takes them),
+#                   path-geometry (combining paths and stroking their edges),
 #                   canvas-files (where a canvas's room lives in files, for
 #                   the canvas view and chat's cards), canvas-document (a canvas read, laid
 #                   out, measured and written, for the view people edit it in and the
@@ -97,6 +98,8 @@ version = "0.1.0"
 license = "Apache-2.0"
 
 [workspace.dependencies]
+i_overlay = "9.5.0"
+kurbo = "0.11.3"
 chrono = { version = "0.4.45", default-features = false, features = ["std"] }
 gpui = { package = "view-gpui", path = "crates/vendor/view-gpui" }
 

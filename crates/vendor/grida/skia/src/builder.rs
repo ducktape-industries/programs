@@ -77,13 +77,14 @@ impl PathBuilder {
         let rr = *rrect.as_ref();
         let (r, q) = (*rr.rect(), *rr.radii());
         let (l, t, rt, b) = (r.left, r.top, r.right, r.bottom);
-        self.move_to((l + q[0].x, t));
         if dir.into().unwrap_or_default() == PathDirection::CW {
+            self.move_to((l, b - q[3].y));
+            self.line_to((l, t + q[0].y)).corner((l, t), (l + q[0].x, t));
             self.line_to((rt - q[1].x, t)).corner((rt, t), (rt, t + q[1].y));
             self.line_to((rt, b - q[2].y)).corner((rt, b), (rt - q[2].x, b));
             self.line_to((l + q[3].x, b)).corner((l, b), (l, b - q[3].y));
-            self.line_to((l, t + q[0].y)).corner((l, t), (l + q[0].x, t));
         } else {
+            self.move_to((l + q[0].x, t));
             self.corner((l, t), (l, t + q[0].y)).line_to((l, b - q[3].y));
             self.corner((l, b), (l + q[3].x, b)).line_to((rt - q[2].x, b));
             self.corner((rt, b), (rt, b - q[2].y)).line_to((rt, t + q[1].y));

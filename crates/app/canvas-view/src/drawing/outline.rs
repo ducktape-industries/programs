@@ -62,23 +62,6 @@ pub fn of(path: &Path, transform: &AffineTransform, scale: f32) -> Option<Outlin
     (!segments.is_empty()).then_some(Outline { segments, from, to })
 }
 
-/// `placed` for a shape without holes, `path`, that is to stand `by` further out all round its
-/// middle.
-pub fn grown(placed: &AffineTransform, path: &Path, by: f32) -> AffineTransform {
-    let bounds = path.bounds();
-    let times = |long: f32| match long > 0. {
-        true => ((long + by * 2.) / long).max(0.),
-        false => 1.,
-    };
-    let [across, down] = [times(bounds.width()), times(bounds.height())];
-    placed.compose(&AffineTransform {
-        matrix: [
-            [across, 0., bounds.center_x() * (1. - across)],
-            [0., down, bounds.center_y() * (1. - down)],
-        ],
-    })
-}
-
 /// The outline moved by `by`.
 pub fn moved(segments: Vec<CanvasSegment>, by: [f32; 2]) -> Vec<CanvasSegment> {
     let to = |[x, y]: [f32; 2]| [x + by[0], y + by[1]];

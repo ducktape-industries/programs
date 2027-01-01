@@ -1,29 +1,18 @@
-//! How long and how high words stand in the faces the app sets a canvas in: Grida's layout asks it
-//! for what its Skia paragraphs would answer. The advances are the faces' own, in thousandths of
-//! the letter size, from a space to a tilde and for the middle dot, the bullet, the curly quotes,
-//! the ellipsis, the dashes and the arrows, and so is what a pair from a space to a tilde moves
-//! closer, which `tools/kern-table.py` writes into `kern.bin`. A box is often made just wide
-//! enough for its words, so a pair left out sends the last letter to a line of its own.
+//! Grida's paragraph measurements and line positions in the faces the app carries. Layout and
+//! painting take advances and kerning from the same glyph stream, including joined letters.
+//! `tools/kern-table.py` puts printable ASCII before `joined`, advances before pair adjustments.
 use std::borrow::Cow;
 use std::ops::Range;
 
 use grida::cache::paragraph::{LayoutMeasurements, TextMeasure};
 use grida::cg::types::{
-    AttributedString, TextAlign, TextLetterSpacing, TextLineHeight, TextStyleRec, TextTransform,
+    AttributedString, StyledTextRun, TextAlign, TextLetterSpacing, TextLineHeight, TextStyleRec,
+    TextTransform, TextWordSpacing,
 };
 
-type Advances = [u16; 95];
-
-#[rustfmt::skip]
-const SANS: [Advances; 4] = [
-    [200, 273, 384, 716, 608, 786, 755, 232, 406, 406, 408, 531, 255, 506, 255, 443, 666, 391, 545, 574, 600, 574, 599, 532, 582, 610, 255, 255, 531, 531, 531, 567, 853, 728, 636, 741, 752, 638, 602, 765, 736, 254, 455, 692, 588, 906, 736, 786, 656, 787, 656, 608, 648, 712, 728, 1089, 688, 676, 623, 406, 443, 406, 531, 426, 354, 533, 606, 533, 606, 564, 354, 606, 599, 240, 240, 535, 240, 922, 599, 584, 606, 606, 375, 473, 377, 589, 523, 767, 551, 523, 496, 406, 242, 406, 531],
-    [197, 284, 417, 721, 623, 786, 761, 244, 423, 423, 419, 538, 265, 499, 265, 444, 671, 389, 551, 577, 607, 578, 607, 546, 590, 615, 265, 265, 538, 538, 538, 574, 860, 731, 640, 744, 753, 634, 598, 764, 731, 254, 441, 702, 589, 902, 731, 790, 661, 796, 660, 623, 656, 708, 731, 1088, 697, 688, 627, 423, 444, 423, 538, 446, 354, 546, 613, 543, 613, 567, 362, 613, 606, 250, 250, 546, 250, 931, 606, 591, 613, 613, 383, 483, 392, 596, 530, 783, 569, 530, 505, 423, 238, 423, 538],
-    [193, 295, 449, 727, 637, 786, 768, 256, 439, 439, 430, 544, 275, 493, 275, 444, 677, 387, 557, 579, 615, 581, 615, 561, 598, 619, 275, 275, 544, 544, 544, 580, 867, 733, 645, 747, 755, 630, 594, 764, 725, 254, 427, 712, 589, 898, 725, 794, 667, 806, 664, 637, 664, 704, 733, 1087, 707, 700, 631, 439, 444, 439, 544, 466, 354, 558, 621, 552, 621, 571, 370, 621, 612, 260, 260, 558, 260, 941, 612, 597, 621, 621, 390, 494, 406, 604, 536, 800, 587, 536, 513, 439, 234, 439, 544],
-    [190, 306, 482, 732, 652, 786, 774, 268, 456, 456, 441, 551, 285, 486, 285, 445, 682, 385, 563, 582, 622, 585, 623, 575, 606, 624, 285, 285, 551, 551, 551, 587, 874, 736, 649, 750, 756, 626, 590, 763, 720, 254, 413, 722, 590, 894, 720, 798, 672, 815, 668, 652, 672, 700, 736, 1086, 716, 712, 635, 456, 445, 456, 551, 486, 354, 571, 628, 562, 628, 574, 378, 628, 619, 270, 270, 569, 270, 950, 619, 604, 628, 628, 398, 504, 421, 611, 543, 816, 605, 543, 522, 456, 230, 456, 551],
-];
-/// What each pair from a space to a tilde moves its second letter by: a big-endian `i16` a pair,
-/// the weights of `SANS` in turn and the left letter's row first.
-const KERNS: &[u8; 4 * 95 * 95 * 2] = include_bytes!("kern.bin");
+const PRINTABLE: usize = 95;
+const N: usize = PRINTABLE + 7;
+const METRICS: &[u8; 4 * (N + 1) * N * 2] = include_bytes!("kern.bin");
 const MONO: f32 = 0.6;
 /// Hangul and the other letters of East Asia, which the app sets in Pretendard.
 const WIDE: f32 = 0.864;
@@ -99,52 +88,103 @@ fn natural(family: &str) -> f32 {
     }
 }
 
+/// The longest joined glyph at the start, by its column after ASCII and its length in bytes.
+fn joined(text: &str) -> Option<(usize, usize)> {
+    match text.as_bytes() {
+        [b'f', b'f', b'i', ..] => Some((0, 3)),
+        [b'f', b'f', b'l', ..] => Some((1, 3)),
+        [b'f', b'i', ..] => Some((2, 2)),
+        [b'f', b'l', ..] => Some((3, 2)),
+        [b'w', b'w', b'w', ..] => Some((4, 3)),
+        [b'-', b'>', ..] => Some((5, 2)),
+        [b'<', b'-', ..] => Some((6, 2)),
+        _ => None,
+    }
+}
+
 pub struct Letters;
 
 /// A style as far as it decides how long words are.
 struct Set<'a> {
     family: &'a str,
-    weight: u32,
+    mono: bool,
+    weight: usize,
+    join: bool,
     size: f32,
     spacing: f32,
+    between: f32,
+    tabular: bool,
     /// Whether pairs are moved closer.
     kerns: bool,
 }
 
 impl Set<'_> {
     fn of(style: &TextStyleRec) -> Set<'_> {
+        let feature = |tag: &str| {
+            style
+                .font_features
+                .iter()
+                .flatten()
+                .rev()
+                .find(|f| f.tag == tag)
+                .map(|f| f.value)
+        };
+        let family = face(&style.font_family);
+        let spacing = spacing(style);
         Set {
-            family: face(&style.font_family),
-            weight: style.font_weight.0,
+            family,
+            mono: family == PLEX_MONO,
+            weight: match style.font_weight.0 {
+                ..450 => 0,
+                450..550 => 1,
+                550..650 => 2,
+                _ => 3,
+            },
             size: style.font_size,
-            spacing: spacing(style),
+            spacing,
+            between: word_spacing(style),
+            join: family == UI && feature("liga").unwrap_or(spacing <= 0.),
+            tabular: family == UI && feature("tnum").unwrap_or(false),
             kerns: style.font_kerning,
         }
     }
 
-    /// How far `letter` takes the line on, set after `before` in one run.
-    fn long(&self, before: Option<char>, letter: char) -> f32 {
-        let (kern, own) = self.apart(before, letter);
-        kern + own.unwrap_or(OTHER * self.size + self.spacing)
+    fn metric(&self, row: usize, glyph: usize) -> f32 {
+        let at = ((self.weight * (N + 1) + row) * N + glyph) * 2;
+        let units = i16::from_be_bytes([METRICS[at], METRICS[at + 1]]);
+        f32::from(units) / 1000.
     }
 
-    /// How much closer to `before` the pair brings `letter`, and how far the letter itself takes
-    /// the line on where its face's width is known.
-    fn apart(&self, before: Option<char>, letter: char) -> (f32, Option<f32>) {
+    fn next(
+        &self,
+        rest: &str,
+        before: &mut Option<usize>,
+    ) -> Option<(usize, char, f32, Option<f32>)> {
+        let c = rest.chars().next()?;
+        let mut len = c.len_utf8();
         let mut kern = 0.;
-        let is_wide = matches!(letter, '\u{1100}'..='\u{11ff}' | '\u{2e80}'..='\u{d7ff}' | '\u{f900}'..='\u{faff}' | '\u{ff00}'..='\u{ff60}');
-        let ems = match (self.family, letter) {
-            _ if is_wide => Some(WIDE),
-            (PLEX_MONO, _) => Some(MONO),
-            (_, ' '..='~' | '·' | '•' | '’' | '‘' | '…' | '“' | '”' | '–' | '—' | '→' | '←') =>
+        let wide = matches!(c, '\u{1100}'..='\u{11ff}' | '\u{2e80}'..='\u{d7ff}' | '\u{f900}'..='\u{faff}' | '\u{ff00}'..='\u{ff60}');
+        let prev = before.take();
+        let weight = self.weight;
+        let ems = match (self.mono, c) {
+            _ if wide => Some(WIDE),
+            (true, _) => Some(MONO),
+            (_, '0'..='9') if self.tabular => Some(0.6),
+            (_, ' '..='~') => {
+                let mut index = c as usize - ' ' as usize;
+                if let Some((i, bytes)) = self.join.then(|| joined(rest)).flatten() {
+                    index = PRINTABLE + i;
+                    len = bytes;
+                }
+                if let Some(left) = prev.filter(|_| self.kerns) {
+                    kern = self.metric(left + 1, index) * self.size;
+                }
+                *before = Some(index);
+                Some(self.metric(0, index))
+            }
+            (_, '·' | '•' | '’' | '‘' | '…' | '“' | '”' | '–' | '—' | '→' | '←') =>
             {
-                let weight = match self.weight {
-                    ..450 => 0,
-                    450..550 => 1,
-                    550..650 => 2,
-                    _ => 3,
-                };
-                let advance = match letter {
+                let advance: u16 = match c {
                     '·' => [103, 124, 144, 165][weight],
                     '•' => [306, 321, 336, 351][weight],
                     '’' | '‘' => [255, 265, 275, 285][weight],
@@ -152,41 +192,55 @@ impl Set<'_> {
                     '“' | '”' => [409, 440, 471, 502][weight],
                     '–' => [586, 593, 599, 606][weight],
                     '—' => [886, 893, 899, 906][weight],
-                    '→' | '←' => [850, 857, 863, 870][weight],
-                    _ => SANS[weight][letter as usize - ' ' as usize],
+                    _ => [850, 857, 863, 870][weight],
                 };
-                kern = self.kern(weight, before, letter) * self.size;
                 Some(f32::from(advance) / 1000.)
             }
-            _ if glyph(self.family, letter).is_some() => Some(1.),
+            _ if glyph(self.family, c).is_some() => Some(1.),
             _ => None,
         };
-        (kern, ems.map(|ems| ems * self.size + self.spacing))
-    }
-
-    fn kern(&self, weight: usize, before: Option<char>, letter: char) -> f32 {
-        let place =
-            |letter: char| matches!(letter, ' '..='~').then(|| letter as usize - ' ' as usize);
-        let pair = before.and_then(place).zip(place(letter));
-        pair.filter(|_| self.kerns).map_or(0., |(left, right)| {
-            let at = ((weight * 95 + left) * 95 + right) * 2;
-            f32::from(i16::from_be_bytes([KERNS[at], KERNS[at + 1]])) / 1000.
-        })
+        let space = if c == ' ' { self.between } else { 0. };
+        Some((
+            len,
+            c,
+            kern,
+            ems.map(|ems| ems * self.size + self.spacing + space),
+        ))
     }
 }
 
-/// Where the letters of `words` stand when each is drawn by itself: how much closer each is to the
-/// one before it, and how wide its place is where the face says. A letter it says nothing of is as
-/// wide as it is drawn.
 pub fn places<'a>(
-    words: &'a str,
+    mut words: &'a str,
     style: &'a TextStyleRec,
-) -> impl Iterator<Item = (char, f32, Option<f32>)> + 'a {
+) -> impl Iterator<Item = (&'a str, f32, Option<f32>)> + 'a {
     let set = Set::of(style);
     let mut before = None;
-    words.chars().map(move |letter| {
-        let (kern, own) = set.apart(before.replace(letter), letter);
-        (letter, kern, own)
+    std::iter::from_fn(move || {
+        let (len, _, kern, own) = set.next(words, &mut before)?;
+        let (shown, rest) = words.split_at(len);
+        words = rest;
+        Some((shown, kern, own))
+    })
+}
+
+fn lengths<'a>(
+    text: &'a str,
+    style: &'a TextStyleRec,
+    mut at: usize,
+) -> impl Iterator<Item = (Range<usize>, char, f32)> + 'a {
+    let set = Set::of(style);
+    let mut rest = text;
+    let mut before = None;
+    std::iter::from_fn(move || {
+        let (len, c, kern, own) = set.next(rest, &mut before)?;
+        let start = at;
+        at += len;
+        rest = &rest[len..];
+        Some((
+            start..at,
+            c,
+            kern + own.unwrap_or(OTHER * set.size + set.spacing),
+        ))
     })
 }
 
@@ -196,6 +250,63 @@ pub fn spacing(style: &TextStyleRec) -> f32 {
         TextLetterSpacing::Fixed(by) => by,
         TextLetterSpacing::Factor(by) => by * style.font_size,
     }
+}
+
+pub fn word_spacing(style: &TextStyleRec) -> f32 {
+    match style.word_spacing {
+        TextWordSpacing::Fixed(by) => by,
+        TextWordSpacing::Factor(by) => by * style.font_size,
+    }
+}
+
+pub fn baseline(style: &TextStyleRec) -> f32 {
+    let middle = match face(&style.font_family) {
+        PLEX_MONO => (1.025 - 0.275) / 2.,
+        _ => (0.970 - 0.250) / 2.,
+    };
+    line_height(style) / 2. + middle * style.font_size
+}
+
+pub fn rules(style: &TextStyleRec) -> (f32, f32, f32, f32) {
+    let size = style.font_size;
+    match face(&style.font_family) {
+        PLEX_MONO => (1.025 * size, 0.14 * size, 0.309 * size, 0.06 * size),
+        _ => (0.97 * size, 0.18 * size, 0.301 * size, 0.038 * size),
+    }
+}
+
+pub struct Piece {
+    pub range: Range<usize>,
+    pub kern: f32,
+    pub wide: Option<f32>,
+}
+
+pub fn pieces<'a>(
+    text: &'a str,
+    style: &'a TextStyleRec,
+    extra: f32,
+) -> impl Iterator<Item = Piece> + 'a {
+    let by = spacing(style);
+    let mut letters = places(text, style).peekable();
+    let mut end = 0;
+    std::iter::from_fn(move || {
+        let start = end;
+        let (c, kern, mut wide) = letters.next()?;
+        end += c.len();
+        if c == " " {
+            wide = wide.map(|w| w + extra);
+        } else if by == 0. {
+            while let Some((c, kern, own)) = letters.next_if(|(c, _, _)| *c != " ") {
+                end += c.len();
+                wide = wide.zip(own).map(|(w, own)| w + kern + own);
+            }
+        }
+        Some(Piece {
+            range: start..end,
+            kern,
+            wide,
+        })
+    })
 }
 
 pub fn line_height(style: &TextStyleRec) -> f32 {
@@ -210,55 +321,58 @@ pub fn line_height(style: &TextStyleRec) -> f32 {
 /// lines `width` long, and how long each is. A line is broken after a space, or between wide
 /// letters, and within a word longer than a line.
 fn breaks(
-    letters: impl Iterator<Item = (usize, char, f32)>,
+    letters: impl Iterator<Item = (Range<usize>, char, f32)>,
     width: Option<f32>,
 ) -> (Vec<usize>, Vec<f32>) {
     let width = width.map_or(f32::INFINITY, |width| width + 0.01);
     let mut starts = Vec::new();
     let mut long_each = Vec::new();
-    // The line so far, the part of it since it may last be broken and where that begins, and the
-    // spaces at its end.
     let mut line = 0.;
     let mut word = 0.;
     let mut word_at = 0;
     let mut spaces = 0.;
-    for (at, letter, long) in letters {
+    for (range, letter, long) in letters {
+        let at = range.start;
+        let end = word != 0. && matches!(letter, ' ' | '\n');
+        if end {
+            line += std::mem::take(&mut spaces) + std::mem::take(&mut word);
+        }
         if letter == '\n' {
-            long_each.push(line + word);
-            (line, word, spaces) = (0., 0., 0.);
+            long_each.push(std::mem::take(&mut line));
+            spaces = 0.;
             starts.push(at + 1);
             continue;
         }
         if letter == ' ' {
-            line += std::mem::take(&mut spaces) + std::mem::take(&mut word);
-            spaces = long;
+            spaces += long;
             continue;
-        }
-        if spaces > 0. {
-            line += std::mem::take(&mut spaces);
         }
         if word == 0. {
             word_at = at;
         }
-        let so_far = line + word;
-        if so_far > 0. && so_far + long > width {
-            match line > 0. {
-                true => long_each.push(line),
-                false => {
-                    long_each.push(word);
-                    word = 0.;
-                    word_at = at;
-                }
-            }
+        let full = line > 0. && line + spaces + word + long > width;
+        if full {
+            long_each.push(std::mem::take(&mut line));
             starts.push(word_at);
-            line = 0.;
+            spaces = 0.;
+        }
+        let within = word > 0. && word + long > width;
+        if within {
+            long_each.push(std::mem::take(&mut word));
+            word_at = at;
+            starts.push(at);
+            spaces = 0.;
         }
         word += long;
-        if long > 0. && !letter.is_ascii() {
-            line += std::mem::take(&mut word);
+        let wide = long > 0. && !letter.is_ascii();
+        if wide {
+            line += std::mem::take(&mut spaces) + std::mem::take(&mut word);
         }
     }
-    long_each.push(line + word);
+    if word != 0. {
+        line += spaces + word;
+    }
+    long_each.push(line);
     (starts, long_each)
 }
 
@@ -288,13 +402,14 @@ pub struct Lines {
     /// How long each line is.
     pub long: Vec<f32>,
     pub count: usize,
-    pub high: f32,
+    high: f32,
+    mixed: Vec<(f32, f32)>,
     pub size: LayoutMeasurements,
 }
 
 impl Lines {
     fn of(
-        letters: impl Iterator<Item = (usize, char, f32)>,
+        letters: impl Iterator<Item = (Range<usize>, char, f32)>,
         high: f32,
         width: Option<f32>,
         limit: Option<usize>,
@@ -307,6 +422,7 @@ impl Lines {
             starts,
             long,
             high,
+            mixed: Vec::new(),
             size: LayoutMeasurements {
                 height: count as f32 * high,
                 max_width: width.unwrap_or(longest.ceil()),
@@ -327,30 +443,151 @@ impl Lines {
 }
 
 pub fn lines(words: &str, style: &TextStyleRec, width: Option<f32>, limit: Option<usize>) -> Lines {
-    let set = Set::of(style);
-    let mut before = None;
-    let letters = words
-        .char_indices()
-        .map(|(at, letter)| (at, letter, set.long(before.replace(letter), letter)));
-    Lines::of(letters, line_height(style), width, limit)
+    Lines::of(lengths(words, style, 0), line_height(style), width, limit)
 }
 
 pub fn attributed(words: &AttributedString, width: Option<f32>, limit: Option<usize>) -> Lines {
-    let mut runs = words.runs.iter().peekable();
-    let mut before = None;
-    let letters = words.text.char_indices().map(|(at, letter)| {
-        // A run is shaped by itself.
-        while runs.next_if(|run| run.end as usize <= at).is_some() {
-            before = None;
-        }
-        let before = before.replace(letter);
-        let long = runs
-            .peek()
-            .map_or(0., |run| Set::of(&run.style).long(before, letter));
-        (at, letter, long)
-    });
+    let letters = parts(&words.text, &words.runs, 0..words.text.len())
+        .flat_map(|(range, run)| lengths(&words.text[range.clone()], &run.style, range.start));
     let high = (words.runs.iter()).fold(0_f32, |high, run| high.max(line_height(&run.style)));
-    Lines::of(letters, high, width, limit)
+    let mut lines = Lines::of(letters, high, width, limit);
+    let mut height = 0.;
+    for at in 0..lines.count {
+        let range = lines.range(&words.text, at);
+        let mut above = 0_f32;
+        let mut below = 0_f32;
+        for (_, run) in parts(&words.text, &words.runs, range) {
+            let base = baseline(&run.style);
+            above = above.max(base);
+            below = below.max(line_height(&run.style) - base);
+        }
+        let tall = match above + below {
+            0. => high,
+            tall => tall,
+        };
+        height += tall;
+        lines.mixed.push((tall, above));
+    }
+    lines.size.height = height;
+    lines
+}
+
+pub fn parts<'a>(
+    text: &'a str,
+    runs: &'a [StyledTextRun],
+    range: Range<usize>,
+) -> impl Iterator<Item = (Range<usize>, &'a StyledTextRun)> + 'a {
+    let first = runs.partition_point(|run| run.end as usize <= range.start);
+    let mut from = range.start;
+    runs[first..]
+        .iter()
+        .take_while(move |run| (run.start as usize) < range.end)
+        .filter_map(move |run| {
+            let start = (run.start as usize).max(from);
+            let end = (run.end as usize).min(range.end);
+            text.get(start..end)
+                .filter(|part| !part.is_empty())
+                .map(|_| {
+                    from = end;
+                    (start..end, run)
+                })
+        })
+}
+
+/// The visible part of one line. `extra` adds to the width of each space on a justified line.
+#[derive(Clone)]
+pub struct Row<'a> {
+    pub range: Range<usize>,
+    pub suffix: &'a str,
+    pub high: f32,
+    pub baseline: f32,
+    pub left: f32,
+    pub wide: f32,
+    pub extra: f32,
+}
+
+/// Text in the same case it was measured in, and its styles in byte order.
+pub struct Paragraph<'a> {
+    pub text: &'a str,
+    pub runs: &'a [StyledTextRun],
+    pub style: &'a TextStyleRec,
+    pub ellipsis: Option<&'a str>,
+    pub align: TextAlign,
+}
+
+pub fn advance(text: &str, style: &TextStyleRec) -> f32 {
+    lengths(text, style, 0).map(|(_, _, width)| width).sum()
+}
+
+impl Lines {
+    pub fn height(&self, line: usize) -> f32 {
+        self.mixed.get(line).map_or(self.high, |&(high, _)| high)
+    }
+
+    pub fn row<'a>(&self, words: &Paragraph<'a>, line: usize) -> Row<'a> {
+        let mut range = self.range(words.text, line);
+        let mut wide = self.long[line];
+        let mut suffix = "";
+        let mut extra = 0.;
+        let width = self.size.max_width;
+        let clipped = line + 1 == self.count && self.count < self.long.len();
+        let justify = words.align == TextAlign::Justify
+            && line + 1 < self.count
+            && !words.text[..self.starts[line]].ends_with('\n');
+        if clipped {
+            suffix = words.ellipsis.unwrap_or("...");
+            if !suffix.is_empty() {
+                let mut used = 0.;
+                let mut fits = None;
+                let mut measure = |part: Range<usize>, style: &TextStyleRec| {
+                    let mark = advance(suffix, style);
+                    let at = part.start;
+                    for (range, _, width_used) in lengths(&words.text[part], style, at) {
+                        used += width_used;
+                        if used + mark <= width {
+                            fits = Some((range.end, used + mark));
+                        }
+                    }
+                };
+                if words.runs.is_empty() {
+                    measure(range.clone(), words.style);
+                } else {
+                    for (part, run) in parts(words.text, words.runs, range.clone()) {
+                        measure(part, &run.style);
+                    }
+                }
+                (range.end, wide) =
+                    fits.unwrap_or_else(|| (range.start, advance(suffix, words.style)));
+                if wide > width {
+                    suffix = "";
+                    wide = 0.;
+                }
+            }
+        } else if justify {
+            let spaces = words.text[range.clone()].matches(' ').count();
+            if spaces > 0 {
+                extra = (width - wide).max(0.) / spaces as f32;
+                wide += extra * spaces as f32;
+            }
+        }
+        let left = match words.align {
+            TextAlign::Center => (width - wide) / 2.,
+            TextAlign::Right => width - wide,
+            _ => 0.,
+        };
+        Row {
+            range,
+            suffix,
+            left,
+            wide,
+            extra,
+            high: self.height(line),
+            baseline: self
+                .mixed
+                .get(line)
+                .map_or_else(|| baseline(words.style), |&(_, base)| base),
+        }
+    }
 }
 
 impl TextMeasure for Letters {
@@ -421,6 +658,47 @@ mod tests {
         assert_eq!(set("mmmmmm", 30.), ["mmm", "mmm"]);
         assert_eq!(set("한국어가나다라", 30.), ["한국어", "가나다", "라"]);
         assert_eq!(set("m", 1.), ["m"]);
+    }
+
+    #[test]
+    fn word_spacing_changes_the_break_and_only_a_soft_break_is_justified() {
+        let mut style = styled(24.);
+        style.word_spacing = TextWordSpacing::Factor(0.6);
+        let words = Paragraph {
+            text: "one two three\nfour five\nsix",
+            runs: &[],
+            style: &style,
+            ellipsis: None,
+            align: TextAlign::Justify,
+        };
+        let lines = lines(words.text, &style, Some(160.), None);
+        let row = lines.row(&words, 0);
+        let shown = &words.text[row.range];
+        assert_eq!(shown, "one two");
+        assert!(row.extra > 0.);
+        let drawn: f32 = pieces(shown, &style, row.extra)
+            .map(|p| p.kern + p.wide.unwrap())
+            .sum();
+        assert!((drawn - 160.).abs() < 0.01);
+        assert_eq!(lines.row(&words, 2).extra, 0.);
+        assert_eq!(lines.row(&words, 3).extra, 0.);
+    }
+
+    #[test]
+    fn tight_letters_place_and_break_at_the_joined_glyph() {
+        let mut style = styled(20.);
+        style.letter_spacing = TextLetterSpacing::Fixed(-1.);
+        assert!((advance("ffi", &style) - 17.52).abs() < 0.01);
+        assert_eq!(pieces("office", &style, 0.).nth(1).unwrap().range, 1..4);
+        assert_eq!(lines("ffi", &style, Some(10.), None).count, 1);
+        style.letter_spacing = TextLetterSpacing::Fixed(1.);
+        assert_eq!(pieces("ffi", &style, 0.).count(), 3);
+        style.letter_spacing = TextLetterSpacing::Fixed(-1.);
+        style.font_features = Some(vec![grida::cg::types::FontFeature {
+            tag: "liga".to_owned(),
+            value: false,
+        }]);
+        assert_eq!(pieces("ffi", &style, 0.).count(), 3);
     }
 
     #[test]

@@ -15,6 +15,7 @@ files-trait = { path = "../../traits/files" }
 file-reads = { path = "../../lib/file-reads" }
 canvas-contract = { path = "../canvas/contract" }
 canvas-document = { path = "../../lib/canvas-document" }
+path-geometry = { path = "../../lib/path-geometry" }
 canvas-files = { path = "../../lib/canvas-files" }
 conversation = { path = "../../lib/conversation" }
 messaging-trait = { path = "../../traits/messaging" }

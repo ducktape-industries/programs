@@ -3,15 +3,16 @@
 
     tools/kern-table.py <app>/assets/fonts crates/lib/canvas-document/src/kern.bin
 
-For each of the four weights, for every pair of letters from a space to a tilde, the thousandths
-of the letter size the face's `kern` pairs move the second letter by: a big-endian i16 a pair, the
-left letter's row first. Run it again when the app carries another cut of the face.
+For each weight, one row of advances, then a row of `kern` adjustments for each left glyph, all
+in thousandths of the letter size as big-endian i16s. A row has the glyphs from a space to a
+tilde, then the standard ligatures in LIGATURES order. Run it again when the app carries another cut of the face.
 """
 import struct
 import sys
 
 WEIGHTS = ("Regular", "Medium", "SemiBold", "Bold")
 LETTERS = range(0x20, 0x7F)
+LIGATURES = ("ffi", "ffl", "fi", "fl", "www", "->", "<-")
 
 
 def read(data, at, form):
@@ -63,13 +64,13 @@ def glyphs(data, cmap):
     sys.exit("no table of letters")
 
 
-def pair_tables(data, gpos):
-    """The subtables of the `kern` feature, in the order they are asked, a lookup at a time."""
+def subtables(data, gpos, name, wanted_kind):
+    """The subtables of the named feature, in the order they are asked, a lookup at a time."""
     features = gpos + u16(data, gpos + 6)
     lookups = gpos + u16(data, gpos + 8)
     wanted = set()
     for i in range(u16(data, features)):
-        if data[features + 2 + 6 * i:features + 6 + 6 * i] != b"kern":
+        if data[features + 2 + 6 * i:features + 6 + 6 * i] != name:
             continue
         feature = features + u16(data, features + 6 + 6 * i)
         wanted.update(u16(data, feature + 4 + 2 * k) for k in range(u16(data, feature + 2)))
@@ -81,7 +82,7 @@ def pair_tables(data, gpos):
             if kind == 9:
                 kind = u16(data, table + 2)
                 table += read(data, table + 4, "I")[0]
-            if kind == 2:
+            if kind == wanted_kind:
                 tables.append(table)
         yield tables
 
@@ -110,6 +111,25 @@ def moved(data, table, left, right):
     return advance(table + 16 + (lefts.get(left, 0) * across + rights.get(right, 0)) * sizes)
 
 
+def ligatures(data, gsub, of):
+    letters = {of[code]: chr(code) for code in LETTERS}
+    found = {}
+    for lookup in subtables(data, gsub, b"liga", 4):
+        for table in lookup:
+            first = covered(data, table + u16(data, table + 2))
+            for i, glyph in enumerate(first):
+                group = table + u16(data, table + 6 + 2 * i)
+                for j in range(u16(data, group)):
+                    at = group + u16(data, group + 2 + 2 * j)
+                    single, count = read(data, at, "HH")
+                    parts = (glyph, *read(data, at + 4, f"{count - 1}H"))
+                    if all(g in letters for g in parts):
+                        found["".join(letters[g] for g in parts)] = single
+    if set(found) != set(LIGATURES):
+        sys.exit(f"standard ligatures changed: {found}; update letters.rs and LIGATURES together")
+    return [found[text] for text in LIGATURES]
+
+
 def kerns(path):
     data = open(path, "rb").read()
     tables = {}
@@ -119,12 +139,16 @@ def kerns(path):
     if u16(data, tables[b"head"] + 18) != 1000:
         sys.exit(f"{path}: not drawn on a thousand units")
     of = glyphs(data, tables[b"cmap"])
-    lookups = list(pair_tables(data, tables[b"GPOS"]))
-    for left in LETTERS:
-        for right in LETTERS:
+    ordered = [of[c] for c in LETTERS] + ligatures(data, tables[b"GSUB"], of)
+    last = u16(data, tables[b"hhea"] + 34) - 1
+    for glyph in ordered:
+        yield u16(data, tables[b"hmtx"] + 4 * min(glyph, last))
+    lookups = list(subtables(data, tables[b"GPOS"], b"kern", 2))
+    for left in ordered:
+        for right in ordered:
             total = 0
             for lookup in lookups:
-                said = (moved(data, table, of[left], of[right]) for table in lookup)
+                said = (moved(data, table, left, right) for table in lookup)
                 total += next((value for value in said if value is not None), 0)
             yield total
 

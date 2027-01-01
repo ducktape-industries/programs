@@ -259,6 +259,10 @@
     "Layers in {name}",
     "{name} 안의 레이어"
   ],
+  "left_out_axes": [
+    "font width and variation settings",
+    "글꼴 너비와 가변 글꼴 설정"
+  ],
   "left_out_backdrops": [
     "background blur",
     "배경 흐림"
@@ -267,13 +271,41 @@
     "blend modes",
     "혼합 모드"
   ],
-  "left_out_combined": [
-    "combined shapes",
-    "합친 도형"
+  "left_out_blur": [
+    "exact layer blur",
+    "정확한 레이어 흐림"
+  ],
+  "left_out_clips": [
+    "some rounded or rotated cuts",
+    "일부 둥글거나 기울어진 모양대로 자르기"
+  ],
+  "left_out_documents": [
+    "embedded Markdown or HTML",
+    "삽입된 Markdown과 HTML"
+  ],
+  "left_out_edges": [
+    "text outlines",
+    "글자 테두리"
   ],
   "left_out_glass": [
     "glass",
     "유리 효과"
+  ],
+  "left_out_gradients": [
+    "exact gradient colours and angles",
+    "정확한 그라데이션 색과 각도"
+  ],
+  "left_out_hues": [
+    "smooth gradient strokes",
+    "매끄러운 그라데이션 선"
+  ],
+  "left_out_ink": [
+    "underlines that skip letters",
+    "글자 획을 피하는 밑줄"
+  ],
+  "left_out_layers": [
+    "group transparency",
+    "그룹 전체의 투명도"
   ],
   "left_out_masks": [
     "masks",
@@ -283,17 +315,25 @@
     "noise",
     "노이즈"
   ],
+  "left_out_paint": [
+    "picture fills on shapes, lines or text",
+    "도형·선·글자에 채운 사진"
+  ],
   "left_out_pictures": [
     "how some pictures are turned, tiled or toned",
     "일부 사진의 회전, 타일, 색 보정"
+  ],
+  "left_out_shading": [
+    "gradient fills on shapes or text",
+    "도형·글자에 채운 그라데이션"
   ],
   "left_out_shadows": [
     "some shadows",
     "일부 그림자"
   ],
-  "left_out_smooth": [
-    "smooth corners",
-    "매끈한 모서리"
+  "left_out_transforms": [
+    "skew and reflection",
+    "기울이기와 뒤집기"
   ],
   "left_out_unread": [
     "parts that can't be read",

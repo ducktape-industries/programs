@@ -171,12 +171,11 @@ impl Painter<'_> {
         let Ok(node) = scene.graph.get_node(&id) else {
             return;
         };
-        let stands = geometry
-            .get_world_transform(&id)
-            .zip(geometry.get_world_bounds(&id));
-        let Some((mut placed, mut bounds)) = stands else {
+        let Some(at) = geometry.get_entry(&id) else {
             return;
         };
+        let mut placed = at.absolute_transform;
+        let mut bounds = at.absolute_bounding_box;
         if !node.active() || self.hides == Some(id) {
             return;
         }
@@ -207,6 +206,7 @@ impl Painter<'_> {
             Node::TextSpan(_) | Node::AttributedText(_) if is_plain => {
                 self.bars(id, node, &placed, cuts, seen)
             }
+            Node::BooleanOperation(_) => false,
             _ => self.spot(node, bounds, cuts, seen),
         };
         if !is_drawn && let Some(element) = self.node(id, &placed, cuts) {
@@ -238,7 +238,7 @@ impl Painter<'_> {
         }
         match node {
             Node::Container(rec) if rec.clip => {
-                let radii = skin.radii;
+                let radii = corners(&skin.radius);
                 let own = std::iter::once(Cut { area, radii });
                 let cuts: Vec<Cut> = cuts.iter().copied().chain(own).collect();
                 self.within(id, &cuts, seen);
@@ -252,6 +252,9 @@ impl Painter<'_> {
     /// is no more than that.
     fn plain(&self, skin: &Skin<'_>, area: Rectangle, cuts: &[Cut], seen: &mut Seen) -> bool {
         let is_small = area.width.max(area.height) * self.scale < SPOT;
+        if skin.traced() {
+            return false;
+        }
         let casts = self.shadows(skin.effects).iter().any(|shadow| {
             let reach = shadow.blur_radius + shadow.spread_radius.abs();
             let off = shadow.offset.x.abs().max(shadow.offset.y.abs());
@@ -263,8 +266,8 @@ impl Painter<'_> {
             Paint::Image(_) => false,
             _ => is_small,
         });
-        let (shown, radii) = cut(area, skin.radii, cuts);
-        let line = super::seen(skin.strokes).and_then(color_of);
+        let (shown, radii) = cut(area, corners(&skin.radius), cuts);
+        let line = layered(skin.strokes);
         let line = line.filter(|_| skin.sides().iter().any(|side| *side > 0.));
         let line_is_cut = line.is_some() && shown != area;
         if !is_even || (casts && !is_small) || (line_is_cut && !is_small) {
@@ -275,7 +278,7 @@ impl Painter<'_> {
         if coverage == 0. {
             return true;
         }
-        for color in fills().filter_map(color_of).filter(|color| color.a > 0.) {
+        if let Some(color) = layered(skin.fills).filter(|color| color.a > 0.) {
             seen.rectangle(printed, radii, Some(color.opacity(coverage)), None);
         }
         let Some(color) = line else {
@@ -362,7 +365,7 @@ impl Painter<'_> {
         if size * self.scale >= READ {
             return false;
         }
-        let Some(color) = set.fills.iter().rev().find_map(color_of) else {
+        let Some(color) = layered(set.fills) else {
             return true;
         };
         let color = color.opacity(set.opacity * INK);
@@ -399,16 +402,17 @@ impl Painter<'_> {
             TextAlignVertical::Bottom => 1.,
         };
         let room = set.height.map_or(0., |height| height - lines.size.height);
-        let top = placed.y() + room * down;
+        let mut top = placed.y() + room * down;
         // As high as a letter that rises no higher than an x.
         let high = size / 2.;
         for (line, long) in lines.long.iter().take(lines.count).enumerate() {
             bar(Rectangle {
                 x: placed.x() + (wide - long) * across,
-                y: top + lines.high * (line as f32 + 0.5) - high / 2.,
+                y: top + (lines.height(line) - high) / 2.,
                 width: *long,
                 height: high,
             });
+            top += lines.height(line);
         }
         true
     }
@@ -425,10 +429,8 @@ impl Painter<'_> {
         if !is_small && (!is_straight || is_marked || !line.dash.is_empty()) {
             return false;
         }
-        let stroke = super::seen(line.strokes).filter(|_| line.width > 0.);
-        let stroke = stroke.and_then(color_of);
-        let fills = line.fills.into_iter().flat_map(Paints::iter);
-        let fill = fills.rev().find_map(color_of);
+        let stroke = layered(line.strokes).filter(|_| line.width > 0.);
+        let fill = line.fills.and_then(layered);
         let (area, color) = match (is_straight, fill, stroke) {
             (true, _, Some(color)) => {
                 let wide = |long: f32| if has_none(long) { line.width } else { long };

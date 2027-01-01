@@ -1,0 +1,11 @@
+[package]
+name = "path-geometry"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+i_overlay.workspace = true
+kurbo.workspace = true
+view-wire = { path = "../../sdk/view-wire" }

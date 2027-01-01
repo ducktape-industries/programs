@@ -23,6 +23,11 @@ something asks for it: the whole-file reader makes a graph of all layers for eve
 field out (names, locks, scene guides, rounded vector corners and the kind of image mask), the document uses
 the tables Grida generates from its schema. It never writes over a file with unrecognised nodes.
 
+The model includes Grida’s `shape/stroke_varwidth.rs` for the outline of a stroke that changes
+width. The view turns Grida’s paths into drawing commands. Where it must combine paths or cut a
+stroke to a shape, it uses `crates/lib/path-geometry`, which knows nothing of the file format.
+The order of an outline matters even round a rectangle: a dash starts where the path does.
+
 ## Taking a newer Grida
 
 Every release of gridaco/nothing is taken: none of it is ours to look after, so there is nothing to choose.

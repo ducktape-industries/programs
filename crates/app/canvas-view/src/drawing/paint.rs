@@ -1,8 +1,7 @@
 //! What a frame's nodes look like in gpui: a box is a `div`, words are text the app sets in its own
 //! faces, an outline is a canvas's path. Every measure is the canvas's own times the scale the
 //! frame is shown at. gpui rounds absolute sizes before layout. Only the paragraph's height is
-//! absolute: equal shares keep the rounding of each line from moving all the lines below it.
-use std::ops::Range;
+//! absolute: proportional shares keep the rounding of each line from moving all the lines below it.
 use std::sync::Arc;
 
 use gpui::{Background, Rgba, linear_color_stop, linear_gradient};
@@ -10,7 +9,7 @@ use grida::cg::CGColor;
 use grida::cg::fe::{FeBlur, FilterShadowEffect, LayerEffects};
 use grida::cg::stroke_width::StrokeWidth;
 use grida::cg::types::{
-    AttributedString, ImagePaint, ImagePaintFit, Paint, Paints, RectangularCornerRadius,
+    CornerSmoothing, ImagePaint, ImagePaintFit, Paint, Paints, RectangularCornerRadius,
     StrokeAlign, StrokeCap, StrokeJoin, StrokeMarkerPreset as Mark, TextAlign, TextAlignVertical,
     TextDecorationLine, TextStyleRec,
 };
@@ -25,16 +24,15 @@ use view::prelude::*;
 use view::wire::{
     CanvasCommand, CanvasLineCap, CanvasLineJoin, CanvasSegment, CanvasShape, CanvasStroke,
 };
-use view::{
-    BoxShadow, Div, FontStyle, FontWeight, HighlightStyle, Img, Point, StrikethroughStyle,
-    UnderlineStyle,
-};
+use view::{BoxShadow, Div, FontStyle, FontWeight, HighlightStyle, Img, Point};
 
 use super::{Laid, gradient, letters, outline};
 
 mod afar;
+mod path;
 #[cfg(test)]
 mod tests;
+mod text;
 
 /// The thickness gpui can put on the screen, and the fraction covered in ink.
 fn ink(points: f32) -> (f32, f32) {
@@ -70,7 +68,8 @@ struct Skin<'a> {
     strokes: &'a Paints,
     width: &'a StrokeWidth,
     style: &'a StrokeStyle,
-    radii: [f32; 4],
+    radius: RectangularCornerRadius,
+    smoothing: CornerSmoothing,
     effects: &'a LayerEffects,
     opacity: f32,
 }
@@ -85,7 +84,8 @@ impl<'a> Skin<'a> {
                     strokes: &$rec.strokes,
                     width: &$rec.stroke_width,
                     style: &$rec.stroke_style,
-                    radii: corners(&$rec.corner_radius),
+                    radius: $rec.corner_radius,
+                    smoothing: $rec.corner_smoothing,
                     effects: &$rec.effects,
                     opacity: $rec.opacity,
                 }
@@ -135,6 +135,7 @@ struct Line<'a> {
     align: StrokeAlign,
     cap: StrokeCap,
     join: StrokeJoin,
+    miter: f32,
     dash: Vec<f32>,
     markers: [Mark; 2],
     opacity: f32,
@@ -256,7 +257,12 @@ impl Painter<'_> {
             return None;
         }
         if let Some(line) = line_of(node) {
-            return self.line(node, line, placed);
+            let path = self.shape(id, node)?;
+            let profile = path::profile(node, &path);
+            let opacity = line.opacity;
+            return self
+                .line(&path, line, placed, profile.as_ref())
+                .map(|shown| shown.opacity(opacity));
         }
         let turns = placed.rotation() / std::f32::consts::TAU;
         let is_turned = turns.abs() > 1e-5;
@@ -282,7 +288,7 @@ impl Painter<'_> {
                 painter.boxed(area, &skin, &cuts).child(painter.children(
                     id,
                     area,
-                    rec.clip.then_some(skin.radii),
+                    rec.clip.then_some(corners(&skin.radius)),
                     &cuts,
                 ))
             }
@@ -292,7 +298,8 @@ impl Painter<'_> {
                     strokes: &rec.strokes,
                     width: &rec.stroke_width,
                     style: &rec.stroke_style,
-                    radii: corners(&rec.corner_radius),
+                    radius: rec.corner_radius,
+                    smoothing: rec.corner_smoothing,
                     effects: &LayerEffects::new(),
                     opacity: rec.opacity,
                 };
@@ -312,7 +319,8 @@ impl Painter<'_> {
                     strokes: &rec.strokes,
                     width: &rec.stroke_width,
                     style: &rec.stroke_style,
-                    radii: corners(&rec.corner_radius),
+                    radius: rec.corner_radius,
+                    smoothing: rec.corner_smoothing,
                     effects: &rec.effects,
                     opacity: rec.opacity,
                 },
@@ -328,91 +336,6 @@ impl Painter<'_> {
             }
             false => shown,
         })
-    }
-
-    /// A text at `at`, with what is typed in the place of its own where somebody types.
-    fn text(&self, id: NodeId, node: &Node, at: [f32; 2], typed: Option<Typed<'_>>) -> Option<Div> {
-        let (field, typed) = typed
-            .map(|typed| (div().child(typed.field), typed.words))
-            .unzip();
-        let lettering = Lettering::of(node)?;
-        let own = match (field, node) {
-            (Some(field), _) => field,
-            (None, Node::AttributedText(rec)) => {
-                let text = &rec.attributed_string;
-                let lines = self.drawing.lines(id)?;
-                self.rows(&lines, &text.text, |row, range| {
-                    row.child(in_parts(text, range))
-                })
-            }
-            (None, Node::TextSpan(rec)) => {
-                let text = letters::cased(&rec.text, rec.text_style.text_transform);
-                let style = lettering.style;
-                if let Some(name) = letters::symbol(&style.font_family, &text) {
-                    let size = self.long(style.font_size);
-                    let glyph = view::svg()
-                        .path(format!("icons/{name}.svg"))
-                        .size(size)
-                        .flex_none();
-                    let line = div()
-                        .flex()
-                        .items_center()
-                        .h(self.long(letters::line_height(style)));
-                    let own = aligned(line, lettering.align).child(glyph);
-                    return self.lettered(at, &lettering, own, typed);
-                }
-                let lines = self.drawing.lines(id)?;
-                let spaced = letters::spacing(style) != 0.;
-                self.rows(&lines, &text, |row, range| {
-                    let words = &text[range];
-                    match spaced {
-                        true => self.spaced(row, words, &lettering),
-                        false => row.child(words.to_owned()),
-                    }
-                })
-            }
-            _ => return None,
-        };
-        self.lettered(at, &lettering, own, typed)
-    }
-
-    fn rows(
-        &self,
-        lines: &letters::Lines,
-        words: &str,
-        fill: impl Fn(Div, Range<usize>) -> Div,
-    ) -> Div {
-        let high = self.long(lines.high);
-        let row = |line| fill(div().line_height(high), lines.range(words, line));
-        match lines.count {
-            1 => row(0).h(high),
-            n => {
-                let share = view::relative(1. / n as f32);
-                div()
-                    .h(self.long(lines.size.height))
-                    .children((0..n).map(|line| row(line).h(share)))
-            }
-        }
-    }
-
-    /// Words whose letters stand closer together or further apart than their face sets them, which
-    /// gpui does for no text: each letter is one of its own, in the place it was measured to have.
-    /// Left to its own width a letter would take whole pixels, and the line would grow long.
-    fn spaced(&self, row: Div, words: &str, set: &Lettering<'_>) -> Div {
-        let by = self.long(letters::spacing(set.style));
-        let letter = |(letter, kern, wide): (char, f32, Option<f32>)| {
-            let letter = letter.to_string();
-            let place = div().flex_none().whitespace_nowrap().ml(self.long(kern));
-            match wide {
-                Some(wide) => place.w(self.long(wide)),
-                None => place.mr(by),
-            }
-            .child(letter)
-        };
-        let row = row
-            .flex()
-            .children(letters::places(words, set.style).map(letter));
-        aligned(row, set.align)
     }
 
     fn place(&self, area: Rectangle) -> Div {
@@ -502,7 +425,8 @@ impl Painter<'_> {
     /// A box with its shadows, its fills and the line round it.
     fn boxed(&self, area: Rectangle, skin: &Skin<'_>, cuts: &[Cut]) -> Div {
         let place = self.place(area).opacity(skin.opacity);
-        let (shown, radii) = cut(area, skin.radii, cuts);
+        let own = corners(&skin.radius);
+        let (shown, radii) = cut(area, own, cuts);
         let is_whole = shown == area;
         let shown = Rectangle {
             x: shown.x - area.x,
@@ -533,8 +457,19 @@ impl Painter<'_> {
         let shadows = self.shadows(skin.effects);
         let place = match shadows.is_empty() {
             true => place,
-            false => self.rounded(place, skin.radii).shadow(shadows),
+            false => self.rounded(place, corners(&skin.radius)).shadow(shadows),
         };
+        let special = is_whole && radii == own && coverage > 0. && skin.traced();
+        if special {
+            return self.traced_box(place, area, skin);
+        }
+        let many_colors = skin.fills.len() > 1 && solid_stack(skin.fills);
+        if let Some(color) = many_colors.then(|| layered(skin.fills)).flatten() {
+            let fill = self
+                .rounded(self.place(printed), radii)
+                .bg(color.opacity(coverage));
+            return place.child(fill).children(self.stroke(area, radii, skin));
+        }
         let mut fills = skin.fills.iter().filter(|paint| paint.visible()).peekable();
         let fills_box = is_whole && coverage == 1.;
         let ground = match fills.peek() {
@@ -640,7 +575,7 @@ impl Painter<'_> {
     }
 
     fn stroke(&self, area: Rectangle, radii: [f32; 4], skin: &Skin<'_>) -> Option<Div> {
-        let color = seen(skin.strokes).and_then(color_of)?;
+        let color = layered(skin.strokes)?;
         let [top, right, bottom, left] = skin.sides();
         let widest = top.max(right).max(bottom).max(left);
         if widest <= 0. {
@@ -758,186 +693,38 @@ impl Painter<'_> {
             })
             .collect()
     }
+}
 
-    /// Words in the box Grida sets them in: as wide as they are where it gives no width, and moved
-    /// down in it as they are aligned where it gives a height.
-    fn lettered(
-        &self,
-        at: [f32; 2],
-        set: &Lettering<'_>,
-        words: Div,
-        typed: Option<&str>,
-    ) -> Option<Div> {
-        let color = set.fills.iter().rev().find_map(color_of);
-        // Words without a colour are not seen, except by whoever types them.
-        let color = color.or_else(|| typed.map(|_| gpui::black()))?;
-        let style = set.style;
-        if self.blur.is_some_and(|blur| blur > style.font_size / 4.) {
-            return None;
-        }
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "whoever draws on the canvas chooses how large its words are"
-        )]
-        let place = div()
-            .absolute()
-            .left(self.long(at[0]))
-            .top(self.long(at[1]))
-            .opacity(set.opacity)
-            .font_family(SharedString::from(
-                letters::face(&style.font_family).to_owned(),
-            ))
-            .font_weight(FontWeight(style.font_weight.0 as f32))
-            .text_size(self.long(style.font_size))
-            .text_color(color);
-        let place = place.line_height(self.long(letters::line_height(style)));
-        let place = match style.font_style_italic {
-            true => place.italic(),
-            false => place,
-        };
-        // Words that are measured with no pair moved closer are drawn so.
-        let place = match style.font_kerning {
-            true => place,
-            false => unkerned(place),
-        };
-        let place = match style
-            .text_decoration
-            .as_ref()
-            .map(|line| line.text_decoration_line)
-        {
-            Some(TextDecorationLine::Underline) => place.underline(),
-            Some(TextDecorationLine::LineThrough) => place.line_through(),
-            _ => place,
-        };
-        let place = match set.align {
-            TextAlign::Center => place.text_center(),
-            TextAlign::Right => place.text_right(),
-            _ => place,
-        };
-        let words = words.w_full();
-        let words = match (typed, set.lines) {
-            (None, _) => words.whitespace_nowrap(),
-            (Some(_), Some(lines)) => words.line_clamp(lines),
-            (Some(_), None) => words,
-        };
-        let width = set.width.or_else(|| {
-            // One letter more than was typed, for the next one.
-            let typed = letters::lines(typed?, style, None, None).size.max_width;
-            Some(typed + style.font_size)
-        });
-        let place = match width {
-            Some(width) => place.w(self.long(width)),
-            None => place.whitespace_nowrap(),
-        };
-        let Some(height) = set.height else {
-            return Some(place.child(words));
-        };
-        let place = place.h(self.long(height)).flex().flex_col();
-        let place = match set.upright {
-            TextAlignVertical::Top => place,
-            TextAlignVertical::Center => place.justify_center(),
-            TextAlignVertical::Bottom => place.justify_end(),
-        };
-        Some(place.child(words.flex_none()))
-    }
+fn solid_stack(paints: &Paints) -> bool {
+    paints
+        .iter()
+        .filter(|p| p.visible())
+        .all(|p| matches!(p, Paint::Solid(_)))
+}
 
-    fn line(&self, node: &Node, line: Line<'_>, placed: &AffineTransform) -> Option<Div> {
-        let bounds = Rectangle {
-            x: 0.,
-            y: 0.,
-            width: 0.,
-            height: 0.,
-        };
-        let path = build_shape(node, &bounds).to_path();
-        // gpui draws a line half inside its outline and half outside.
-        let out = match line.align {
-            StrokeAlign::Inside => -0.5,
-            StrokeAlign::Center => 0.,
-            StrokeAlign::Outside => 0.5,
-        };
-        let placed = outline::grown(placed, &path, line.width * out);
-        let traced = outline::of(&path, &placed, self.scale)?;
-        let fills = line.fills.into_iter().flat_map(Paints::iter);
-        let fill = fills.rev().find_map(color_of);
-        let (width, coverage) = ink(line.width * self.scale);
-        let paint = seen(line.strokes).filter(|_| line.width > 0.);
-        let hue = paint.and_then(color_of);
-        let stroke = hue.map(|color| CanvasStroke {
-            color: color.opacity(coverage),
-            width,
-            cap: cap(line.cap),
-            join: join(line.join),
-            dash: line.dash.iter().map(|dash| dash * self.scale).collect(),
-            dash_offset: 0,
-        });
-        let invisible = fill.is_none() && stroke.is_none();
-        if invisible {
-            return None;
-        }
-        let marked = line.markers.iter().any(Mark::has_marker);
-        let reach = match marked {
-            true => 3. * 0.85 * 2.,
-            false => REACH,
-        };
-        let reach = stroke.as_ref().map_or(1., |s| 1. + s.width * reach);
-        let from = traced.from.map(|edge| (edge - reach).floor());
-        let to = traced.to.map(|edge| (edge + reach).ceil());
-        let segments = outline::moved(traced.segments, from.map(|edge| -edge));
-        let ends = match (marked, &stroke, hue) {
-            (true, Some(stroke), Some(color)) => outline::marked(
-                &segments,
-                line.markers,
-                line.width * self.scale,
-                stroke,
-                color,
-            ),
-            _ => None,
-        };
-        let draw = |segments, fill, stroke| CanvasCommand::Draw {
-            shape: CanvasShape::Path(segments),
-            fill,
-            even_odd: path.fill_type() == skia_safe::PathFillType::EvenOdd,
-            stroke,
-        };
-        let hues = paint.and_then(gradient::hues);
-        let hues = hues.zip(placed.inverse()).filter(|_| line.dash.is_empty());
-        let edge = hues.zip(stroke.as_ref()).map(|((hue, back), stroke)| {
-            let bounds = path.bounds();
-            in_hues(&segments, stroke, |[x, y]| {
-                let at = [(x + from[0]) / self.scale, (y + from[1]) / self.scale];
-                let at = gradient::put(&back, at);
-                let of_the_box = [
-                    (at[0] - bounds.left) / bounds.width().max(f32::MIN_POSITIVE),
-                    (at[1] - bounds.top) / bounds.height().max(f32::MIN_POSITIVE),
-                ];
-                self::color(hue(of_the_box)).opacity(coverage)
-            })
-        });
-        let shown = canvas().size_full();
-        let shown = match (ends, edge) {
-            (None, Some(edge)) => {
-                let ground = fill.map(|color| draw(segments, Some(color), None));
-                shown.draw(ground.into_iter().chain(edge))
-            }
-            (Some(ends), _) => {
-                let ground = fill.map(|color| draw(segments, Some(color), None));
-                let shaft = stroke.map(|mut stroke| {
-                    stroke.cap = CanvasLineCap::Butt;
-                    draw(ends.shaft, None, Some(stroke))
-                });
-                shown.draw(ground.into_iter().chain(shaft).chain(ends.marks))
-            }
-            (None, None) => shown.draw([draw(segments, fill, stroke)]),
-        };
-        let place = div()
-            .absolute()
-            .left(px(from[0]))
-            .top(px(from[1]))
-            .w(px(to[0] - from[0]))
-            .h(px(to[1] - from[1]))
-            .opacity(line.opacity);
-        Some(place.child(shown))
+pub(super) fn shaped(r: RectangularCornerRadius, smoothing: CornerSmoothing) -> bool {
+    !smoothing.is_zero() || [r.tl, r.tr, r.br, r.bl].iter().any(|r| r.rx != r.ry)
+}
+
+fn layered(paints: &Paints) -> Option<Hsla> {
+    paints.iter().filter_map(color_of).reduce(over)
+}
+
+fn over(under: Hsla, top: Hsla) -> Hsla {
+    let (under, top) = (under.to_rgb(), top.to_rgb());
+    let visible = under.a * (1. - top.a);
+    let a = visible + top.a;
+    if a == 0. {
+        return top.into();
     }
+    let mix = |back, front| (back * visible + front * top.a) / a;
+    Rgba {
+        r: mix(under.r, top.r),
+        g: mix(under.g, top.g),
+        b: mix(under.b, top.b),
+        a,
+    }
+    .into()
 }
 
 /// The paint a stroke is seen in, the one that lies over the others.
@@ -945,14 +732,15 @@ fn seen(strokes: &Paints) -> Option<&Paint> {
     (strokes.iter().rev()).find(|paint| color_of(paint).is_some())
 }
 
+/// How far along a line, in screen points, no change of colour is seen.
+const PIECE: f32 = 6.;
+
 /// A line in the colour `hue` gives each place of it, where gpui draws one in one colour alone.
 fn in_hues(
     path: &[CanvasSegment],
     stroke: &CanvasStroke,
     hue: impl Fn([f32; 2]) -> Hsla,
 ) -> Vec<CanvasCommand> {
-    /// How far along a line, in screen points, no change of colour is seen.
-    const PIECE: f32 = 6.;
     let pieces = outline::pieces(path, PIECE).into_iter();
     let drawn = pieces.map(|(piece, middle)| CanvasCommand::Draw {
         shape: CanvasShape::Path(piece),
@@ -964,7 +752,32 @@ fn in_hues(
             ..stroke.clone()
         }),
     });
-    drawn.collect()
+    let mut drawn: Vec<_> = drawn.collect();
+    if stroke.cap == CanvasLineCap::Round {
+        for contour in path.chunk_by(|_, next| !matches!(next, CanvasSegment::Move(_))) {
+            let Some(CanvasSegment::Move(start)) = contour.first() else {
+                continue;
+            };
+            let end = match contour.last() {
+                Some(
+                    CanvasSegment::Line(end)
+                    | CanvasSegment::Quadratic { end, .. }
+                    | CanvasSegment::Bezier { end, .. },
+                ) => end,
+                _ => continue,
+            };
+            drawn.extend([*start, *end].map(|center| CanvasCommand::Draw {
+                shape: CanvasShape::Circle {
+                    center,
+                    radius: stroke.width / 2.,
+                },
+                fill: Some(hue(center)),
+                even_odd: false,
+                stroke: None,
+            }));
+        }
+    }
+    drawn
 }
 
 /// The motion that holds what it is given to in `pose`, for good.
@@ -1011,6 +824,7 @@ fn line_of(node: &Node) -> Option<Line<'_>> {
                 align: $align,
                 cap: $rec.stroke_style.stroke_cap,
                 join: $rec.stroke_style.stroke_join,
+                miter: $rec.stroke_style.stroke_miter_limit.value(),
                 dash: dashes(&$rec.stroke_style.stroke_dash_array),
                 markers: [Mark::None; 2],
                 opacity: $rec.opacity,
@@ -1025,6 +839,7 @@ fn line_of(node: &Node) -> Option<Line<'_>> {
             align: StrokeAlign::Center,
             cap: rec.stroke_cap,
             join: StrokeJoin::Miter,
+            miter: rec.stroke_miter_limit.value(),
             dash: dashes(&rec.stroke_dash_array),
             markers: [rec.marker_start_shape, rec.marker_end_shape],
             opacity: rec.opacity,
@@ -1033,14 +848,16 @@ fn line_of(node: &Node) -> Option<Line<'_>> {
             fills: Some(&rec.fills),
             strokes: &rec.strokes,
             width: rec.stroke_width,
-            align: StrokeAlign::Center,
+            align: rec.stroke_align,
             cap: rec.stroke_cap,
             join: rec.stroke_join,
+            miter: rec.stroke_miter_limit.value(),
             dash: dashes(&rec.stroke_dash_array),
             markers: [rec.marker_start_shape, rec.marker_end_shape],
             opacity: rec.opacity,
         },
-        Node::Path(rec) => styled!(rec, StrokeAlign::Center),
+        Node::Path(rec) => styled!(rec, rec.stroke_style.stroke_align),
+        Node::BooleanOperation(rec) => styled!(rec, rec.stroke_style.stroke_align),
         Node::Polygon(rec) => styled!(rec, rec.stroke_style.stroke_align),
         Node::RegularPolygon(rec) => styled!(rec, rec.stroke_style.stroke_align),
         Node::RegularStarPolygon(rec) => styled!(rec, rec.stroke_style.stroke_align),
@@ -1190,58 +1007,4 @@ fn ground(paint: &Paint, area: Rectangle, shown: Rectangle) -> Option<Background
     };
     let angle = way[0].atan2(-way[1]).to_degrees().rem_euclid(360.);
     Some(linear_gradient(angle, stop(first), stop(last)))
-}
-
-fn unkerned(mut place: Div) -> Div {
-    let features = vec![("kern".to_owned(), 0)];
-    place.style().text.font_features = Some(gpui::FontFeatures(Arc::new(features)));
-    place
-}
-
-/// Words whose parts are each set in a style of their own.
-fn in_parts(words: &AttributedString, range: Range<usize>) -> StyledText {
-    let part = |run: &grida::cg::types::StyledTextRun| {
-        let start = (run.start as usize).max(range.start);
-        let end = (run.end as usize).min(range.end);
-        (start < end).then(|| start - range.start..end - range.start)
-    };
-    let drawn = |run: &grida::cg::types::StyledTextRun| {
-        let line = run
-            .style
-            .text_decoration
-            .as_ref()
-            .map(|line| line.text_decoration_line);
-        let painted = run.fills.iter().flatten().rev().find_map(color_of);
-        HighlightStyle {
-            color: painted,
-            font_weight: Some(FontWeight(run.style.font_weight.0 as f32)),
-            font_style: run.style.font_style_italic.then_some(FontStyle::Italic),
-            underline: (line == Some(TextDecorationLine::Underline)).then(|| UnderlineStyle {
-                thickness: px(1.),
-                ..Default::default()
-            }),
-            strikethrough: (line == Some(TextDecorationLine::LineThrough)).then(|| {
-                StrikethroughStyle {
-                    thickness: px(1.),
-                    ..Default::default()
-                }
-            }),
-            ..Default::default()
-        }
-    };
-    let styles: Vec<(Range<usize>, HighlightStyle)> = words
-        .runs
-        .iter()
-        .filter_map(|run| Some((part(run)?, drawn(run))))
-        .collect();
-    let faces: Vec<(Range<usize>, SharedString)> = (words.runs.iter())
-        .filter_map(|run| {
-            let part = part(run)?;
-            let face = letters::face(&run.style.font_family).to_owned();
-            Some((part, face.into()))
-        })
-        .collect();
-    StyledText::new(words.text[range].to_owned())
-        .with_highlights(styles)
-        .with_font_family_overrides(faces)
 }
