@@ -1,5 +1,5 @@
-//! What metrics says of its own rounds: how long each figure made of an answer was not read and each member
-//! computer told nothing, and how long no block came once a round was due. Silence is counted in rounds and
+//! What metrics says of its own rounds: how long each figure made of an answer was not read and each computer
+//! that tells told nothing, and how long no block came once a round was due. Silence is counted in rounds and
 //! not by the clock, so a network that slept with its only computer missed nothing.
 use ::program::{Error, ExecCtx, QueryCtx};
 

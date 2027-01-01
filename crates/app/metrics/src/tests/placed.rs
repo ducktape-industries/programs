@@ -1,5 +1,5 @@
 //! metrics' own code on the network's computers, beside the metrics that judges what it tells: on one that
-//! keeps the chain, on a halo that is a member alone, and on a laptop.
+//! keeps the chain, on a halo that is a member alone, on one that only works for the network, and on a laptop.
 use abi::open::Open;
 use abi::role::halo::http::Response;
 use abi::role::halo::{
@@ -143,8 +143,33 @@ fn what_a_node_counted_of_itself_is_told_by_no_other_computer_and_what_all_count
 }
 
 #[test]
-fn a_computer_that_is_no_member_reads_nothing_and_tells_nothing() {
+fn a_laptop_reads_nothing_and_tells_nothing() {
     let world = network();
     let called = world.runs_on(LAPTOP, Some(NODE_HERE), 1_000);
-    assert_eq!(called, [PLACEMENT, QUERY, QUERY]);
+    assert_eq!(called, [PLACEMENT, QUERY, QUERY, QUERY]);
+}
+
+#[test]
+fn a_computer_the_network_sends_its_work_tells_what_it_did_and_is_missed_once_it_goes() {
+    let world = world();
+    world.defines(waiting(true));
+    for orders in [1_000, 1_010] {
+        world.rounds(1);
+        world.runs_on(HERE, Some(NODE_HERE), orders);
+        world.runs_on(LENT, Some(NODE_HERE), orders);
+    }
+    let both = [LENT, NODE_HERE].map(|key| (abi::hex(key), Some(70)));
+    assert_eq!(world.newest(Counted::DiskFree.name()), both);
+    let on_both = all(&[(SHOP, Some(20))]);
+    assert_eq!(world.newest(Counted::PlacedRuns.name()), on_both);
+    for orders in [1_020, 1_030] {
+        world.rounds(1);
+        world.runs_on(HERE, Some(NODE_HERE), orders);
+    }
+    let silent = |key: &[u8]| {
+        let all = world.newest(crate::SILENT);
+        let of_it = all.into_iter().find(|(thing, _)| *thing == abi::hex(key));
+        of_it.and_then(|(_, silent)| silent).unwrap()
+    };
+    assert!(silent(LENT) > silent(NODE_HERE));
 }

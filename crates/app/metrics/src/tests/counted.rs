@@ -276,7 +276,7 @@ fn what_stands_still_is_none_came_and_what_was_not_told_is_no_value() {
 }
 
 #[test]
-fn only_a_member_computer_metrics_is_placed_on_tells() {
+fn only_the_networks_own_computers_that_metrics_is_placed_on_tell() {
     let world = network();
     for stranger in [MAKER, LAPTOP] {
         let refused = world.submit(stranger, &told(1, 1, 1)).unwrap_err();

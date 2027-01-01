@@ -10,7 +10,7 @@ use ::program::{
 use abi::open::{Later, Open};
 use abi::role::halo::Placement;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
-use halo_role::{Lent, Which as Computers, Working};
+use halo_role::{Lent, Terms, Which as Computers, Working};
 use ownership::{Op as Owning, Party};
 use programs_role::{Came, Change, Course, Entry, Which, mock};
 use store::{Map, PageRows};
@@ -35,6 +35,7 @@ const HERE: &[u8] = b"halo-1";
 const THERE: &[u8] = b"halo-2";
 const LAPTOP: &[u8] = b"halo-3";
 const ALONE: &[u8] = b"halo-4";
+const LENT: &[u8] = b"halo-5";
 const NODE_HERE: &[u8] = b"node-1";
 const NODE_THERE: &[u8] = b"node-2";
 const START: u64 = 1_800_000_000_000;
@@ -293,7 +294,7 @@ impl Program for Validators {
 }
 
 /// The halos metrics is placed on, one account's: two beside a node that is a member of the network, one
-/// that is a member itself, and a laptop's.
+/// that is a member itself, one that is none and gets the network's work, and a laptop's.
 struct Halos;
 
 impl Program for Halos {
@@ -303,7 +304,7 @@ impl Program for Halos {
     type Reply = halo_role::Reply;
 
     fn query(ctx: &QueryCtx, asked: Self::Query) -> Result<Self::Reply, Error> {
-        let is_one = |node: &[u8]| [HERE, THERE, LAPTOP, ALONE].contains(&node);
+        let is_one = |node: &[u8]| [HERE, THERE, LAPTOP, ALONE, LENT].contains(&node);
         Ok(match asked {
             halo_role::Query::Computers {
                 which: Computers::Keys(keys),
@@ -322,7 +323,10 @@ impl Program for Halos {
             } => {
                 let working = || Working {
                     placement: slot_of(program, &node, ctx.env().height),
-                    terms: Default::default(),
+                    terms: Terms {
+                        reserved: node != LENT,
+                        ..Terms::default()
+                    },
                 };
                 let slot = is_one(&node).then(|| Open::of(&working()));
                 halo_role::Reply::Slots {

@@ -62,7 +62,7 @@
     "placed_asks_waiting": "Waiting for an answer",
     "placed_asks_waiting_means": "How many of what a program asked of a computer had no answer yet when it was counted.",
     "placed_runs": "Runs on computers",
-    "placed_runs_means": "How many times a program's own code ran on the member computers of the network it is placed on. Nobody counts what it did on any other computer.",
+    "placed_runs_means": "How many times a program's own code ran on the computers that do the network's work. Nobody counts what it did on any other computer, such as somebody's laptop.",
     "placed_runs_refused": "Runs refused",
     "placed_runs_refused_means": "How many of those runs ended refused. Work that ends so is mostly handed out again at once, and some programs end a run so on purpose for just that, so a steady number need not be a fault.",
     "queries": "Questions answered",

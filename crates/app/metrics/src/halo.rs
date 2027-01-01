@@ -1,6 +1,6 @@
 //! metrics' own code on a computer. It follows the round, and once in each asks the node and the halo
 //! there what they counted and tells what is new of it, named by program, so that what stands still
-//! costs next to nothing. On a computer that is no member of the network it tells nothing.
+//! costs next to nothing. On a computer that is not the network's own (`Computer`) it tells nothing.
 mod counted;
 mod health;
 #[cfg(all(test, not(target_arch = "wasm32")))]
@@ -95,10 +95,14 @@ async fn asked_where_known<T: BorshDeserialize>(
 
 async fn computer(ctx: &Ctx) -> Result<Option<Computer>, Error> {
     let Placement { node: halo, .. } = asked(ctx, PLACEMENT, Vec::new()).await?;
+    let slot = halo_role::placed_slot_of(ctx, &ctx.env().program, &halo).await?;
+    let Some(slot) = slot else {
+        return Ok(None);
+    };
     let listed = halo_role::placed_listed(ctx, &halo).await?;
     let key = halo_role::computer(&halo, listed.and_then(|listed| listed.beside));
     let known = validators_role::placed_computer(ctx, &key).await?;
-    Ok(Computer::of(key, known))
+    Ok(Computer::of(key, known, &slot))
 }
 
 async fn health(ctx: &Ctx) -> Result<Vec<u8>, Error> {

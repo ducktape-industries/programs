@@ -87,7 +87,7 @@ counted! {
     19 QueriesCut "queries-cut-off" Count Growing Node Everyones "Queries of a program that used up all they may."
     20 QueryTime "query-time" Microseconds Spread Node Everyones "How long a program takes to answer one that no program asked."
     21 Memory "memory" Bytes Standing Node AnyOnes "The most memory one run of a program held since the node that tells it started."
-    22 PlacedRuns "placed-runs" Count Growing Halo Everyones "Runs of a program's own code on the member computers it is placed on."
+    22 PlacedRuns "placed-runs" Count Growing Halo Everyones "Runs of a program's own code on the network's own computers it is placed on."
     23 PlacedRefused "placed-runs-refused" Count Growing Halo Everyones "Of those runs, the ones that ended refused."
     24 Links "links" Count Standing Halo Its "Other computers its halo is linked with, members of the network or not."
     25 LinksRelayed "links-relayed" Count Standing Halo Its "Of those, the ones it reaches only through a relay."

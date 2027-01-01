@@ -248,8 +248,8 @@
     "컴퓨터에서 실행한 횟수"
   ],
   "placed_runs_means": [
-    "How many times a program's own code ran on the member computers of the network it is placed on. Nobody counts what it did on any other computer.",
-    "프로그램이 배치된 멤버 컴퓨터에서 실행된 횟수입니다. 멤버가 아닌 컴퓨터에서 실행된 횟수는 제외합니다."
+    "How many times a program's own code ran on the computers that do the network's work. Nobody counts what it did on any other computer, such as somebody's laptop.",
+    "네트워크의 일을 맡은 컴퓨터에서 프로그램이 실행된 횟수입니다. 누군가의 노트북처럼 그렇지 않은 컴퓨터에서 실행된 횟수는 세지 않습니다."
   ],
   "placed_runs_refused": [
     "Runs refused",

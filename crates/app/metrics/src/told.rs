@@ -1,11 +1,12 @@
-//! What a computer says its node and its halo counted, kept as figures. Only a member of the network
-//! tells: whether anybody's laptop is on is nobody's figure. Every node counts the same blocks, so one
-//! computer tells those at a time, and another takes over once it missed a round.
+//! What a computer says its node and its halo counted, kept as figures. Only one that is the network's
+//! own tells: whether anybody's laptop is on is nobody's figure, and what a computer says of itself its
+//! owner can change. Every node counts the same blocks, so one computer tells those at a time, and another
+//! takes over once it missed a round.
 use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::{Error, ExecCtx, ProgramId, QueryCtx, code, invalid, unauthorized};
-use halo_queue::{computer_of, placed_on};
-use halo_role::ask;
+use halo_queue::{computer_of, slot_on};
+use halo_role::{Working, ask};
 use validators_role::Computer as Known;
 
 use crate::shelf::{self, Reading, Shelf, Teller, ToldOn, read_as, slot_at};
@@ -16,24 +17,27 @@ use crate::{
     telling, work,
 };
 
-/// A computer by the key [`halo_role::computer`] names it by.
+/// A computer that is the network's own, by the key [`halo_role::computer`] names it by.
 pub(crate) struct Computer(pub(crate) Vec<u8>);
 
 impl Computer {
-    /// None for one that is no member of the network.
-    pub(crate) fn of(key: Vec<u8>, known: Option<Known>) -> Option<Self> {
+    /// Its members are, and each computer it sends metrics' own work, which halo's `SendWork` does by the
+    /// vote and never by the computer's owner: one that answers its agents or sends its notices need not
+    /// keep the chain.
+    pub(crate) fn of(key: Vec<u8>, known: Option<Known>, slot: &Working) -> Option<Self> {
         let is_a_member = known.is_some_and(|known| known.is_a_member());
-        is_a_member.then_some(Self(key))
+        let works_for_the_network = !slot.terms.reserved;
+        (is_a_member | works_for_the_network).then_some(Self(key))
     }
 }
 
 fn computer(ctx: &QueryCtx, halo: &[u8]) -> Result<Option<Computer>, Error> {
-    if placed_on(ctx, halo)?.is_none() {
+    let Some(slot) = slot_on(ctx, halo)? else {
         return Ok(None);
-    }
+    };
     let key = computer_of(ctx, halo)?;
     let known = validators_role::computer(ctx, &key)?;
-    Ok(Computer::of(key, known))
+    Ok(Computer::of(key, known, &slot))
 }
 
 /// The halo of a computer known by its node's key, none too where the halo role keeps no such pairs.
@@ -175,7 +179,7 @@ pub(crate) fn tell(ctx: &ExecCtx, tally: Tally) -> Result<(), Error> {
     let env = ctx.env();
     let Some(Computer(key)) = computer(ctx, &env.signer()?)? else {
         return Err(unauthorized(
-            "only a member computer of the network that metrics is placed on tells what it counted, through metrics' own code there",
+            "only a computer that metrics is placed on, and that is a member of the network or gets metrics' work from it (halo's SendWork), tells what it counted, through metrics' own code there",
         ));
     };
     let of_another = [&node, &halo].map(|counts| counts.as_ref().is_some_and(tells_of_another));

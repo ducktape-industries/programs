@@ -223,7 +223,7 @@ For every program, by the names in its code:
 | `query-time` | each program | how long one takes that a person or a computer asked. What a program asks, for an agent or for work of its own, is left out, since no screen waits for it and it may take a second by design: `query-work` has what it costs |
 | `queries-by-name`, `query-work` | each query | how many were answered, whoever asked, and how much work one takes: in fuel, which a busy computer doesn't change as it does the time |
 | `memory` | each program | the most one run held |
-| `placed-runs`, `placed-runs-refused` | each program | runs of its own code on member computers, and those that ended refused |
+| `placed-runs`, `placed-runs-refused` | each program | runs of its own code on the computers that tell, and those that ended refused |
 | `placed-asks`, `placed-asks-refused`, `placed-ask-time` | each thing it asks, on each computer | how many were answered there, how many of those with a refusal, and how long an answer took |
 | `placed-asks-waiting`, `placed-ask-longest` | the same | how many wait for their answer now, and how long the one that waits longest has |
 
@@ -262,19 +262,27 @@ For the network and its computers:
 | `unread-for` | each figure made of an answer | how long it was not read, while the network ran |
 
 A thing of a program is written with a space: `acme/orders place_order` is the op `place_order` of
-`acme/orders`. A computer is the key it is a member of the network with, in hex: its node's, or its halo's
-where it runs no node. What is told of each computer apart ends with that key: `acme/orders http.open <key>`.
+`acme/orders`. A computer is its key in hex: its node's, or its halo's where it runs no node. What is told of each
+computer apart ends with that key: `acme/orders http.open <key>`.
 
 The `subscriptions` program says figures of its own that hold for any program that announces how what was
 asked of it goes: how many things were asked of it, done, could not be done and were taken back.
 
-A new network has all of these from its first five minutes. What the computers count comes from each computer
-that metrics is placed on and that is a member of the network, which every node of a new network is. On a
-network that added metrics later, Nodes runs it on a computer of yours: Software leads there, and so does the
-computer's own page. A computer that is no member, such as somebody's laptop, tells nothing: its silence would tell everybody
-when it is off. A member that runs only a halo tells what that did, and what every node counts alike where no
-other computer tells it. So what a program does on a computer that is no member is in that program's own
-figures alone, where it says them of each thing it finished there, as `harness` does of each model's answer.
+A new network has all of these from its first five minutes. What the computers count comes from each of the
+network's own computers that metrics is placed on: its members, which every node of a new network is, and any
+other that the network sends metrics' work to. On a network that added metrics later, Nodes runs it on a computer
+of yours: Software leads there, and so does the computer's own page. Somebody's laptop, with metrics on it or
+not, tells nothing: its silence would tell everybody when it is off, and its owner could have it say anything. What
+a program does there is in that program's own figures alone, where it says them of each thing it finished, as
+`harness` does of each model's answer. A computer that runs only a halo tells what that did, and what every node
+counts alike where no other computer tells it.
+
+**A computer that works for everyone and is no member** tells nothing until somebody says so: one that builds,
+answers the agents or sends the phone notices, and that nobody would hear of when it dies. Its owner puts metrics
+there with halo's `place_within` (`submit` and `counts`), and then the network sends metrics' work to it: valset's
+`Propose` with halo's `send_work` for this program and that computer, or that op alone from an account that
+halo's `placers_of` names for metrics. From the next round on `silent-for`, `memory-left`, `disk-free` and the
+rest have it among their computers. The same op with `sends` false takes it out again.
 
 An older node or halo does not count all of it yet. What it does not count is not there, and nothing says 0
 in its place.
@@ -318,7 +326,8 @@ A figure is counted where it is known, and metrics only keeps it.
   what every build answers. It needs only `Submit`, and can do without `Counts`, by which the halo tells it
   what every program there did: where the computer's owner did not place it with that, it is told its own runs and
   asks alone. `Tally` asks the validators' role whether the computer is a
-  member, since what a computer says of itself its owner can change. Totals and spreads come in one op, so that a
+  member and the halo role whether its slot takes the work that names none (`Terms::reserved`), since what a computer
+  says of itself its owner can change: who tells is for the vote to say. Totals and spreads come in one op, so that a
   mean and its percentiles are always of the same round. `Tell` is the same without spreads, which a computer that
   still runs older code sends.
 - **Which computer tells** (`Computer` in `src/told.rs`) is asked of the halo role. A computer that keeps the

@@ -182,7 +182,7 @@ pub enum Op {
         node: Option<Counts>,
         halo: Option<Counts>,
     } = 6,
-    #[tool_op(ends = at_once, description = "Only a member computer of the network that metrics is placed on sends it, once a round: what its node and its halo counted, as totals since each of them started, and of what they tell a mean of, how many were how large.", example = crate::examples::tally)]
+    #[tool_op(ends = at_once, description = "Only a computer that metrics is placed on sends it, a member of the network or one that gets metrics' work from it by halo's send_work, once a round: what its node and its halo counted, as totals since each of them started, and of what they tell a mean of, how many were how large.", example = crate::examples::tally)]
     Tally { tally: Open<Tally> } = 7,
     #[tool_op(ends = at_once, description = "Makes a dashboard: a page of charts beside each other for what somebody looks at often. title is what people read, in their own words, and stays as written in every language. charts stand on it from the start, in this order, each as put_chart takes one, and none makes it empty. Look in dashboards before, since one may be there that only lacks a chart. Refused whole where one of the charts would show nothing. Any account. Returns its number, by which everything else names it and duck://<network>/@ducktape-industries/metrics/dashboard/<number> opens it.", returns = u32, example = crate::examples::make_dashboard)]
     MakeDashboard { title: String, charts: Vec<Chart> } = 8,
