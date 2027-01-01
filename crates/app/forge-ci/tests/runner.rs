@@ -497,53 +497,127 @@ fn a_change_into_a_branch_no_run_writes_the_cache_of_reads_the_heads() {
     assert!(!offer.cache.writes);
 }
 
-fn branch_whose_cache_a_change_into_stable_reads(on: &str, required: bool) -> String {
+#[test]
+fn the_configured_default_owns_the_line_even_where_every_push_builds() {
+    let mut world = World::new();
+    let base = world.commit(&[], &[]);
+    world.push(None, base, "main");
+    world.push(None, base, "trunk");
+    world
+        .forge(&forge::Op::SettingsEdit {
+            repo: REPO.into(),
+            head: Some(b"refs/heads/trunk".to_vec()),
+            allow_force: None,
+            allow_delete: None,
+        })
+        .unwrap();
+    let pushes = NIGHTLY_ON_MACHINE.replace("[\"main\"]", "[\"*\"]");
+    let workflow = with_words(&pushes, "{ reads = \"everything\" }");
+    let tip = world.commit(&[base], &[("ci.toml", &workflow)]);
+    let line = format!("{REPO}/ci/build refs/heads/trunk");
+
+    world.push(None, tip, "topic");
+    let topic = world.offer("build");
+    assert_eq!(topic.cache.line, line);
+    assert!(!topic.cache.writes);
+    assert_eq!(told_of_the_build(&world).get("reads"), None);
+    world.machine(&ToldMachine::Say(passed(topic.check)));
+
+    world.push(Some(base), tip, "trunk");
+    assert_eq!(world.offer("build").cache, Cache { line, writes: true });
+    assert_eq!(told_of_the_build(&world)["reads"], "everything");
+}
+
+fn into_release(on: &str) -> (World, Oid) {
     let mut world = World::new();
     let workflow = NIGHTLY_ON_MACHINE.replace("push = [\"main\"]", on);
+    let workflow = with_words(&workflow, "{ reads = { these = [\"bakery/orders\"] } }");
     let base = world.commit(&[], &[]);
     let topic = world.commit(&[base], &[("ci.toml", &workflow)]);
     world.push(None, base, "main");
-    world.push(None, base, "stable");
+    world.push(None, base, "release/one");
     world.push(None, topic, "topic");
-    let protected = forge::Op::Protect {
-        repo: REPO.into(),
-        branch: b"refs/heads/stable".to_vec(),
-        protected: true,
-    };
-    world.forge(&protected).unwrap();
-    if required {
-        world.require("ci.toml#build");
-    }
-
-    world.open_into("topic", "stable");
-
-    let Cache { line, writes } = world.offer("build").cache;
-    assert!(!writes);
-    let line = line.strip_prefix(&format!("{REPO}/ci/build refs/heads/"));
-    line.expect("a line of the job").to_owned()
+    world
+        .forge(&forge::Op::Protect {
+            repo: REPO.into(),
+            branch: b"refs/heads/release/one".to_vec(),
+            protected: true,
+        })
+        .unwrap();
+    world.require("ci.toml#build");
+    world.open_into("topic", "release/one");
+    (world, topic)
 }
 
 #[test]
-fn a_change_reads_its_targets_cache_only_where_its_file_runs_on_what_lands_there() {
-    let on_changes = "change = [\"opened\"]";
+fn a_changes_word_that_stands_for_a_release_also_reads_the_default_line() {
+    for pushes in [r#"["main"]"#, r#"["main", "release/one"]"#] {
+        let on = format!("change = [\"opened\"]\nstands = true\npush = {pushes}");
+        let (world, _) = into_release(&on);
+        let cache = world.offer("build").cache;
+        assert_eq!(cache.line, format!("{REPO}/ci/build refs/heads/main"));
+        assert!(!cache.writes);
+    }
+}
+
+#[test]
+fn only_a_squash_into_the_default_branch_can_keep_the_build_of_a_merge_only_job() {
+    let (release, topic) = into_release("");
+    release.ask_merge(topic);
+    let told = told_of_the_build(&release);
     assert_eq!(
-        branch_whose_cache_a_change_into_stable_reads(on_changes, false),
-        "main"
+        told["inputs"][0]["forge"]["target"]["branch"],
+        "release/one"
     );
+    assert_eq!(told["reads"]["these"][0], "bakery/orders");
+    let line = format!("{REPO}/ci/build refs/heads/main");
     assert_eq!(
-        branch_whose_cache_a_change_into_stable_reads(on_changes, true),
-        "stable"
+        told["cache"],
+        serde_json::json!({"line": line, "writes": false})
     );
 
-    let stands = "change = [\"opened\"]\npush = [\"main\"]\nstands = true";
-    assert_eq!(
-        branch_whose_cache_a_change_into_stable_reads(stands, true),
-        "main"
+    let mut main = World::new();
+    let workflow = NIGHTLY_ON_MACHINE.replace("push = [\"main\"]", "");
+    main.staged_with(&workflow, &["ci.toml#build"]);
+    assert_eq!(main.offer("build").cache, Cache { line, writes: true });
+}
+
+#[test]
+fn a_protected_release_can_pass_runner_words_but_never_keeps_a_line_of_its_own() {
+    let (world, topic) = into_release(
+        r#"change = ["opened"]
+push = ["release/*"]
+dispatch = ["nightly"]"#,
     );
-    let stands_and_pushes = "change = [\"opened\"]\npush = [\"main\", \"stable\"]\nstands = true";
+    let read_only = Cache {
+        line: format!("{REPO}/ci/build refs/heads/main"),
+        writes: false,
+    };
+    let change = world.offer("build");
+    assert_eq!(change.cache, read_only);
+    assert_eq!(told_of_the_build(&world).get("reads"), None);
+    world.machine(&ToldMachine::Say(passed(change.check)));
+
+    world.ask_merge(topic);
+    let squash = world.offer("build");
+    assert_eq!(squash.cache, read_only);
+    world.machine(&ToldMachine::Say(passed(squash.check)));
+
+    let push = world.offer("build");
+    assert_eq!(push.commit, squash.commit);
+    assert_eq!(push.cache, read_only);
     assert_eq!(
-        branch_whose_cache_a_change_into_stable_reads(stands_and_pushes, true),
-        "stable"
+        told_of_the_build(&world)["reads"]["these"][0],
+        "bakery/orders"
+    );
+    world.machine(&ToldMachine::Say(passed(push.check)));
+
+    let at = Revision::Oid(push.commit);
+    world.forge(&world.dispatch_at("nightly", b"", at)).unwrap();
+    assert_eq!(world.offer("build").cache, read_only);
+    assert_eq!(
+        told_of_the_build(&world)["reads"]["these"][0],
+        "bakery/orders"
     );
 }
 

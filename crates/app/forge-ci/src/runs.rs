@@ -41,6 +41,20 @@ impl Started {
         }
     }
 
+    fn belongs_to(&self, ctx: &QueryCtx, branch: &[u8]) -> bool {
+        match &self.event {
+            Event::Opened { .. } | Event::Updated { .. } => false,
+            Event::Push { reference } => reference == branch,
+            Event::Merge { .. } => self
+                .target
+                .as_ref()
+                .is_some_and(|target| forge::branch_name(branch).as_ref() == Some(&target.branch)),
+            Event::Dispatch { .. } | Event::Trigger | Event::Announced { .. } => {
+                forge::holds(ctx, &self.repo, &self.commit, branch)
+            }
+        }
+    }
+
     pub(crate) fn of(event: &Watched) -> Option<Started> {
         match event {
             Watched::Moved {
@@ -535,15 +549,25 @@ fn stored(
     jobs: Vec<Job>,
     error: Option<String>,
 ) -> Result<RunRow, Error> {
-    let cache = match (parsed, &error) {
-        (Some(parsed), None) => Some(cached(ctx, started, file, parsed)?),
-        _ => None,
+    let (cache, with) = match (parsed, &error) {
+        (Some(parsed), None) => {
+            let default = forge::default_branch(ctx, &started.repo)?;
+            let of_default = started.belongs_to(ctx, &default);
+            let cache = Cached {
+                branch: String::from_utf8_lossy(&default).into_owned(),
+                writes: of_default,
+            };
+            let words = parsed.told_beside();
+            let of_another =
+                |branch: &Vec<u8>| branch != &default && started.belongs_to(ctx, branch);
+            let may_tell = of_default
+                || (!words.is_empty()
+                    && forge::protected(ctx, &started.repo)?.iter().any(of_another));
+            let with = if may_tell { words } else { Vec::new() };
+            (Some(cache), with)
+        }
+        _ => (None, Vec::new()),
     };
-    let nobody_pushes_it_unread = cache.as_ref().is_some_and(|cache| cache.writes);
-    let with = parsed
-        .filter(|_| nobody_pushes_it_unread)
-        .map(|parsed| parsed.told_beside())
-        .unwrap_or_default();
     let notify = parsed.and_then(|parsed| parsed.notify.clone());
     let takes_its_line_whole =
         parsed.is_some_and(|parsed| parsed.started_run == StartedRun::IsReplaced);
@@ -578,42 +602,6 @@ fn stored(
     RUNS_OF_EVENT.insert(ctx, &(run.repo.clone(), abi::encode(&run.event), run.id));
     lines::enter(ctx, &run);
     Ok(run)
-}
-
-fn cached(
-    ctx: &QueryCtx,
-    started: &Started,
-    file: &str,
-    parsed: &Workflow,
-) -> Result<Cached, Error> {
-    let protected = forge::protected(ctx, &started.repo)?;
-    let target = started
-        .target
-        .as_ref()
-        .map(|target| format!("refs/heads/{}", target.branch).into_bytes());
-    let (branch, is_the_branchs_own) = match &started.event {
-        Event::Merge { .. } => (target, true),
-        Event::Opened { .. } | Event::Updated { .. } => {
-            let runs_on_squashes = !parsed.stands && wanted(ctx, &started.repo)?.contains_key(file);
-            let builds_what_lands = |branch: &Vec<u8>| {
-                let reference = branch.clone();
-                runs_on_squashes || parsed.starts_on(&Event::Push { reference })
-            };
-            (target.filter(builds_what_lands), false)
-        }
-        Event::Push { reference } => (Some(reference.clone()), true),
-        Event::Dispatch { .. } | Event::Trigger | Event::Announced { .. } => {
-            let holds =
-                |branch: &&Vec<u8>| forge::holds(ctx, &started.repo, &started.commit, branch);
-            (protected.iter().find(holds).cloned(), true)
-        }
-    };
-    let head = protected.first().cloned().unwrap_or_default();
-    let written = branch.filter(|branch| protected.contains(branch));
-    Ok(Cached {
-        writes: is_the_branchs_own && written.is_some(),
-        branch: String::from_utf8_lossy(&written.unwrap_or(head)).into_owned(),
-    })
 }
 
 fn pinned(ctx: &QueryCtx, started: &Started, parsed: &Workflow) -> Result<Vec<Job>, String> {

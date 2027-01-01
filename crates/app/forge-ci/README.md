@@ -70,13 +70,13 @@ It holds `name`, `on`, one `[[jobs]]` for each job, and `notify`, a conversation
 | `runners` | accounts that run it themselves, in place of a computer (`## Run a check yourself`) |
 | `with` | what else the program that runs it is told, in that program's own words: `{ reads = { these = ["ducktape-industries/release"] } }` tells compute that the steps read more of the network than a check does by itself. It counts on a push to a protected branch, in the merge line, and on a dispatch, a trigger or an announcement at a commit such a branch holds. On a change it is left out: whoever pushes writes the file, and nobody has read it yet |
 
-On a change, in the merge line and on a push, git in the checkout knows the branch it is compared with as `origin/main`, back to where the two part. `git diff --name-only $(git merge-base origin/main HEAD)` therefore names what is new.
+Git in the checkout knows the target of a change or its squash, or the previous head of a pushed branch, back to where the two part. For example, when that branch is `main`, `git diff --name-only $(git merge-base origin/main HEAD)` names what is new.
 
 ## Checks people believe
 
 Everyone who merges waits for every check that is required, and so does everyone behind them. A check that is slow, or red for no reason, is soon worked around. What keeps that from happening:
 
-- **Put the long check where it counts.** With a check required, forge tests each change as the target will be once it landed, and runs the required jobs there whatever `[on]` says. Only that counts. So the whole test suite goes in a file with an empty `[on]`, and the change itself runs what is quick and fails most, such as the linter. Give that file `stands = true`, and it runs once instead of twice. Leave your main branch in its `push`: that run keeps the build each change starts from.
+- **Put the long check where it counts.** With a check required, forge tests each change as the target will be once it landed, and runs the required jobs there whatever `[on]` says. Only that counts. So the whole test suite goes in a file with an empty `[on]`, and the change itself runs what is quick and fails most, such as the linter. Give that file `stands = true`, and it runs once instead of twice. Leave your default branch in its `push`: that run keeps the build each change starts from.
 - **Run a check only for what it reads.** A step can end early when the diff above names nothing it looks at: `git diff --quiet $(git merge-base origin/main HEAD) -- menu && exit 0`.
 - **Let a long check stop at its first failure**, since a red change holds everybody behind it for as long as it takes to say so. A quick one on the change does better to go on and name everything wrong at once, so that it is mended in one go.
 - **Split the slowest test.** Tests that run side by side take as long as the slowest one. The end of the log mostly says which that is.
@@ -468,13 +468,17 @@ side reaches down to the two commits' merge base and no further. What a squash w
 parent, `HEAD^`: behind the front of a line that is the squash ahead, not the target's head. What the
 jobs it needs left is at `needs/<job>/<path>`. Its log is kept under `/home/<forge-ci's id>/checks/<repo>/<commit>/<file>/<job>-<check>`, by the check's number: a job of a file runs more than once on one commit (the squash a merge line tested lands as that same commit), and files keeps only what was written last at a path. Read where it went from the check's `log`.
 
-A job's cache line is `<repo>/<file>/<job> <branch>`. A push to a protected branch (or the
-repository's head), a dispatch or trigger of a commit one holds, an announcement, and a merge line's squash into one
-write that branch's line. A change's own check only reads: its target's line where something writes that
-one, which takes a protected target and a file that runs on what lands there, by a push to it or on its merge
-line's squash. A file whose head's word stands for the squash (`stands`) runs on none, so a change into a branch
-its `push` doesn't name reads the head's line, as one into another change's branch does, and starts from what
-main built.
+Each job starts from one cache line, `<repo>/<file>/<job> <default branch>`, with the full ref
+forge names as the repository's default when the run starts. A push to that branch or a squash into
+it can write the line, as can a dispatch, trigger or announcement at a commit that branch holds.
+Every other run only reads it. A change and its squash into a release branch still check out the
+release branch beside their commit. Protecting that branch lets the squash pass `with` to the runner,
+not keep another build or change the default branch's build.
+
+On each computer, compute starts with an empty line if it has no build there. Only a passing writer
+can leave one for the next run. Deleting a branch does not delete a build. Runs already made keep
+their choice of line, even on a rerun. Lines no new run names, such as an old default's or a separate
+line a protected branch used to keep, give way when compute needs disk space or exceeds its allowance.
 
 ## What checks leave
 

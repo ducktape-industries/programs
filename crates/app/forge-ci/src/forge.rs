@@ -243,9 +243,7 @@ pub(crate) fn newest(ctx: &QueryCtx, repo: &str) -> Result<Option<String>, Error
 }
 
 pub(crate) fn protected(ctx: &QueryCtx, repo: &str) -> Result<Vec<Vec<u8>>, Error> {
-    let head = default_branch(ctx, repo)?;
-    let mut branches = vec![head.clone()];
-    let named = every(|page| {
+    every(|page| {
         let asked = Query::Protected {
             repo: repo.to_owned(),
             page,
@@ -254,9 +252,7 @@ pub(crate) fn protected(ctx: &QueryCtx, repo: &str) -> Result<Vec<Vec<u8>>, Erro
             Reply::Protected { page, .. } => Ok(page),
             reply => other(ctx, "Protected", &reply),
         }
-    })?;
-    branches.extend(named.into_iter().filter(|branch| *branch != head));
-    Ok(branches)
+    })
 }
 
 pub(crate) fn commit_at(ctx: &QueryCtx, repo: &str, rev: &str) -> Result<String, Error> {

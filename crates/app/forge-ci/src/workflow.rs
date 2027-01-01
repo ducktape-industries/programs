@@ -342,7 +342,7 @@ fn looped(jobs: &[Planned]) -> Vec<String> {
 }
 
 impl Workflow {
-    pub(crate) fn starts_on(&self, event: &Event) -> bool {
+    fn starts_on(&self, event: &Event) -> bool {
         match event {
             Event::Push { reference } => {
                 let branch = reference.strip_prefix(b"refs/heads/".as_slice());
