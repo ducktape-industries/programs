@@ -7,6 +7,7 @@ use view::methods::{
 
 use super::phone::tap;
 use super::*;
+use crate::involved::reads::READ;
 
 const ROOMS: [&str; 3] = ["notes", "general", "everyone"];
 const FACE: &str = "icons/messages-square.svg";
@@ -42,6 +43,10 @@ fn icons(cx: &TestAppContext) -> usize {
 fn rooms_read() -> ReadPlaces {
     let others = (0..23).map(|at| format!("room-{at}"));
     let rooms = (std::iter::once("notes".to_owned()).chain(others)).chain(["everyone".to_owned()]);
+    read_in(rooms)
+}
+
+fn read_in(rooms: impl Iterator<Item = String>) -> ReadPlaces {
     let read = rooms.map(|room| ReadPlace {
         conversation: messaging_trait::link::path(&place(&room), None).join("/"),
         read_to: 1,
@@ -126,6 +131,42 @@ fn a_room_the_reader_takes_part_in_keeps_its_dot_until_its_own_page_is_read_by_n
     places.send(rooms_read());
     cx.run_until_parked();
     assert_eq!(dots(&cx), [false, false, true], "the first page was read");
+}
+
+#[test]
+fn new_code_reads_each_place_the_reader_takes_part_in_a_few_times_however_many_there_are() {
+    const PLACES: usize = 800;
+    let rooms = || (0..PLACES).map(|at| format!("room-{at}"));
+    let mut cx = TestAppContext::new();
+    workspace_host(&cx, &Rc::new(Tree::default()));
+    desk_dots::without_origins(&cx);
+    (cx.host()).handle_or_hold::<Asked<messaging_trait::Asked>>(|query| match query {
+        Query::Heads {
+            of: Places::Unread(read),
+            ..
+        } => Some(Ok(are_at(read.into_iter().map(|(at, _)| at)))),
+        _ => None,
+    });
+    called(&cx, |id| Some(id.to_owned()));
+    let rail = cx.host().stream::<WatchSlotRail>();
+    let places = cx.host().stream::<WatchReadPlaces>();
+    let openings = seated(&mut cx);
+    rail.send(wearing(&[("chat", FACE)]));
+    openings.send(opened(0, "chat", "room-799", "#room-799"));
+    cx.run_until_parked();
+    places.send(read_in(rooms()));
+    cx.run_until_parked();
+    assert!(has_a_dot(&cx, "room-799"));
+
+    taken_over(&mut cx);
+    conversations_find(&cx, &["room-799"], None);
+    cx.run_until_parked();
+    READ.set(0);
+    places.send(read_in(rooms()));
+    cx.run_until_parked();
+    assert!(has_a_dot(&cx, "room-799"));
+    let read = READ.get();
+    assert!(read <= 4 * PLACES, "{read} reads of {PLACES} places");
 }
 
 #[test]

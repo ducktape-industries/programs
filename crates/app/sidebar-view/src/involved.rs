@@ -16,13 +16,16 @@ use crate::model::Lit;
 
 /// Each rail program's read positions followed, a page of places at a time in the order they were
 /// first told, so a page holds the same places from then on; which programs told theirs, or were
-/// refused them; and at which page each place stands.
+/// refused them; and at which page each place stands, by the conversation's name and by its address.
+/// A reader takes part in thousands of places on hundreds of pages, and every page that lands lights
+/// them anew: a place is looked up here, and no page is searched for it.
 #[derive(Default)]
 pub(crate) struct Involved {
     following: BTreeMap<String, Task<()>>,
     told: BTreeSet<String>,
     pages: BTreeMap<usize, Page>,
     page_of: BTreeMap<String, usize>,
+    page_at: BTreeMap<Address, usize>,
 }
 
 /// One page of places with where each was read, and those of them that hold something unread.
@@ -45,6 +48,9 @@ impl Involved {
                     None => 0,
                 };
                 self.page_of.insert(conversation.clone(), at);
+                if let Some(address) = address_of(&conversation) {
+                    self.page_at.insert(address, at);
+                }
                 at
             }
         };
@@ -74,10 +80,16 @@ impl Involved {
     fn lit(&self, stood: &[Lit]) -> Vec<Lit> {
         let untold = stood.iter().filter(|lit| self.is_yet_to_tell(&lit.program));
         let mut lit: Vec<Lit> = untold.cloned().collect();
-        for page in self.pages.values() {
+        let mut stood_on: BTreeMap<usize, Vec<&Lit>> = BTreeMap::new();
+        for lit in stood {
+            if let Some(at) = self.page_at.get(&lit.at) {
+                stood_on.entry(*at).or_default().push(lit);
+            }
+        }
+        for (at, page) in &self.pages {
             match page.lit.ready() {
                 Some(answered) => lit.extend(answered.iter().cloned()),
-                None => lit.extend(stood.iter().filter(|lit| page.holds(&lit.at)).cloned()),
+                None => lit.extend(stood_on.remove(at).into_iter().flatten().cloned()),
             }
         }
         lit
@@ -106,11 +118,6 @@ impl Page {
             self.origins = None;
         }
         changed
-    }
-
-    fn holds(&self, at: &Address) -> bool {
-        let mut places = self.positions.keys();
-        places.any(|place| address_of(place).as_ref() == Some(at))
     }
 }
 
@@ -257,6 +264,18 @@ async fn filed(host: &Host, at: Address) -> Result<Option<Lit>, Error> {
 }
 
 fn address_of(conversation: &str) -> Option<Address> {
+    #[cfg(test)]
+    reads::READ.set(reads::READ.get() + 1);
     let path: Vec<&str> = conversation.split('/').collect();
     messaging_trait::link::of(&path).map(|(at, _)| at)
+}
+
+#[cfg(test)]
+pub(crate) mod reads {
+    use std::cell::Cell;
+
+    thread_local! {
+        /// How many names of conversations were read as addresses.
+        pub(crate) static READ: Cell<usize> = const { Cell::new(0) };
+    }
 }
