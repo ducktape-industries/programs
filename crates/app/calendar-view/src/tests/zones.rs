@@ -132,6 +132,27 @@ fn a_city_nobody_knows_says_what_to_try() {
     says(&cx, say!(no_such_place));
 }
 
+#[test]
+fn whatever_letter_a_city_begins_with_the_calendar_goes_on() {
+    for (locale, offset) in [("en-GB", 0), ("ko-KR", 540)] {
+        let mut cx = handled(Net::of(Vec::new()));
+        cx.simulate_locale(&[locale]);
+        cx.simulate_resize(1440., 900.);
+        cx.open::<Calendar>();
+        cx.simulate_offset(offset);
+        seat(&mut cx, "");
+        press(&mut cx, "calendar-clock");
+        for letter in 'a'..='z' {
+            types(&mut cx, "calendar-look-for-place", &letter.to_string());
+        }
+    }
+    let mut cx = opened(Net::of(Vec::new()), "");
+    press(&mut cx, "calendar-clock");
+    types(&mut cx, "calendar-look-for-place", "taizhou");
+    press(&mut cx, "calendar-zone-Asia/Shanghai-Taizhou");
+    assert_eq!(by_zone(&cx).as_deref(), Some("Asia/Shanghai"));
+}
+
 /// Denver and Phoenix have one clock today and part in March.
 #[test]
 fn an_event_says_whose_clock_it_goes_by_where_the_device_leaves_that_open() {

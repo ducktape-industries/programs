@@ -289,7 +289,8 @@ device is set to, and `zones.rs` keeps whether any other place there would part 
 where that is open, or by another clock than the device's, says whose clock it goes by, with a press to change it.
 A reader who picks a city stays with it until they pick their device's again. The cities are found by any of
 their names in any language of the table (`places/cities.tsv`), and a country answers with one city for each clock it
-has. A language more is a column more in both tables.
+has. Cities that read alike on one clock, as two in China named Taizhou, are one line to pick. A language more is a
+column more in both tables.
 
 ## What is kept
 

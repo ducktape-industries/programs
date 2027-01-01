@@ -1,6 +1,8 @@
 //! The cities a person finds a clock by, in the language they read: which zone each one goes by and
 //! which country it is in. The tables beside it hold a column a language, and any of its names finds
 //! a city.
+use std::collections::BTreeSet;
+
 use unicode_normalization::UnicodeNormalization;
 use unicode_normalization::char::is_combining_mark;
 use view::sentence::spoken;
@@ -148,7 +150,8 @@ pub(crate) fn country_of(locales: &[String]) -> Option<String> {
 }
 
 /// The cities that what was typed names, those it begins first. A country answers with the city each
-/// of its zones is called by, since that is all there is to choose in it.
+/// of its zones is called by, since that is all there is to choose in it, and cities that read alike
+/// on one clock answer as one.
 pub(crate) fn found(typed: &str, most: usize) -> Vec<City> {
     let typed = folded(typed);
     if typed.is_empty() {
@@ -167,13 +170,15 @@ pub(crate) fn found(typed: &str, most: usize) -> Vec<City> {
         })
         .collect();
     found.sort_by_key(|(rank, _)| *rank);
-    let cities = found.into_iter().take(most);
-    cities.map(|(_, line)| City::of(line)).collect()
+    let mut told = BTreeSet::new();
+    let cities = found.into_iter().map(|(_, line)| line);
+    let cities = cities.filter(|line| told.insert((line.city().0, line.name())));
+    cities.take(most).map(City::of).collect()
 }
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
+    use view::sentence::Speech;
 
     use super::*;
 
@@ -223,6 +228,18 @@ mod tests {
         );
         assert_eq!(told("대한민국"), [("Seoul", "Asia/Seoul")]);
         assert_eq!(found("Seoul", 1)[0].country, "South Korea");
+    }
+
+    #[test]
+    fn cities_that_read_alike_on_one_clock_answer_as_one() {
+        assert_eq!(told("taizhou"), [("Taizhou", "Asia/Shanghai")]);
+        let two = [
+            ("Changzhou", "Asia/Shanghai"),
+            ("Cangzhou", "Asia/Shanghai"),
+        ];
+        assert_eq!(told("창저우"), two);
+        let korean = Speech::brought("ko").saying(|| told("창저우"));
+        assert_eq!(korean, [("창저우", "Asia/Shanghai")]);
     }
 
     #[test]
