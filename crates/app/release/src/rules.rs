@@ -425,10 +425,10 @@ pub(crate) fn keep_automatic<K: KeyCodec>(
         let programs = ctx.env().role(abi::role::PROGRAMS)?.clone();
         ctx.emit(programs, &lets_release_update(ctx, has_one)?, Wanted::None);
     }
-    match turns_on {
-        true => ask_to_be_let(ctx),
-        false => Ok(()),
+    if turns_on {
+        run_apart(ctx, ctx.env().program.clone(), abi::encode(&Op::AskToBeLet));
     }
+    Ok(())
 }
 
 /// What release asks of programs, or gives back, as itself; as the vote it is what lets it.
@@ -450,9 +450,12 @@ fn is_let(ctx: &QueryCtx) -> Result<bool, Error> {
 }
 
 /// An automatic channel installs nothing before a vote lets release update what runs, so whoever
-/// votes here is asked for it. Where that vote comes in the same frame, valset takes the request back.
-fn ask_to_be_let(ctx: &ExecCtx) -> Result<(), Error> {
-    if is_let(ctx)? {
+/// votes here is asked for it. The vote that turned the channel on may let release in the same frame,
+/// only after that, so release asks a block later and rings nobody for what is decided by then.
+pub(crate) fn ask_to_be_let(ctx: &ExecCtx) -> Result<(), Error> {
+    ctx.sent_by(&ctx.env().program)?;
+    let nothing_to_ask = is_let(ctx)? || !has_an_automatic_channel(ctx)?;
+    if nothing_to_ask {
         return Ok(());
     }
     let valset = ctx.env().role(abi::role::VALIDATORS)?.clone();
@@ -473,7 +476,7 @@ fn by_the_vote_alone(ctx: &QueryCtx) -> Result<(), Error> {
     let second = match is_let(ctx)? {
         true => "",
         false => {
-            " It installs once a second vote lets release update what runs, which release itself asks of whoever votes as this one counts. To have both asked at once, send the one request this program's guide has under ## Turning updates on."
+            " It installs once a second vote lets release update what runs, which release itself asks of whoever votes once this one counts. To have both asked at once, send the one request this program's guide has under ## Turning updates on."
         }
     };
     Err(unauthorized(format!(

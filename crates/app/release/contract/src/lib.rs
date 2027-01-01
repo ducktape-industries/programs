@@ -393,6 +393,11 @@ pub mod op {
             word: u64,
             delivery: Delivery,
         } = 28,
+        #[tool_op(
+            ends = at_once,
+            description = "Only release sends it, to itself, the block after a channel was turned automatic: asks the validators to let it install what comes, unless they have by then."
+        )]
+        AskToBeLet = 29,
     }
 }
 

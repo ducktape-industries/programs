@@ -295,6 +295,7 @@ impl Program for Release {
                 word,
                 delivery: _,
             } => telling::word_taken(ctx, (channel, link), (n, word)),
+            Op::AskToBeLet => rules::ask_to_be_let(ctx),
         }
     }
 

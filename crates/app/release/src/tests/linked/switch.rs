@@ -90,6 +90,34 @@ fn a_followed_network_is_turned_off_and_then_on_again_in_the_order_its_programs_
     assert!(note.contains("From then on there decides"), "{note}");
 }
 
+/// A request is rung on phones and stands among what waits, also where it is taken back a block later.
+#[test]
+fn whoever_turns_updates_on_is_asked_for_the_right_to_install_only_where_that_vote_left_it_out() {
+    let lets_it = programs::Op::LetUpdate {
+        account: OWN,
+        may: true,
+    };
+    let asked_after = |turned_on: &dyn Fn(&MockChain)| {
+        let chain = founded();
+        vote(&chain, PROGRAM, &drops(THERE_NETWORK, STABLE));
+        all_is_heard(&chain);
+        takes_what_was_asked(&chain);
+        vote(&chain, PROGRAM, &wants(THERE_NETWORK, STABLE));
+        turned_on(&chain);
+        all_is_heard(&chain);
+        takes_what_was_asked(&chain)
+    };
+    let in_one_vote = asked_after(&|chain| drop(vote(chain, "programs", &lets_it)));
+    assert_eq!(in_one_vote, []);
+    let off_again = asked_after(&|chain| drop(vote(chain, PROGRAM, &drops(THERE_NETWORK, STABLE))));
+    assert_eq!(off_again, []);
+    let alone = asked_after(&|_| {});
+    let [validators_role::Op::Propose { motion, .. }] = alone.as_slice() else {
+        panic!("one ask: {alone:?}");
+    };
+    assert_eq!(*motion, by(abi::role::PROGRAMS, &lets_it).motion());
+}
+
 /// A request to everybody who votes leaves out the vote of who asks it, so somebody whose votes are all it
 /// takes would be asked by themselves.
 #[test]

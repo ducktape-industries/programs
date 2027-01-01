@@ -33,6 +33,7 @@ pub fn counts(op: &Op) -> bool {
         | Op::SettingsEdit { .. }
         | Op::FollowNetwork { .. }
         | Op::UnfollowNetwork { .. }
-        | Op::BundleTaken { .. } => false,
+        | Op::BundleTaken { .. }
+        | Op::AskToBeLet => false,
     }
 }

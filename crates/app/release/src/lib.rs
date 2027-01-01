@@ -178,6 +178,10 @@ pub fn describe(op: &Op) -> describe::Description {
             ),
             Vec::new(),
         ),
+        Op::AskToBeLet => (
+            "Ask for approval to install what automatic updates bring".to_owned(),
+            Vec::new(),
+        ),
         Op::CarryOn => (
             "Move release's older rows on by a page".to_owned(),
             Vec::new(),

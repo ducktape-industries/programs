@@ -1767,6 +1767,11 @@
               "Op__BundleTaken"
             ],
             [
+              29,
+              "AskToBeLet",
+              "Op__AskToBeLet"
+            ],
+            [
               255,
               "ByTrait",
               "TraitsByName"
@@ -1826,6 +1831,14 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Op__AskToBeLet",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],

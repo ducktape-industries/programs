@@ -323,10 +323,10 @@ it off.
   while release asks, so it goes after the op that turns the channel on in the same bulk, and one that passes after the
   channel was turned off or unfollowed gives nothing. Without it nothing goes in, so whoever turns a
   channel on hears of it: the refusal of who may not turn one on asks for the vote that does and says
-  that a second follows, and as a vote turns one on while release is not yet let, release has valset ask
-  whoever votes for the second (valset `Propose`, which valset takes back where that vote comes along). The
-  two are never one request of approvals: each voter answers a vote of their own, while a request of
-  several ops is closed by the first who answers it.
+  that a second follows, and the block after a vote turned one on, release has valset ask whoever votes for
+  the second (`AskToBeLet`, by valset `Propose`), unless release is let by then: where both stood in one vote,
+  nobody is rung for what it decided. The two are never one request of approvals: each voter answers a vote
+  of their own, while a request of several ops is closed by the first who answers it.
   The vote lets release in for the channels it turned on, so only the vote turns one on (`Follow`, `FollowNetwork`, `Settings` or `SettingsEdit`), also where an account holds
   release's name: that account could follow a network of its own by the right given for another. It
   may turn one off, change `ring` and unfollow. For the same reason programs leaves release's own code

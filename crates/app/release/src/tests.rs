@@ -1768,6 +1768,7 @@ fn only_the_subscriptions_role_hands_release_an_activity_and_only_release_takes_
             channel: STABLE.into(),
         },
         crate::examples::not_asked(),
+        Op::AskToBeLet,
     ];
     for op in its_own {
         let forged = run(&host, signed(HOLDER), op).unwrap_err();
