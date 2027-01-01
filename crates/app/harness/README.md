@@ -1122,8 +1122,9 @@ own system block, in order,
 then harness's own block, the ducktape resource manual: the agent's account and its
 manager, the agents it manages that act for it with their numbers, as identity answers them at the call, that a
 message's `from=` is whom its "me" means, that what a message asks is done by calls
-and not by a post that promises it, how to warn someone who shared personal records and return the
-result without publishing those records again, the agent's own settings file, how a rule is
+and not by a post that promises it, how to tell somebody who hands it a list of people's details who can
+read it and then do the work with the names it needs, but not where people read the answer who can't read
+the list, the agent's own settings file, how a rule is
 written, how writes, tool calls and chat replies work, and that nothing wakes it later but what it set up. Harness reads the file at the head at each model call. No block reads what a file holds (files' README), so
 harness goes by its own copy (`copies.rs`), of this file and of every other it runs an agent by (the
 files that open the prompt, the network's context, a room's rules, tool files): the turn waits while

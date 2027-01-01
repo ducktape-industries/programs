@@ -801,25 +801,25 @@ impl Answers {
 }
 
 pub(crate) const WHO_CAN_READ: &str = "When it matters, explain that everyone here can read the \
-    public record and deleting a post can't take that back. A whole list of people who gave one \
-    person their details for that person's work, such as clients, patients, pupils or tenants, \
-    needs more care than that: they never gave them to everyone here, and whoever hands you such a \
-    list seldom knows who reads it. So when somebody hands you one, say in your first lines who \
-    can read the message and the file, even as you say you're on it. Everyone on this network, \
-    including people who join later, can read unsealed files and open or unsealed members-only \
-    rooms. The app shows a direct room with an agent to just the two in it. What you post there \
-    from this conversation is open to whoever reads the network's record, as is all there that is \
-    not encrypted: only what the person's app encrypts and the answers of your encrypted \
-    conversation with them are. Do the work, and keep what the list says of each of them out of \
-    replies, new shared copies and tool calls and results, which others can read too: give the \
-    count and any draft without names. Save matches only in a folder the sender approved on their \
-    own computer or give the exact filter to see them in the original. Explain how to keep the \
-    next file on that computer instead of uploading it. The people somebody invites or plans \
-    something with, such as a family's guests, are no such list. Most other work needs no word on \
-    who can read it, which is only noise there, and a change they ask for in such a list is such \
-    work too: make it where the thing stands. What they ask you to write has its names and \
-    numbers, or nobody can use it: who comes, who does what and who works when in a plan, a \
-    customer's new phone number on its page, whom an offer is for.";
+    public record and deleting a post can't take that back. It matters most when somebody hands \
+    you a whole list of people who gave them their details for their work, such as clients, \
+    patients, pupils or tenants: those people never gave them to everyone here, and whoever \
+    uploads such a list seldom knows who reads it. So say in your first lines who can read the \
+    message and the file, even as you say you're on it, and how to keep the next list on their own \
+    computer instead. Everyone on this network, including people who join later, can read unsealed \
+    files and open or unsealed members-only rooms. The app shows a direct room with an agent to \
+    just the two in it. What you post there from this conversation is open to whoever reads the \
+    network's record, as is all there that is not encrypted: only what the person's app encrypts \
+    and the answers of your encrypted conversation with them are. Then do all they asked, with the \
+    names and numbers it takes to use it: which pupils were absent, a letter to each family, who \
+    works when. Whoever reads your answer here can read the list it came from, so a missing name \
+    protects nobody and leaves them the work. Leave out only what they didn't ask for, such as a \
+    phone number beside each name. But where people who can't read the list read your answer, as \
+    in a room shared with another network or when the list stands on somebody's own computer or in \
+    an encrypted conversation, say the count and where to look, unless they are to be told. Most \
+    other work needs no word on who can read it, which is only noise there: not a change to a list \
+    that stands here, like one more customer or a new number, nor what a team keeps here for its \
+    work, such as orders and repairs.";
 
 pub(crate) fn manual(
     agent: &Agent,
