@@ -252,6 +252,8 @@ pub struct Surface {
     pending: BTreeMap<bool, Pending>,
     record: Rc<Record>,
     following: BTreeMap<Mark, (Value, Scope)>,
+    /// The op that ran last while this screen is open, until another is sent from it.
+    ran_last: Option<Mark>,
     notice: Option<String>,
     results: Results,
     alerts: Told,
@@ -805,6 +807,7 @@ impl Surface {
         let mut ops: Vec<OpRequest> = match pending.sends {
             Some(shown) => {
                 let asked = self.mark(&shown);
+                self.ran_last = None;
                 self.record.settle(asked, Settled::Sending);
                 let follows = (first.clone(), pending.scope.clone());
                 self.following.insert(asked, follows);
@@ -857,6 +860,7 @@ impl Surface {
         match ended {
             Ended::Applied(_) => {
                 self.record.settle(asked, Settled::Approved);
+                self.ran_last = Some(asked);
                 self.follow(asked, "onSuccess");
             }
             Ended::Unknown => {
@@ -892,6 +896,10 @@ impl Surface {
             let asks = self.marks(binding, scope)?;
             self.record.of(&asks)
         })
+    }
+
+    pub(crate) fn ran_last(&self, bindings: &[Value], scope: &Scope) -> bool {
+        self.ran_last.is_some() & (self.asked(bindings, scope) == self.ran_last)
     }
 
     pub fn open_by_default(&self, id: &str, default_open: bool) -> bool {

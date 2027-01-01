@@ -155,8 +155,10 @@ out, so it is said where it is written. A link beside what reads an answer opens
   confirmed, runs neither follow-up and is not offered again, since a second press might run it
   twice. Where the place it stands in asks its reader (`Setting::asks_its_reader`), as a message does,
   such a button sits at the right with a Reject beside it, which settles the op Cancelled without
-  asking (`Surface::reject`). A page and a file ask nobody: there it stands alone, a
-  cancelled card offers it again, and one that ran reads Sent.
+  asking (`Surface::reject`). A page and a file ask nobody: there it stands alone, and a cancelled
+  card and an op that ran offer it again, so that a button that turns something on can be pressed
+  again once it was turned off. Sent stands beside the one that ran last, until another op is sent or
+  the page is opened anew. What the op changed is for the page to show, by a query beside the button.
 - `watch` runs its actions when a watched state path changes.
 - Form checks: json-render's built-in check functions, shown under a field once it is touched
   (on change, or for `blur` fields on Enter or `validateForm`); `email` and `url` ignore the

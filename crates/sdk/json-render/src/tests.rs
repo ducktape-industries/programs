@@ -481,6 +481,28 @@ fn a_page_asks_nobody_so_its_button_stands_alone_and_a_cancelled_card_offers_it_
     cx.run_until_parked();
     assert!(cx.has_text("Sent"), "{:?}", cx.texts());
     assert!(!cx.has_text("Approved"), "{:?}", cx.texts());
+    cx.simulate_click("doc-send");
+    cx.run_until_parked();
+    assert!(
+        cx.has_text("Send an op to chat?"),
+        "one that ran is offered again"
+    );
+    cx.simulate_click("doc-approval-approve");
+    cx.run_until_parked();
+    assert_eq!(doc.read(|doc| doc.sent.borrow().len()), 2);
+    assert!(!cx.has_text("Sent"), "{:?}", cx.texts());
+    assert!(cx.has_text("Sending…"), "{:?}", cx.texts());
+    cx.update(&doc, |doc, _, cx| {
+        let surface = doc.surfaces.get("one", cx);
+        surface.update(cx, |surface, cx| {
+            surface.ended(&sent[0], &Ended::Unknown);
+            cx.notify();
+        });
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.has_text("Not confirmed"), "{:?}", cx.texts());
+    assert!(!cx.has_text("Post"), "it may have run: {:?}", cx.texts());
 }
 
 #[test]

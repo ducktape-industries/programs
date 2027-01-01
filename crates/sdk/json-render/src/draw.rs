@@ -215,6 +215,10 @@ fn at_right() -> Div {
     div().self_stretch().flex().justify_end().gap(space::SM)
 }
 
+fn beside() -> Div {
+    div().flex().flex_wrap().items_center().gap(space::SM)
+}
+
 fn cell_that_wraps(id: impl Into<ElementId>) -> Stateful<Div> {
     div().id(id).min_w_0().flex().flex_col()
 }
@@ -2051,9 +2055,12 @@ impl Draw<'_> {
         };
         let press = Self::on(element, "press");
         let settled = self.surface.get().settled(&press, scope);
-        if let Some(settled) = settled {
+        let is_offered_again = !self.hooks.asks_its_reader & (settled == Some(Settled::Approved));
+        if let Some(settled) = settled.filter(|_| !is_offered_again) {
             return self.settled(id, settled);
         }
+        let ran_last = is_offered_again && self.surface.get().ran_last(&press, scope);
+        let sent = ran_last.then(|| self.settled(&format!("{id}-sent"), Settled::Approved));
         let is_op = |binding: &Value| {
             binding.get("action").and_then(Value::as_str) == Some(catalog::OP_ACTION)
         };
@@ -2072,9 +2079,10 @@ impl Draw<'_> {
         )
         .kind(kind)
         .enabled(enabled);
-        match reject {
-            Some(reject) => at_right().child(reject).child(button).into_any_element(),
-            None => button.into_any_element(),
+        match (reject, sent) {
+            (Some(reject), _) => at_right().child(reject).child(button).into_any_element(),
+            (None, Some(sent)) => beside().child(button).child(sent).into_any_element(),
+            (None, None) => button.into_any_element(),
         }
     }
 
