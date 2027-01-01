@@ -22,6 +22,7 @@ use sealed_talk_trait::{NotAnswered, SealedTalk};
 use view::accounts::Principal;
 use view::methods::{ConfirmDevice, FrameAnswer, PartRead, WaitDevice, WatchReadParts};
 use view::testing::{TestAnswers, applied};
+use view::wire::{Node, Style, StyleId, Styles};
 
 use super::*;
 use crate::seal::OfQuickchat;
@@ -1582,4 +1583,48 @@ fn only_the_model_provider_reads_the_persons_own_quickchats_without_a_press() {
         }
     }
     assert_eq!(host.requests::<ConfirmDevice>().len(), 8);
+}
+
+/// The tree with the conversation in `frame` as tall as the most it may be, which a long one is.
+fn with_a_long_talk(cx: &TestAppContext, frame: &str) -> (Node, Styles) {
+    let (mut root, mut styles) = (cx.root().clone(), cx.styles().clone());
+    root.for_each_mut(&mut |node| {
+        if node.key() == Some(frame) {
+            let mut long = styles[node.style().expect("a frame is styled")].clone();
+            long.size.height = long.max_size.height;
+            let id = StyleId(u32::try_from(styles.len()).expect("a tree's styles"));
+            styles
+                .extend(vec![Style::new(&long)])
+                .expect("it is within bounds");
+            node.styles_mut(&mut |style| *style = id);
+        }
+    });
+    (root, styles)
+}
+
+#[test]
+fn a_notice_over_a_long_talk_takes_its_room_from_the_talk() {
+    for place in Screen::in_the_circle() {
+        let kept = Network::some();
+        kept.device.lacks.borrow_mut().insert(2);
+        let note = text("21/7/notes", r#"{"text":"Likes short answers"}"#);
+        kept.talk.borrow_mut().notes = Some(token(&note, 2));
+        let mut start = TestAppContext::new();
+        start.simulate_resize(1440., 900.);
+        let mut cx = kept.on(start, place, "7");
+        cx.simulate_bounds("quickchat-circle-room", (900., 500.), (398., 400.));
+        cx.run_until_parked();
+        assert!(cx.has_text(&line::KEY_NOT_HERE), "{:?}", cx.texts());
+        let (root, styles) = with_a_long_talk(&cx, place.frame());
+        let screen = if place.touch {
+            (390., 780.)
+        } else {
+            (1440., 900.)
+        };
+        let drawn = view::testing::laid::laid_within(&root, &styles, screen);
+        let shape = drawn.place("quickchat-circle-open").expect("it is open");
+        let talk = drawn.place(place.frame()).expect("its talk");
+        assert!(talk.height() > 0., "{place:?} {talk:?}");
+        assert!(talk.bottom <= shape.bottom, "{place:?} {talk:?} {shape:?}");
+    }
 }

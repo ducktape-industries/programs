@@ -72,6 +72,12 @@ impl History {
         ::words::search_terms(&self.search.text()).join(" ")
     }
 
+    pub(crate) fn follows(&mut self, (left, goes_on): (u64, u64)) {
+        if self.walked == Some(left) {
+            self.walked = Some(goes_on);
+        }
+    }
+
     pub(crate) fn shown(&self, quickchat: u64) -> Option<Shown> {
         let entries = self.entries.as_ref()?.rows();
         let mut read = entries.iter().filter_map(Read::entry);

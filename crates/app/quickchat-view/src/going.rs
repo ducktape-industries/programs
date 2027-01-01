@@ -224,6 +224,7 @@ impl Quickchats {
 
     fn renew(&mut self, talk: Goes, cx: &mut Context<Self>) {
         self.going.renewing = Some(talk.id);
+        self.circle.left_by_new = Some(talk);
         self.told = None;
         let host = cx.host();
         cx.spawn(async move |this, cx| {
@@ -243,6 +244,7 @@ impl Quickchats {
         }
         if let Some(why) = design::ended(ended) {
             self.going.renewing = None;
+            self.circle.left_by_new = None;
             self.told = Some(why);
             self.holds_what_they_wrote = false;
             return cx.notify();

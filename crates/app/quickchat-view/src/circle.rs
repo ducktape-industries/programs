@@ -14,6 +14,7 @@ use view::prelude::*;
 pub(crate) use place::{Extent, Place};
 use place::{Held, Pulled, Screen, Stands, in_design};
 
+use crate::going::Goes;
 use crate::talk::{Reader, Talk};
 use crate::{Quickchats, asking, words};
 
@@ -21,6 +22,7 @@ const HELD: &str = "circle/held";
 const PLACE: &str = "circle/place";
 const EXTENT: &str = "circle/extent";
 pub(crate) const HIDDEN: &str = "circle/hidden";
+pub(crate) const RENEWED: &str = "circle/renewed";
 
 const A_KEY_MOVES_IT: f32 = 16.;
 
@@ -78,6 +80,9 @@ pub(crate) struct Circle {
     /// What the person turned to in place of the talk going with whom they ask.
     #[serde(skip)]
     turned_to: Option<Front>,
+    /// The talk New left, until the one that takes its place is in front.
+    #[serde(skip)]
+    pub(crate) left_by_new: Option<Goes>,
     /// What stands in it: that, else where the next words go; nothing until this is read.
     #[serde(skip)]
     front: Option<Front>,
@@ -173,6 +178,7 @@ impl Quickchats {
         .detach();
         cx.follow::<StoreChanges>((), |view, key, cx| match key {
             Ok(key) if key == HIDDEN => view.read_whether_hidden(cx),
+            Ok(key) if key == RENEWED => view.follow_a_renewal(cx),
             Ok(_) => {}
             Err(refused) if refused.code == refusal::UNKNOWN_REQUEST => {}
             Err(refused) => cx.log_refused("what another window keeps", &refused),
@@ -262,6 +268,17 @@ impl Quickchats {
             view.circle.is_hidden = known(hidden, cx).unwrap_or_default();
             view.circle.is_open &= !view.circle.is_hidden;
             cx.notify();
+        })
+        .detach();
+    }
+
+    fn follow_a_renewal(&mut self, cx: &mut Context<Self>) {
+        let renewal = cx.store().get::<(QuickchatId, QuickchatId)>(RENEWED);
+        cx.land(renewal, |view, renewal, cx| {
+            if let Some(renewal) = known(renewal, cx) {
+                view.history.follows(renewal);
+                cx.notify();
+            }
         })
         .detach();
     }
@@ -422,10 +439,24 @@ impl Quickchats {
         let left = before.and_then(Front::talk);
         self.circle.takes_the_keys |= left.is_some_and(|left| self.going.is_renewing(left));
         if let Some(talk) = front.and_then(Front::talk) {
-            let agent = self.going.talk(talk).map(|shown| shown.agent);
+            let goes_on = self.going.talk(talk);
+            self.keep_a_renewal(goes_on, cx);
+            let agent = goes_on.map(|shown| shown.agent);
             self.hold(Talk::of(talk, agent), cx);
         }
         self.look_at_the_talks(cx);
+    }
+
+    /// The talk that took the place of the one New left is kept for the history, which is another view.
+    fn keep_a_renewal(&mut self, goes_on: Option<Goes>, cx: &mut Context<Self>) {
+        let Some(goes_on) = goes_on else {
+            return;
+        };
+        let takes_its_place =
+            |left: &mut Goes| (left.agent == goes_on.agent) & (left.id != goes_on.id);
+        if let Some(left) = self.circle.left_by_new.take_if(takes_its_place) {
+            cx.store().set(RENEWED, &(left.id, goes_on.id));
+        }
     }
 
     /// Opens on what the person turns to.

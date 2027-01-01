@@ -700,12 +700,16 @@ impl Quickchats {
             .on_ask(asked)
             .on_stopped(stopped)
             .w_full()
+            .min_h_0()
             .max_h(px_of(stands.frame_at_most()))
             .fits();
         let room = view::sensor("quickchat-circle-room", div().size_full());
         let frame = div()
             .id(TALK)
             .relative()
+            .min_h_0()
+            .flex()
+            .flex_col()
             .child(room.absolute().inset_0().on_bounds(there))
             .child(talk);
         Some(frame)

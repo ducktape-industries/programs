@@ -9,7 +9,7 @@ use view::wire::ElementIdWire;
 use view::wire::gpui::{DefiniteLength, Length, StyleRefinement};
 
 use super::*;
-use crate::circle::{Extent, HIDDEN, Place as Stood};
+use crate::circle::{Extent, HIDDEN, Place as Stood, RENEWED};
 
 const CIRCLE: &str = "quickchat-circle";
 const SEVEN: &str = "duck://example-0a1b2c3d/@ducktape-industries/quickchat/7";
@@ -1205,6 +1205,40 @@ fn a_hidden_circle_is_brought_back_from_the_history() {
     circle.host().stream::<StoreChanges>().send(HIDDEN.into());
     circle.run_until_parked();
     assert!(circle.find(CIRCLE).is_some());
+}
+
+#[test]
+fn the_row_stood_on_in_the_history_goes_to_the_talk_new_began() {
+    let talks = Talks::going(&[7]);
+    let mut circle = stands(&talks, TestAppContext::new(), "");
+    presses(&mut circle);
+    let page = TestAppContext::new();
+    page.host().share_store(&circle.host());
+    let mut page = elsewhere(page, &talks.held, "");
+    let selected = |page: &TestAppContext, row: &str| page.interactivity(row).aria.selected;
+    let renewal = |cx: &TestAppContext| cx.host().kept::<(u64, u64)>(RENEWED);
+    page.simulate_click("quickchat-row-8");
+    page.run_until_parked();
+    circle.host().stream::<HostRoute>().send("8".into());
+    circle.run_until_parked();
+    closes(&mut circle);
+    presses(&mut circle);
+    assert_eq!(renewal(&circle), None, "a talk looked at is no renewal");
+    assert_eq!(selected(&page, "quickchat-row-8"), Some(true));
+    page.simulate_click("quickchat-row-7");
+    page.run_until_parked();
+    assert_eq!(selected(&page, "quickchat-row-7"), Some(true));
+    renews(&mut circle, &talks, &[]);
+    assert_eq!(renewal(&circle), Some((7, 9)));
+    page.host().stream::<StoreChanges>().send(RENEWED.into());
+    block(&mut page);
+    assert_eq!(
+        selected(&page, "quickchat-row-9"),
+        Some(true),
+        "{:?}",
+        page.texts()
+    );
+    assert_eq!(selected(&page, "quickchat-row-7"), Some(false));
 }
 
 #[test]
