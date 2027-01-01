@@ -3,7 +3,7 @@
 //! chart that hears a pick is walked a point at a time by the arrows and by a screen reader's step.
 use super::{Ladder, STROKE, fades_from, placeholder, pulses, rem, space};
 use crate::prelude::*;
-use crate::{Canvas, Div, FontWeight, Rems, Stateful};
+use crate::{Canvas, Div, FontWeight, Rems, Stateful, TouchPhase};
 use gpui::accesskit::Action;
 use gpui::{Orientation, Size, point, relative, size};
 use std::collections::BTreeSet;
@@ -111,6 +111,24 @@ pub fn time_at(plot: Bounds<Pixels>, span: Span, x: Pixels) -> u64 {
     let width = f32::from(plot.size.width).max(1.);
     let fraction = (f32::from(x - plot.origin.x) / width).clamp(0., 1.);
     span.from + (span.to.saturating_sub(span.from) as f64 * f64::from(fraction)) as u64
+}
+
+thread_local! {
+    static SLIDING_FINGER_X: std::cell::Cell<Option<Pixels>> = const { std::cell::Cell::new(None) };
+}
+
+fn x_of_a_sideways_slide(event: &ScrollEvent) -> Option<Pixels> {
+    let by = event.delta.pixel_delta(px(1.));
+    let from = match event.touch_phase {
+        TouchPhase::Started => Some(event.position.x),
+        TouchPhase::Moved | TouchPhase::Ended => SLIDING_FINGER_X.get(),
+        TouchPhase::Cancelled => None,
+    };
+    let at = from.map(|from| from + by.x);
+    let is_still_down = matches!(event.touch_phase, TouchPhase::Started | TouchPhase::Moved);
+    SLIDING_FINGER_X.set(at.filter(|_| is_still_down));
+    let is_sideways = by.x != px(0.) && by.y == px(0.);
+    at.filter(|_| is_sideways)
 }
 
 struct Sent(std::cell::Cell<Option<u64>>);
@@ -846,6 +864,7 @@ impl IntoElement for Chart {
                 false => area,
             };
             let (moved, moved_at) = (pick.clone(), at.clone());
+            let (slid, slid_at, slid_sent) = (pick.clone(), at.clone(), sent.clone());
             let (moved_sent, left_sent) = (sent.clone(), sent.clone());
             area = area.on_mouse_move(move |event: &MouseMoveEvent, window, cx| {
                 let picked = moved_at(event.position.x);
@@ -859,7 +878,17 @@ impl IntoElement for Chart {
                 }
             };
             area = match ladder.touch {
-                true => area.on_mouse_down_out(move |_, window, cx| lets_go(window, cx)),
+                true => area
+                    .on_mouse_down_out(move |_, window, cx| lets_go(window, cx))
+                    .on_scroll_wheel(move |event: &ScrollEvent, window, cx| {
+                        let Some(x) = x_of_a_sideways_slide(event) else {
+                            return;
+                        };
+                        let picked = slid_at(x);
+                        if slid_sent.changed_to(picked) {
+                            slid(&picked, window, cx);
+                        }
+                    }),
                 false => area.on_hover(move |is_over, window, cx| {
                     if !is_over {
                         lets_go(window, cx);
@@ -942,6 +971,7 @@ impl IntoElement for Chart {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{ScrollDelta, ScrollSource};
 
     #[test]
     fn a_pick_goes_out_only_when_it_changes_even_within_one_batch_of_events() {
@@ -1213,6 +1243,40 @@ mod tests {
         tide.read(|tide| assert_eq!(tide.picked, Some(2_000)));
         taps(&mut cx, "tide", 100.);
         tide.read(|tide| assert_eq!(tide.picked, None));
+    }
+
+    #[test]
+    fn a_finger_slid_along_a_plot_picks_under_it_and_a_scroll_of_the_page_picks_nothing() {
+        let mut cx = crate::testing::TestAppContext::new();
+        let tide = cx.open::<Tide>();
+        let pans = |cx: &mut crate::testing::TestAppContext, touch_phase, x: f32, y: f32| {
+            let event = ScrollEvent {
+                position: point(px(10.), px(10.)),
+                delta: ScrollDelta::Pixels(point(px(x), px(y))),
+                touch_phase,
+                source: ScrollSource::Touch,
+                ..Default::default()
+            };
+            cx.simulate_scroll_wheel("tide-plot", event);
+            cx.run_until_parked();
+        };
+        let picked = || tide.read(|tide| tide.picked);
+        cx.simulate_touch(true);
+        cx.run_until_parked();
+        let plot = cx.interactivity("tide-plot");
+        assert!(plot.on_scroll_wheel.is_some(), "the app takes it for back");
+        assert_eq!(plot.pans, None, "a finger slides either way");
+        pans(&mut cx, TouchPhase::Started, 0., -8.);
+        pans(&mut cx, TouchPhase::Moved, 0., -40.);
+        pans(&mut cx, TouchPhase::Ended, 0., -8.);
+        assert_eq!(picked(), None);
+        pans(&mut cx, TouchPhase::Started, 12., 0.);
+        assert_eq!(picked(), Some(1_000));
+        pans(&mut cx, TouchPhase::Moved, 80., 0.);
+        assert_eq!(picked(), Some(2_000));
+        pans(&mut cx, TouchPhase::Ended, 90., 0.);
+        pans(&mut cx, TouchPhase::Moved, -150., 0.);
+        assert_eq!(picked(), Some(3_000), "the glide after the finger left");
     }
 
     #[test]
