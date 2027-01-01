@@ -55,7 +55,7 @@ fn many_requests_are_answered_as_asked_a_page_at_a_time_without_one_there_is_non
     let asked = [made, 99, first];
     let of_choice = Suggestion {
         n: made,
-        target: choice("7"),
+        target: choice("7").into(),
         from: None,
         moved: at(5),
         called: Later::default(),
@@ -63,7 +63,7 @@ fn many_requests_are_answered_as_asked_a_page_at_a_time_without_one_there_is_non
     };
     let of_op = Suggestion {
         n: first,
-        target: probe(),
+        target: probe().into(),
         from: Some(TASK.into()),
         moved: at(5),
         called: Later::default(),

@@ -58,14 +58,23 @@ pub(crate) fn announce(ctx: &ExecCtx, said: Said) -> Result<(), Error> {
 
 pub(crate) fn announce_sealed_or_not(ctx: &ExecCtx, said: Said) -> Result<(), Error> {
     let peers = crate::opened::peers(ctx, crate::address::resource_key(&said.root_key))?;
-    let mut root_key = said.root_key;
-    crate::names::Names::current(ctx).key(&mut root_key)?;
-    let Some(at) = Address::of_root_key(&root_key) else {
+    let Some(mut at) = Address::of_root_key(&said.root_key) else {
         return Ok(());
     };
-    let tail = crate::link::path(&at, said.thread);
-    let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
-    let Some(address) = ducklink::path(&ctx.env().program, &tail) else {
+    let path = |at: &Address| {
+        let tail = crate::link::path(at, said.thread);
+        let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
+        ducklink::path(&ctx.env().program, &tail)
+    };
+    let current = crate::names::current(ctx, &at.resource.program)?;
+    let renamed_post = said.kind == crate::POSTED_KIND && current != at.resource.program;
+    let related = if renamed_post {
+        path(&at).into_iter().collect()
+    } else {
+        Vec::new()
+    };
+    at.resource.program = current;
+    let Some(address) = path(&at) else {
         return Ok(());
     };
     let announced = Announced {
@@ -76,7 +85,7 @@ pub(crate) fn announce_sealed_or_not(ctx: &ExecCtx, said: Said) -> Result<(), Er
         settles: false,
         asks: false,
         closed: false,
-        related: Vec::new(),
+        related,
         event: said.event,
     };
     subscriptions_trait::announce(ctx, announced, peers);

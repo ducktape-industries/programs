@@ -6,6 +6,10 @@ pub fn counts(op: &Op) -> bool {
     match op {
         Op::Ran { .. } | Op::RanAs { .. } => true,
         Op::Ask { .. }
+        | Op::AskDecision { .. }
+        | Op::AnswerDecision { .. }
+        | Op::AnsweredAt { .. }
+        | Op::TellEarlier { .. }
         | Op::Decline { .. }
         | Op::Withdraw { .. }
         | Op::Settle { .. }

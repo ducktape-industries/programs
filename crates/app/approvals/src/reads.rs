@@ -12,14 +12,14 @@ use identity_role::{
 };
 use validators_role::{Motion, Voter, voters};
 
-use crate::{ProgramId, Target};
+use crate::{ProgramId, Subject, Target};
 
 pub(crate) fn somebody_signs(
     ctx: &QueryCtx,
-    target: &Target,
+    target: &Subject,
     signers: &[AccountNumber],
 ) -> Result<(), Error> {
-    if matches!(target, Target::Choice { .. }) {
+    if matches!(target, Subject::Choice { .. }) {
         return Ok(());
     }
     for signer in signers {
@@ -65,10 +65,10 @@ fn voting(ctx: &QueryCtx) -> Result<BTreeSet<AccountNumber>, Error> {
 
 pub(crate) fn each_casts_a_vote(
     ctx: &QueryCtx,
-    target: &Target,
+    target: &Subject,
     signers: &[AccountNumber],
 ) -> Result<(), Error> {
-    let Target::Vote { .. } = target else {
+    let Subject::Vote { .. } = target else {
         return Ok(());
     };
     let voters = voting(ctx)?;

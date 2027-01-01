@@ -22,9 +22,7 @@ use crate::state::{
     BRIEFS, COUNTS, FINISHED, FINISHED_BY_TIME, INVOLVED, LINK_KINDS, LINKED_AT, LINKS, NEWEST,
     NEWEST_BY_STATUS, NEXT, PARTICIPANTS, STEPS, TASKS, WAITS, WaitRow,
 };
-use crate::waits::{
-    Joins, asked_of, asks_one_thing, may_ask, unmark, unmark_on, waits_on, waits_so_already,
-};
+use crate::waits::{Joins, may_ask, unmark, unmark_on, waits_on, waits_so_already};
 use crate::{
     AccountNumber, BriefRow, Candidate, Dealt, PageRequest, PageResponse, Size, Stamp, Status,
     Step, TaskId, TaskRow, WaitState, What,
@@ -556,32 +554,13 @@ pub(crate) fn await_on(
     awaited: Option<AccountNumber>,
     joins: Joins,
 ) -> Result<(), Error> {
-    if let Some(account) = awaited {
-        let link = address(ctx, to.clone())?;
-        may_ask(ctx, id, &link, account)?;
-        asks_one_thing(ctx, id, (&link, account), &joins)?;
-    }
-    wait(ctx, id, to, awaited, joins)?;
     let says = match awaited {
-        Some(account) => asked_of(ctx, id, account)?,
+        Some(account) => may_ask(ctx, id, &address(ctx, to.clone())?, account)?,
         None => None,
     };
+    wait(ctx, id, to, awaited, joins)?;
     ctx.set_return_data(abi::encode(&says));
     Ok(())
-}
-
-/// Asks an account one question in place of those the task has open for it, in one act.
-pub(crate) fn await_instead(
-    ctx: &ExecCtx,
-    id: TaskId,
-    to: String,
-    awaited: AccountNumber,
-    instead_of: Vec<String>,
-) -> Result<(), Error> {
-    stored(ctx, id)?;
-    let over = instead_of.into_iter().map(|link| address(ctx, link));
-    let over = over.collect::<Result<Vec<_>, _>>()?;
-    await_on(ctx, id, to, Some(awaited), Joins::InPlaceOf(over))
 }
 
 pub(crate) fn wait(

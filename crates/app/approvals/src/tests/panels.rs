@@ -38,7 +38,7 @@ fn a_panel_opens_each_request_that_waits_and_is_gone_once_all_are_answered() {
     assert!(panels(&chain, 3).is_empty());
 }
 
-fn waiting_on(chain: &MockChain, account: AccountNumber) -> Vec<PanelRow> {
+pub(super) fn waiting_on(chain: &MockChain, account: AccountNumber) -> Vec<PanelRow> {
     let of = PanelsFor { account, rows: 20 };
     let asked = chain.query_as(Origin::Root, PROGRAM, &Query::Asks(of));
     let Reply::Asks(rows) = asked.unwrap() else {

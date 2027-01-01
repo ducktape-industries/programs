@@ -28,13 +28,22 @@ pub(crate) struct Within<'a> {
     pub(crate) cx: &'a Context<'a, Requests>,
 }
 
+fn deciding(view: &Requests) -> bool {
+    view.card.as_ref().is_some_and(|card| {
+        card.get()
+            .drawn()
+            .is_some_and(|shown| shown.asked.asks.decision().is_some())
+    })
+}
+
 pub(crate) fn screen(
     view: &Requests,
     ladder: &Ladder,
     theme: &Theme,
     cx: &mut Context<Requests>,
 ) -> AnyElement {
-    let docked = cx.measure(|size| design::docks(size.width.into(), LIST, PANE_KEEPS));
+    let deciding = deciding(view);
+    let docked = !deciding && cx.measure(|size| design::docks(size.width.into(), LIST, PANE_KEEPS));
     let nowhere = (view.visits).led_nowhere(|view| &mut view.visits, ladder, theme, cx);
     if !docked {
         let page = match view.screen {
@@ -116,7 +125,13 @@ fn request_page(
     let request = body("approval-picked")
         .p(space::BLOCK)
         .child(showing(view, ladder, theme, cx));
-    design::page("approval-page", say!(request), nav, ladder, theme).child(request)
+    let deciding = deciding(view);
+    let title = if deciding {
+        say!(decision)
+    } else {
+        say!(request)
+    };
+    design::page("approval-page", title, nav, ladder, theme).child(request)
 }
 
 fn back(view: &Requests, docked: bool, cx: &Context<Requests>) -> Nav {
@@ -189,6 +204,9 @@ fn as_it_was_read(
     cx: &mut Context<Requests>,
 ) -> AnyElement {
     if let Some(shown) = card.drawn() {
+        if let Some(decision) = shown.asked.asks.decision() {
+            return crate::decision::show(view, shown, decision, ladder, theme, cx);
+        }
         return match view.titled {
             true => under_its_title(view, card, shown, ladder, theme, cx),
             false => alone(view, card, shown, ladder, theme, cx),
@@ -299,6 +317,7 @@ fn summed(view: &Requests, asks: &Asks, ladder: &Ladder, theme: &Theme) -> AnyEl
         .text_type(ladder.secondary)
         .text_color(theme.foreground);
     match asks {
+        Asks::Decision(_) => summary,
         Asks::One(said) => {
             let vote = said
                 .vote()
@@ -440,6 +459,7 @@ fn operations(
 ) -> AnyElement {
     let n = asked.n;
     match &*asked.asks {
+        Asks::Decision(_) => div().into_any_element(),
         Asks::One(said) => {
             let op = one_op(within, &n.to_string(), said, None, ladder, theme);
             let sends = said.told().is_some_and(|told| told.sent.is_some());
@@ -505,7 +525,7 @@ fn origin_said<'a>(view: &'a Requests, link: &'a str) -> Option<&'a str> {
     (!view.origins.is_coming(link)).then(said)
 }
 
-fn open_beside(
+pub(crate) fn open_beside(
     link: &str,
     cx: &Context<Requests>,
 ) -> impl Fn(&ClickEvent, &mut Window, &mut App) + use<> {
@@ -517,7 +537,7 @@ fn frame_h(size: Size<Pixels>) -> Pixels {
     size.height / 3.
 }
 
-fn copy_link(
+pub(crate) fn copy_link(
     view: &Requests,
     ladder: &Ladder,
     theme: &Theme,
@@ -698,7 +718,12 @@ pub(crate) fn by_with_its_origin(
         .child(from)
 }
 
-fn beside_its_face(view: &Requests, account: u64, ladder: &Ladder, theme: &Theme) -> Div {
+pub(crate) fn beside_its_face(
+    view: &Requests,
+    account: u64,
+    ladder: &Ladder,
+    theme: &Theme,
+) -> Div {
     let wearer = view.accounts.faces().of(account);
     let line = div()
         .flex()

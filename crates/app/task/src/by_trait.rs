@@ -19,6 +19,7 @@ impl Subscriber for Task {
 }
 
 impl Ahead for Task {
+    #[allow(deprecated)]
     fn in_person(_: AccountNumber, op: &Op) -> bool {
         matches!(op, Op::Answer { .. })
     }

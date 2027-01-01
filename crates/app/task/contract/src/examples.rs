@@ -1,6 +1,6 @@
 //! A working value of each task op and query, as `#[tool_op]` and `#[tool_query]` name them:
 //! what an agent edits rather than build one from the schema.
-use crate::{AnswerPart, Op, PageRequest, Query, Recommended, Size, StageMark, Stages, Status};
+use crate::{Op, PageRequest, Query, Size, StageMark, Stages, Status};
 
 fn first_page() -> PageRequest {
     PageRequest {
@@ -94,51 +94,6 @@ pub(crate) fn await_also() -> Op {
     }
 }
 
-pub(crate) fn await_instead() -> Op {
-    Op::AwaitInstead {
-        task: 42,
-        link: "duck://example-0a1b2c3d/@ducktape-industries/task/42/9".into(),
-        awaited: 3,
-        instead_of: vec!["duck://example-0a1b2c3d/@ducktape-industries/task/42/4".into()],
-    }
-}
-
-pub(crate) fn recommend() -> Op {
-    let part = |name: &str, can_be_undone| AnswerPart {
-        name: name.into(),
-        can_be_undone,
-    };
-    Op::Recommend {
-        task: 42,
-        link: "duck://example-0a1b2c3d/@ducktape-industries/task/42/4".into(),
-        recommended: Some(Recommended {
-            answer: "Go ahead with the ones I ticked".into(),
-            can_be_undone: true,
-            parts: vec![
-                part("Videos play in place", true),
-                part("Delete the old player's files", false),
-            ],
-        }),
-        over: None,
-    }
-}
-
-pub(crate) fn answer() -> Op {
-    Op::Answer {
-        task: 42,
-        link: "duck://example-0a1b2c3d/@ducktape-industries/task/42/4".into(),
-        recommended: Recommended {
-            answer: "Go ahead with the ones I ticked".into(),
-            can_be_undone: true,
-            parts: vec![AnswerPart {
-                name: "Videos play in place".into(),
-                can_be_undone: true,
-            }],
-        },
-        takes: vec!["Videos play in place".into()],
-    }
-}
-
 pub(crate) fn keep_open() -> Op {
     Op::KeepOpen {
         task: 42,
@@ -157,7 +112,7 @@ pub(crate) fn hold() -> Op {
 pub(crate) fn clear() -> Op {
     Op::Clear {
         task: 1638,
-        link: "duck://example-0a1b2c3d/@ducktape-industries/task/1638/4".into(),
+        link: "duck://example-0a1b2c3d/@ducktape-industries/forge/website/change/12".into(),
         account: 15,
         asked: 6_145_992,
     }
@@ -172,13 +127,6 @@ pub(crate) fn holds() -> Query {
 
 pub(crate) fn kept_open() -> Query {
     Query::KeptOpen {
-        tasks: vec![42],
-        page: first_page(),
-    }
-}
-
-pub(crate) fn recommendations() -> Query {
-    Query::Recommendations {
         tasks: vec![42],
         page: first_page(),
     }

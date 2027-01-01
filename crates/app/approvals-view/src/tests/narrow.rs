@@ -1,6 +1,6 @@
 //! The lists in a pane narrower than the smallest phone, as large letters make it: what a row cuts
 //! to a line or two with room is there whole.
-use approvals::Answered;
+use approvals::Response as Answered;
 use view::testing::TestAppContext;
 
 use super::many::{three, wide};

@@ -231,7 +231,7 @@ fn a_wait_nothing_would_end_is_refused_saying_why() {
     }
     let talked_to_itself = refusal(&host, 1104, CHECK, Some(ORTHORY));
     assert_eq!(talked_to_itself.code, INVALID_INPUT);
-    await_on(&host, 1104, MESSAGE, Some(ORTHORY)).unwrap();
+    await_on(&host, 1104, MESSAGE, Some(REVIEWER)).unwrap();
     assert_eq!(wait_state(&host, 1104), Some(WaitState::Waiting));
 }
 

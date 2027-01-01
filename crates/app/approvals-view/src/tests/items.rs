@@ -1,6 +1,6 @@
 //! What an op names that a program keeps: a room is called as chat calls it now, and as its signer
 //! read it once the request is signed. A press opens it beside the request.
-use approvals::{Approval, Called, Op};
+use approvals::{Called, Op, Request as Approval};
 use view::host::Error;
 use view::methods::{
     Changes, Description, LinkPlace, LinkVisit, NamedSubmit, OpBulk, ProgramDescribe, Submitted,

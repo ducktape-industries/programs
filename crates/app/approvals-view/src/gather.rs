@@ -332,6 +332,7 @@ fn single(
 fn whole(within: Within<'_>, asked: &Asked, ladder: &Ladder, theme: &Theme) -> Vec<AnyElement> {
     let n = asked.n;
     match &*asked.asks {
+        Asks::Decision(_) => Vec::new(),
         Asks::One(said) => {
             let place = n.to_string();
             vec![ui::one_op(within, &place, said, None, ladder, theme)]
@@ -413,7 +414,7 @@ fn act_of(
     let place = asked.n.to_string();
     match &*asked.asks {
         Asks::One(said) => Some(ui::one_op(within, &place, said, but, ladder, theme)),
-        Asks::Several { .. } => None,
+        Asks::Decision(_) | Asks::Several { .. } => None,
     }
 }
 
@@ -427,14 +428,14 @@ fn told_apart(
     let place = asked.n.to_string();
     match &*asked.asks {
         Asks::One(said) => Some(ui::varying(within, &place, said, varies, ladder, theme)),
-        Asks::Several { .. } => None,
+        Asks::Decision(_) | Asks::Several { .. } => None,
     }
 }
 
 fn value_of(names: &Names, asks: &Asks, varies: usize) -> String {
     match asks {
         Asks::One(said) => ui::varying_words(names, said, varies),
-        Asks::Several { .. } => String::new(),
+        Asks::Decision(_) | Asks::Several { .. } => String::new(),
     }
 }
 
@@ -613,7 +614,7 @@ fn landed_one(
     let names = view.names();
     let line = match &*each.asked.asks {
         Asks::One(Said::Described(told)) => words::line(names, told, None),
-        Asks::One(Said::Unread(_)) => headline(&each.asked.why).to_owned(),
+        Asks::Decision(_) | Asks::One(Said::Unread(_)) => headline(&each.asked.why).to_owned(),
         Asks::Several { ops, .. } => {
             let why = headline(&each.asked.why);
             format!("{} · {why}", words::operations(ops.len()))
@@ -654,7 +655,7 @@ fn landed_group(
     };
     let title = match &*first.asked.asks {
         Asks::One(said) => words::said_line(names, said, group.varies),
-        Asks::Several { .. } => String::new(),
+        Asks::Decision(_) | Asks::Several { .. } => String::new(),
     };
     let values = ours.iter().map(|at| {
         let each = &batch.each[*at];

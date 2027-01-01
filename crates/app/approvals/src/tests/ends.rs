@@ -131,3 +131,31 @@ fn a_vote_its_signers_cast_is_told_by_notice_and_its_end_by_the_call() {
     assert_eq!(heard(&chain), [WorkEnd::failed(why).at(request)]);
     assert_eq!(told_anew(&chain), [b"ran by 15"]);
 }
+
+#[test]
+fn the_original_call_and_the_one_that_replaced_it_hear_the_same_answer_once() {
+    let mut chain = decisions::desk();
+    chain.seat_awaiting::<Caller>(CALLER);
+    chain.register(CALLER, CALLING);
+    for instead in [None, Some(1)] {
+        let op = decisions::question(|d| d.instead_of = instead);
+        chain
+            .submit(signed(STRANGER), CALLER, &Called::Approvals(op))
+            .unwrap();
+        assert!(heard(&chain).is_empty());
+    }
+    answer(
+        &chain,
+        ORTHORY,
+        Op::AnswerDecision {
+            n: 2,
+            answer: crate::DecisionAnswer::single(true),
+        },
+    )
+    .unwrap();
+    assert_eq!(heard(&chain).len(), 1);
+    let ends = heard(&chain);
+    assert_eq!(ends.len(), 2);
+    assert_eq!(ends[0], ends[1]);
+    assert_eq!(heard(&chain), ends);
+}

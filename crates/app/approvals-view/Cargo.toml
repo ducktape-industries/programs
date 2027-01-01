@@ -19,6 +19,8 @@ approvals-contract = { path = "../approvals/contract" }
 confirming-trait = { path = "../../traits/confirming" }
 # the code the kernel refuses an op with that cannot be one step of several
 error = { path = "../../sdk/error" }
+file-reads = { path = "../../lib/file-reads" }
+files-trait = { path = "../../traits/files" }
 identity-role = { path = "../../roles/identity" }
 # whom a refusal for want of a signature asks for it
 program = { path = "../../sdk/program" }

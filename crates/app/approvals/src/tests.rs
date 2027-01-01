@@ -15,6 +15,7 @@ use crate::{
 
 mod ahead;
 mod announced;
+mod decisions;
 mod deeds;
 mod ends;
 mod history;
@@ -538,6 +539,10 @@ fn op_variants_only_append() {
             "Voted",
             "PassOn",
             "RanAs",
+            "AskDecision",
+            "AnswerDecision",
+            "AnsweredAt",
+            "TellEarlier",
         ]
     );
 }

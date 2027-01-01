@@ -83,7 +83,9 @@ impl deeds_trait::Deeds for Approvals {
             Target::Ops(ops) => (ops.into_iter())
                 .map(|op| (op.program, op.payload))
                 .collect(),
-            Target::Vote { .. } | Target::Choice { .. } => return Ok(Vec::new()),
+            Target::Vote { .. } | Target::Choice { .. } => {
+                return Ok(Vec::new());
+            }
         };
         Ok(vec![Deed::AsksToSign { ops }])
     }
@@ -132,5 +134,14 @@ impl notifier_trait::Notifier for Approvals {
 impl subscriber_trait::Subscriber for Approvals {
     fn heard(ctx: &ExecCtx, activity: Announcement) -> Result<(), Error> {
         rules::heard(ctx, &activity)
+    }
+}
+
+impl ahead_trait::Ahead for Approvals {
+    fn in_person(_: crate::AccountNumber, op: &Op) -> bool {
+        matches!(
+            op,
+            Op::AnswerDecision { .. } | Op::AskDecision { .. } | Op::AnsweredAt { .. }
+        )
     }
 }

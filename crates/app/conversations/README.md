@@ -802,6 +802,9 @@ for readers cross the same way. An op or query under either name reaches the sam
 and every answer names the program as it is now, one asked by a trait (`by_trait.rs`) too: whoever asks keeps
 or compares the name it gets. Every query that translates reads `NAMES`.
 A rename is followed as its hook lands. A retired name is never given to a new program.
+A post names its place as it is now. If its resource's program was renamed, the same post names the
+stored path in `related`, so subscriptions to that thread under its stored name still hear it. This
+is one announcement to the same readers, with the same thread and a single current address.
 
 ## Each reader's own lists
 

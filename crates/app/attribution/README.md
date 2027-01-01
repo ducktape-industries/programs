@@ -92,8 +92,7 @@ after number 4180, each one in words with the link it opens.
 
 It answers your own account alone. Keep `through` from the answer and ask from there next time. What waits on a
 person's answer is `Asks`, which only they may read; to find what holds up somebody else, ask the programs, which
-answer anyone: approvals' `WaitingFor` for what they have not signed, task's `AwaitedBy` for the questions tasks
-wait on them with.
+answer anyone: approvals' `WaitingFor` for signatures and decisions, task's `AwaitedBy` for reviews.
 
 ## Tell people what your program does
 
@@ -306,8 +305,8 @@ them.
 
 ## What waits on you
 
-What waits on an account's own answer is kept by the program it waits in: task its questions, approvals its
-requests. Each answers its list to the role alone, as it does its panels (`Notifier::asks`, or the query it named
+What waits on an account's own answer is kept by the program it waits in: task its reviews, approvals its
+signatures and decisions. Each answers its list to the role alone, as it does its panels (`Notifier::asks`, or the query it named
 with `RegisterAsks`), and `Asks { of }` asks each. The sidebar shows them on one line over Desk, so a program that
 answers its list is there, and no list of programs is kept anywhere. It stands apart
 from `Panels` because a reader follows it all day: it moves only when something begins or ends to wait on the

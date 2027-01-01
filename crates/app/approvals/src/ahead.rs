@@ -12,13 +12,13 @@ use ownership_role::{Party, accounts_of, network_owners};
 
 use crate::rules::{answer, ask_again, found, sent_op};
 use crate::state::{AHEAD, WAITING, WITHOUT_GUARD};
-use crate::{AccountNumber, Answered, Approval, ProgramOp, State, Target};
+use crate::{AccountNumber, ProgramOp, Request, Response, State, Subject};
 
 /// Lists the request as waiting for each of `signers`, but for whoever agreed ahead, whom this returns:
 /// each of them for a vote, and for an op one, as whom it is done with no signer asked.
 pub(crate) fn put_to(
     ctx: &ExecCtx,
-    approval: &Approval,
+    approval: &Request,
     signers: &[AccountNumber],
 ) -> Result<Vec<AccountNumber>, Error> {
     let agreed = || match WITHOUT_GUARD.has(ctx, &approval.n) {
@@ -26,9 +26,9 @@ pub(crate) fn put_to(
         false => agreed_to(ctx, signers, approval.asker),
     };
     let (is_done_once, ahead) = match approval.target {
-        Target::Choice { .. } => (false, Vec::new()),
-        Target::Vote { .. } => (false, agreed()?),
-        Target::Op { .. } | Target::Ops(_) => (true, agreed()?.into_iter().take(1).collect()),
+        Subject::Decision(_) | Subject::Choice { .. } => (false, Vec::new()),
+        Subject::Vote { .. } => (false, agreed()?),
+        Subject::Op { .. } | Subject::Ops(_) => (true, agreed()?.into_iter().take(1).collect()),
     };
     if is_done_once && !ahead.is_empty() {
         for signer in &approval.signers {
@@ -46,7 +46,7 @@ pub(crate) fn put_to(
 /// does waits on anyone, what came of it is back (`came_back`) before the asker's own call returns.
 pub(crate) fn have_it_done(
     ctx: &ExecCtx,
-    approval: &Approval,
+    approval: &Request,
     ahead: Vec<AccountNumber>,
 ) -> Result<(), Error> {
     for account in ahead {
@@ -68,12 +68,13 @@ pub(crate) fn have_it_done(
 /// offered on a request like which the next would wait for the reader all the same.
 pub(crate) fn to_agree(
     ctx: &QueryCtx,
-    approval: &Approval,
+    approval: &Request,
     reader: AccountNumber,
 ) -> Result<Option<ProgramOp>, Error> {
     let asked_for = match &approval.target {
-        Target::Choice { program, key, .. } => ahead_trait::asked_for(ctx, program, key.clone())?,
-        Target::Op { .. } | Target::Vote { .. } | Target::Ops(_) => Some(approval.asker),
+        Subject::Decision(_) => None,
+        Subject::Choice { program, key, .. } => ahead_trait::asked_for(ctx, program, key.clone())?,
+        Subject::Op { .. } | Subject::Vote { .. } | Subject::Ops(_) => Some(approval.asker),
     };
     let Some(by) = asked_for else {
         return Ok(None);
@@ -115,10 +116,10 @@ fn acts_for_one_of_us(
     Ok(!under(ctx, &any_of, agent)?.is_empty())
 }
 
-fn whole_ops(ctx: &QueryCtx, approval: &Approval) -> Result<Vec<WholeOp>, Error> {
+fn whole_ops(ctx: &QueryCtx, approval: &Request) -> Result<Vec<WholeOp>, Error> {
     let whole = |program, op| WholeOp { program, op };
     let one = match &approval.target {
-        Target::Ops(ops) => {
+        Subject::Ops(ops) => {
             let ops = ops.iter().cloned();
             return Ok(ops
                 .map(|ProgramOp { program, payload }| whole(program, payload))
@@ -139,13 +140,13 @@ pub(crate) fn came_back(ctx: &ExecCtx, id: &MessageId, outcome: &Outcome) -> Res
     let answered = match (&approval.state, outcome) {
         // its asker took the vote back, or everyone else's answers closed it meanwhile
         (State::Withdrawn | State::Closed, _) => return Ok(()),
-        (_, Outcome::Applied { .. }) => Answered::Applied {
+        (_, Outcome::Applied { .. }) => Response::Applied {
             height: ctx.env().height,
         },
         (State::Open, Outcome::Rejected(refused)) if refused.code == code::UNAUTHORIZED => {
             return ask_again(ctx, &approval, account);
         }
-        (_, Outcome::Rejected(refused)) => Answered::Failed {
+        (_, Outcome::Rejected(refused)) => Response::Failed {
             why: refused.message.clone(),
         },
     };

@@ -318,15 +318,6 @@ pub(crate) fn is_its_own_talk(ctx: &QueryCtx, id: TaskId, link: &str) -> Result<
     Ok(talked_in == Some(id))
 }
 
-/// Whether an answer posted at a link is heard by a task that waits there: one in its own
-/// conversation, or in the place messaging finds, which `heard_at` listens at.
-pub(crate) fn hears_an_answer(ctx: &QueryCtx, id: TaskId, link: &str) -> Result<bool, Error> {
-    match is_its_own_talk(ctx, id, link)? {
-        true => Ok(true),
-        false => Ok(named_at(ctx, link)?.is_some()),
-    }
-}
-
 fn reach(
     ctx: &QueryCtx,
     reached: &mut BTreeMap<TaskId, Reached>,

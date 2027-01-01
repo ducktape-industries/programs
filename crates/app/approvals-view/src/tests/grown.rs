@@ -1,6 +1,6 @@
 //! The lists of a reader with hundreds of requests: what is asked of approvals for them, how many
 //! rows are drawn, and where a list stands as a request leaves it and as the reader comes back to it.
-use approvals::{Answered, Approval, Query};
+use approvals::{Query, Request as Approval, Response as Answered};
 use view::methods::{ChainFacts, Changes};
 use view::prelude::Query as Asks;
 use view::testing::TestAppContext;
@@ -32,7 +32,7 @@ fn of_many(asked: &Query) -> bool {
 }
 
 fn of_one(asked: &Query) -> bool {
-    matches!(asked, Query::Approval { .. } | Query::LinkOrigins(_))
+    matches!(asked, Query::Request { .. } | Query::LinkOrigins(_))
 }
 
 fn drawn(cx: &TestAppContext, many: u64) -> usize {
@@ -139,7 +139,7 @@ fn a_page_of_answers_is_read_in_two_questions() {
     (1..=100).for_each(|n| book.close(n, Answered::Ran));
     let mut cx = wide(&book);
     press(&mut cx, "approval-tab-history");
-    let pages = questions(&cx, |asked| matches!(asked, Query::History { .. }));
+    let pages = questions(&cx, |asked| matches!(asked, Query::Answers { .. }));
     assert!(pages > 0);
     assert_eq!(questions(&cx, of_many), pages);
     assert_eq!(questions(&cx, of_one), 0);

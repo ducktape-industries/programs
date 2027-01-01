@@ -1,6 +1,6 @@
 //! The lists and the card for a person who holds no pointer or does not see the screen: what the
 //! keys reach, what each row says, and what is told as a request is answered.
-use approvals::Answered;
+use approvals::Response as Answered;
 use view::methods::OpBulk;
 use view::prelude::Role;
 use view::testing::TestAppContext;

@@ -1,5 +1,5 @@
 //! In a link card a signer can answer from the summary. Details open below the answer, not in its place.
-use approvals::{Answered, ProgramOp, Target};
+use approvals::{ProgramOp, Response as Answered, Subject as Target};
 use view::Given;
 use view::methods::{
     BlobSection, Description, FrameLayout, Framing, FramingGiven, LinkVisit, NamedSubmit, OpBulk,

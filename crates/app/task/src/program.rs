@@ -10,9 +10,9 @@ use crate::brief::{brief, set_brief, write_brief};
 use crate::discussed::{access, label, may_post, set_threads};
 use crate::heard::{announced, subscribe};
 use crate::rules::{
-    Opening, assign, await_instead, await_on, candidates, counts, finished, finished_between,
-    involved, kinded_links, kinded_links_of, link, link_stamps, newest_in_status, newest_steps,
-    note, numbered, open, participants, participants_of, retitle, river, set_link_kind, set_now,
+    Opening, assign, await_on, candidates, counts, finished, finished_between, involved,
+    kinded_links, kinded_links_of, link, link_stamps, newest_in_status, newest_steps, note,
+    numbered, open, participants, participants_of, retitle, river, set_link_kind, set_now,
     set_status, steps, task, unfinished, unlink, wait,
 };
 use crate::stages::{reach_named_stage, reach_stage, set_stages, way, write_stages};
@@ -27,7 +27,10 @@ impl Program for Task {
         Task: ahead_trait, figures_trait, notifier_trait, personal_trait, resource_trait, subscriber_trait, tasks_trait
     ));
     const ASKS: ::program::implements::Traits = ::program::asks!();
-    const LANDS_AFTER: &'static [&'static str] = &["ducktape-industries/conversations"];
+    const LANDS_AFTER: &'static [&'static str] = &[
+        "ducktape-industries/conversations",
+        "ducktape-industries/approvals",
+    ];
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
@@ -89,6 +92,7 @@ impl Program for Task {
         crate::state::KEEPERS.learn(ctx, &crate::state::TASKS)
     }
 
+    #[allow(deprecated)]
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
         crate::kept::query_reads(ctx, &query)?;
         let reply = match query {
@@ -148,9 +152,11 @@ impl Program for Task {
                 Reply::MayPost(may_post(ctx, &kind, &id, &sender)?)
             }
             Query::Waits { tasks, page } => Reply::Waits(crate::waits::waits(ctx, &tasks, &page)?),
-            Query::Recommendations { tasks, page } => {
-                Reply::Recommendations(crate::recommended::recommendations(ctx, &tasks, &page)?)
-            }
+            Query::Recommendations { .. } => Reply::Recommendations(crate::PageResponse {
+                height: ctx.env().height,
+                items: Vec::new(),
+                next: None,
+            }),
             Query::KeptOpen { tasks, page } => {
                 Reply::KeptOpen(crate::kept_open::kept_open(ctx, &tasks, &page)?)
             }
@@ -309,12 +315,9 @@ fn run(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
             link,
             awaited,
         } => await_on(ctx, task, link, awaited, Joins::Beside),
-        Op::AwaitInstead {
-            task,
-            link,
-            awaited,
-            instead_of,
-        } => await_instead(ctx, task, link, awaited, instead_of),
+        Op::AwaitInstead { .. } | Op::Recommend { .. } | Op::Answer { .. } => {
+            Err(crate::waits::not_a_decision(ctx))
+        }
         Op::Hold { task, link, until } => wait(ctx, task, link, Some(until), Joins::Holding),
         Op::Clear {
             task,
@@ -322,18 +325,6 @@ fn run(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
             account,
             asked,
         } => crate::waits::clear(ctx, task, link, account, asked),
-        Op::Recommend {
-            task,
-            link,
-            recommended,
-            over,
-        } => crate::recommended::recommend(ctx, task, link, recommended, over),
-        Op::Answer {
-            task,
-            link,
-            recommended,
-            takes,
-        } => crate::recommended::answer(ctx, task, link, &recommended, &takes),
         Op::KeepOpen { task, until } => crate::kept_open::keep_open(ctx, task, until),
         Op::Announced(activity) => {
             subscriber_trait::handed(ctx)?;

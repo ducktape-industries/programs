@@ -1,6 +1,6 @@
 //! Where a request came from: its card on the request, in a chat's card and in the lists, what a
 //! press on it opens, and the lines of a why under its headline.
-use approvals::Approval;
+use approvals::Request as Approval;
 use store::standings::{On, Stage, Standing};
 use view::methods::{BlobSection, HostRoute, LinkPlace, LinkVisit, Sectioned};
 use view::prelude::{Query as Asks, Role};

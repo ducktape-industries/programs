@@ -1,8 +1,6 @@
-//! What a waiting task waits on and what ends each: an end at its link, its account's act there, their next post in the
-//! task's own conversation where a message asks them something, or the question cleared off their list, never to be asked
-//! there again. An agent owner is told of each by a notice, and the last one over makes the task active. A task has one
-//! question open for a person at a time: one more takes the place of the first and covers it.
-use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, invalid, stale, wrong_state};
+//! A wait ends at its link, by the act it names or when cleared. The last end makes the task active.
+//! A person decides in approvals; the task waits on that decision like any other work.
+use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, stale, wrong_state};
 use abi::open::Open;
 use identity_role::Standing;
 use subscriber_trait::Announcement;
@@ -20,20 +18,9 @@ use crate::{
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Joins {
     InPlaceOfAll,
-    /// Beside the others, in the place of those at these links.
-    InPlaceOf(Vec<String>),
     Beside,
     /// Beside them, and asking its account nothing.
     Holding,
-}
-
-impl Joins {
-    fn takes_the_place_of(&self, link: &str) -> bool {
-        match self {
-            Joins::InPlaceOf(links) => links.iter().any(|over| over == link),
-            Joins::InPlaceOfAll | Joins::Beside | Joins::Holding => false,
-        }
-    }
 }
 
 /// Whom an activity wakes, the links of the waits it ends, and what is said of those: what a whole came
@@ -72,7 +59,6 @@ fn keep(ctx: &ExecCtx, id: TaskId, mut waits: Vec<WaitRow>) -> Result<(), Error>
     for account in before.iter().filter_map(|wait| wait.awaited) {
         AWAITED.remove(ctx, &(account, id));
     }
-    crate::recommended::forget_over(ctx, id, &before, &waits);
     for (place, _) in MORE_WAITS.scan(ctx, MORE_WAITS.prefix_of(&id))? {
         MORE_WAITS.remove(ctx, &place);
     }
@@ -265,10 +251,9 @@ pub(crate) fn waits_on(
 ) -> Result<(), Error> {
     let mut waits = match joins {
         Joins::InPlaceOfAll => Vec::new(),
-        Joins::InPlaceOf(_) | Joins::Beside | Joins::Holding => all(ctx, id)?,
+        Joins::Beside | Joins::Holding => all(ctx, id)?,
     };
     waits.retain(|held| held.state != WaitState::Unwoken);
-    waits.retain(|held| !joins.takes_the_place_of(&held.link));
     match waits.iter_mut().find(|held| held.link == wait.link) {
         Some(held) => *held = wait,
         None => waits.push(wait),
@@ -276,107 +261,125 @@ pub(crate) fn waits_on(
     keep(ctx, id, waits)
 }
 
-/// What waits on the account for words, as opposed to a review, a signature or another act. Their next post in the
-/// task answers just these: a wait in the task itself or one on a message the task linked.
-fn questions(
-    ctx: &QueryCtx,
-    id: TaskId,
-    account: AccountNumber,
-    waits: &[WaitRow],
-) -> Result<Vec<String>, Error> {
-    let mut open = Vec::new();
-    for wait in waits.iter().filter(|wait| wait.asks() == Some(account)) {
-        let in_a_message = MESSAGES_LINKED.has(ctx, &(id, wait.link.clone()));
-        if in_a_message || crate::heard::is_its_own_talk(ctx, id, &wait.link)? {
-            open.push(wait.link.clone());
+/// Only a review may wait on a person at the work itself.
+enum At {
+    Review,
+    Message,
+    Request,
+}
+
+fn at_link(ctx: &QueryCtx, id: TaskId, link: &str) -> Result<At, Error> {
+    if let Ok(parsed) = ducklink::Link::parse(link) {
+        let is_request = match ctx.env().roles.get(abi::role::APPROVALS) {
+            Some(seat) => ctx.same_program(&parsed.program, seat)?,
+            None => false,
+        };
+        if is_request {
+            return Ok(At::Request);
+        }
+        let task_message = ctx.same_program(&parsed.program, &ctx.env().program)?
+            && crate::discussed::link(&parsed.tail).is_some_and(|named| named.seq.is_some());
+        if task_message {
+            return Ok(At::Message);
         }
     }
-    Ok(open)
+    let message = MESSAGES_LINKED.has(ctx, &(id, link.to_owned()))
+        || crate::heard::is_its_own_talk(ctx, id, link)?
+        || matches!(crate::heard::named_at(ctx, link)?, Some((_, Some(_))));
+    Ok(if message { At::Message } else { At::Review })
 }
 
-/// A replacement names the open questions it covers and a fresh message, never a link whose wait it would displace.
-/// A person reads one question per task; an agent answers each message that tags it.
-pub(crate) fn asks_one_thing(
-    ctx: &QueryCtx,
-    id: TaskId,
-    (link, account): (&str, AccountNumber),
-    joins: &Joins,
-) -> Result<(), Error> {
-    let replacing = matches!(joins, Joins::InPlaceOf(_));
-    if !replacing && is_agent(ctx, account)? {
-        return Ok(());
+fn how_to_ask(ctx: &QueryCtx) -> String {
+    match ctx.env().role(abi::role::APPROVALS) {
+        Ok(seat) => format!("Send ask_decision to {seat} with the task as decision.about and the exact original post as from. Await its link without awaited."),
+        Err(_) => "This network has no approvals role. Ask in the conversation and use Hold there until the person replies.".into(),
     }
-    let message = crate::said::asked_in(ctx, id, link).is_some();
-    if !replacing && !message && !crate::heard::is_its_own_talk(ctx, id, link)? {
-        return Ok(());
-    }
-    let waits = all(ctx, id)?;
-    let open = questions(ctx, id, account, &waits)?;
-    if let Joins::InPlaceOf(links) = joins {
-        are_open(id, account, &open, links)?;
-        if !message || waits.iter().any(|wait| wait.link == link) {
-            return Err(invalid(format!(
-                "task {id} needs a new message for the combined question, not {link}: post it in the task or a room and give that message's link, one the task does not wait on already"
-            )));
+}
+
+pub(crate) fn not_a_decision(ctx: &QueryCtx) -> Error {
+    wrong_state(format!(
+        "A task no longer asks or answers a person's question. {}",
+        how_to_ask(ctx)
+    ))
+}
+
+pub(crate) fn retire_questions(
+    ctx: &ExecCtx,
+    page: &PageRequest,
+) -> Result<Option<Vec<u8>>, Error> {
+    let listed = AWAITED.range(ctx, page)?;
+    for (person, id) in listed.items {
+        if is_agent(ctx, person)? {
+            continue;
         }
+        let mut waits = all(ctx, id)?;
+        let mut questions = Vec::new();
+        let mut changed = false;
+        for wait in waits.iter_mut().filter(|wait| wait.asks() == Some(person)) {
+            match at_link(ctx, id, &wait.link)? {
+                At::Review => {}
+                At::Request => {
+                    wait.awaited = None;
+                    changed = true;
+                }
+                At::Message => questions.push(wait.link.clone()),
+            }
+        }
+        if changed {
+            keep(ctx, id, waits)?;
+        }
+        if questions.is_empty() {
+            continue;
+        }
+        let mut task = stored(ctx, id)?;
+        let at = Stamp {
+            by: task.owner.unwrap_or(task.updated.by),
+            height: ctx.env().height,
+            time: ctx.env().time,
+        };
+        let words = format!(
+            "Tasks stopped waiting for account {person} at {}. This is not an answer. Read what they said and ask again only if still needed. {}",
+            questions.join(", "),
+            how_to_ask(ctx)
+        );
+        let what = What::Note(words.clone());
+        step(ctx, &mut task, at, what.clone());
+        crate::rules::put(ctx, &task)?;
+        crate::discussed::notify(
+            ctx,
+            &task,
+            at,
+            &what,
+            task.owner.map(|owner| (owner, words)),
+        )?;
+        end(ctx, id, &questions, at)?;
     }
-    if open
-        .iter()
-        .all(|asked| asked == link || joins.takes_the_place_of(asked))
-    {
-        return Ok(());
-    }
-    let there = open.join(" and ");
-    Err(wrong_state(format!(
-        "task {id} has a question open for account {account} already, at {there}, and it asks a person one thing at a time: of two they answer one and never see that the other is open. Read that one again and post one message that puts both as a single decision, thought through anew and not one pasted under the other, its first line the question itself. Then send await_instead with that message as link, awaited {account} and in instead_of {open:?}: it takes the place of what is open in the same act, and every other wait stays. After it recommend the answer, with a part for each thing they may take or leave"
-    )))
+    Ok(listed.next)
 }
 
-/// Refuses to put a question in the place of any the task has not open for that account.
-fn are_open(
-    id: TaskId,
-    account: AccountNumber,
-    open: &[String],
-    links: &[String],
-) -> Result<(), Error> {
-    if links.is_empty() {
-        return Err(invalid(
-            "instead_of names no question: give the link of each one this takes the place of, as Waits answers them, or send await_also where the task asks that account nothing yet",
-        ));
-    }
-    match links.iter().find(|link| !open.contains(link)) {
-        None => Ok(()),
-        Some(over) => Err(stale(format!(
-            "task {id} has no question open for account {account} at {over}: they answered or cleared it since you read it, or it never asked them there. Read what they said and ask only what is left"
-        ))),
-    }
-}
-
-/// Refuses to ask an account anew what it cleared off its list.
 pub(crate) fn may_ask(
     ctx: &QueryCtx,
     id: TaskId,
     link: &str,
     account: AccountNumber,
-) -> Result<(), Error> {
-    match CLEARED.has(ctx, &(id, link.to_owned(), account)) {
-        false => Ok(()),
-        true => Err(wrong_state(format!(
-            "account {account} cleared what task {id} asked at {link}, so it is not asked there again. Go on with what can be undone. Only a new question may go on their list: post it as a message of its own and await them there. To keep still until they speak, hold at {link} until {account}"
+) -> Result<Option<String>, Error> {
+    if CLEARED.has(ctx, &(id, link.to_owned(), account)) {
+        return Err(wrong_state(format!(
+            "account {account} cleared what task {id} asked at {link}. Do not ask it again. To keep still until they speak, hold at {link} until {account}"
+        )));
+    }
+    if is_agent(ctx, account)? {
+        return Ok(None);
+    }
+    match at_link(ctx, id, link)? {
+        At::Message => Err(not_a_decision(ctx)),
+        At::Request => Err(wrong_state(format!(
+            "The request already asks them. Await {link} without awaited to wake on its answer."
+        ))),
+        At::Review => Ok(Some(format!(
+            "task {id} now asks account {account} for a review. If they only asked you to wait, send hold with the same task and link and until {account}: it takes this wait's place and stands on no list"
         ))),
     }
-}
-
-/// What whoever awaits a person is answered: that they ask them something, and what to send where they do not.
-pub(crate) fn asked_of(
-    ctx: &QueryCtx,
-    id: TaskId,
-    account: AccountNumber,
-) -> Result<Option<String>, Error> {
-    let says = format!(
-        "task {id} now stands on account {account}'s list of what waits on them, as a question to answer. If they only told you to hold on, or you ask them nothing, send hold with the same task and link and until {account}: it takes this wait's place and stands on no list"
-    );
-    Ok((!is_agent(ctx, account)?).then_some(says))
 }
 
 const CLEARED_TELLS: &str = "was cleared off their list, unanswered. That is no yes: go on with what can be undone, by your own judgment, and leave undone what nobody can take back, costs money or sends words out. Do not ask it again: await refuses them at that link. If nothing can go on without them, hold there until they speak";

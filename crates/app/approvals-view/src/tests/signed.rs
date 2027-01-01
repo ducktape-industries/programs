@@ -1,6 +1,6 @@
 //! The signature a request ends in: whose it is, when a pen writes it before the reader, that the card
 //! is as tall signed as it was with its verbs, and that nobody's stands under what was done unasked.
-use approvals::Answered;
+use approvals::Response as Answered;
 use view::methods::{ChainFacts, FactsPage};
 use view::testing::TestAppContext;
 

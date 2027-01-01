@@ -17,7 +17,6 @@ mod kept_to;
 mod nows;
 mod panels;
 mod program;
-mod recommended;
 mod rules;
 mod said;
 mod search;

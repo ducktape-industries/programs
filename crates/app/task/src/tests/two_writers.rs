@@ -307,11 +307,11 @@ fn wait(host: &MockHost) -> Option<Wait> {
 fn a_second_wait_takes_the_place_of_the_first() {
     let host = host_numbered_from(1104);
     open_linking(&host, MESSAGE);
-    in_block(&host, 80, TECH, wait_on(MESSAGE, Some(ORTHORY))).unwrap();
+    in_block(&host, 80, TECH, wait_on(MESSAGE, Some(REVIEWER))).unwrap();
     in_block(&host, 80, ORTHORY, wait_on(CHANGE, None)).unwrap();
     assert_eq!(wait(&host).unwrap().link, CHANGE);
     let asked_of_them = Query::AwaitedBy {
-        account: ORTHORY,
+        account: REVIEWER,
         page: page(),
     };
     assert!(ids(ask(&host, asked_of_them)).is_empty());
@@ -324,7 +324,7 @@ fn a_second_wait_takes_the_place_of_the_first() {
 fn the_same_wait_twice_is_one_wait_and_one_that_woke_no_one_is_taken_up_again() {
     let host = host_numbered_from(1104);
     open_linking(&host, MESSAGE);
-    let same = || wait_on(MESSAGE, Some(ORTHORY));
+    let same = || wait_on(MESSAGE, Some(REVIEWER));
     in_block(&host, 80, TECH, same()).unwrap();
     let (stood, waits) = (task(&host, 1104), wait(&host));
     host.take_emitted();
@@ -332,7 +332,7 @@ fn the_same_wait_twice_is_one_wait_and_one_that_woke_no_one_is_taken_up_again() 
     assert_eq!((task(&host, 1104), wait(&host)), (stood, waits));
     assert!(told_agents(&host).is_empty());
     suspends_the_owner(&host);
-    announce(&host, posted(general(), Some(3), ORTHORY)).unwrap();
+    announce(&host, posted(general(), Some(3), REVIEWER)).unwrap();
     assert_eq!(wait_state(&host, 1104), Some(WaitState::Unwoken));
     in_block(&host, 82, TECH, same()).unwrap();
     assert_eq!(wait_state(&host, 1104), Some(WaitState::Waiting));
@@ -342,7 +342,7 @@ fn the_same_wait_twice_is_one_wait_and_one_that_woke_no_one_is_taken_up_again() 
 fn a_wait_added_twice_is_added_once_and_awaiting_one_of_two_leaves_that_one() {
     let host = host_numbered_from(1104);
     open_linking(&host, MESSAGE);
-    in_block(&host, 80, TECH, wait_on(MESSAGE, Some(ORTHORY))).unwrap();
+    in_block(&host, 80, TECH, wait_on(MESSAGE, Some(REVIEWER))).unwrap();
     let also = || Op::AwaitAlso {
         task: 1104,
         link: CHANGE.into(),
@@ -471,55 +471,4 @@ fn a_stage_reached_by_its_place_in_a_list_someone_replaced_is_refused() {
     );
     in_block(&host, 82, TECH, reach(3, None)).unwrap();
     assert_eq!(names(&host).1, 3);
-}
-
-fn recommend(parts: &[&str], over: Option<Recommended>) -> Op {
-    Op::Recommend {
-        task: 1104,
-        link: MESSAGE.into(),
-        recommended: Some(in_parts(parts)),
-        over,
-    }
-}
-
-fn in_parts(parts: &[&str]) -> Recommended {
-    let part = |name: &&str| AnswerPart {
-        name: (*name).into(),
-        can_be_undone: true,
-    };
-    Recommended {
-        answer: "Go ahead".into(),
-        can_be_undone: true,
-        parts: parts.iter().map(part).collect(),
-    }
-}
-
-#[test]
-fn a_part_two_add_to_one_recommended_answer_is_never_lost() {
-    for (first, second) in [("Undo", "Search"), ("Search", "Undo")] {
-        let host = host_numbered_from(1104);
-        open_linking(&host, MESSAGE);
-        in_block(&host, 80, TECH, wait_on(MESSAGE, Some(ORTHORY))).unwrap();
-        in_block(&host, 81, TECH, recommend(&[first], None)).unwrap();
-        in_block(&host, 81, REVIEWER, recommend(&[first], None)).unwrap();
-        let blind = recommend(&[second], None);
-        let says = ["account 21", "at height 81", "Go ahead", first];
-        refused(&host, 81, REVIEWER, blind, STALE, &says);
-        let both = recommend(&[first, second], Some(in_parts(&[first])));
-        in_block(&host, 82, REVIEWER, both).unwrap();
-        let take_back = |over| Op::Recommend {
-            task: 1104,
-            link: MESSAGE.into(),
-            recommended: None,
-            over,
-        };
-        let from_before = take_back(Some(in_parts(&[first])));
-        refused(&host, 83, TECH, from_before, STALE, &[first, second]);
-        let stands = Some(in_parts(&[first, second]));
-        in_block(&host, 83, TECH, take_back(stands.clone())).unwrap();
-        in_block(&host, 83, REVIEWER, take_back(stands.clone())).unwrap();
-        let onto_nothing = recommend(&["Third"], stands);
-        let says = ["nothing is recommended"];
-        refused(&host, 83, REVIEWER, onto_nothing, STALE, &says);
-    }
 }

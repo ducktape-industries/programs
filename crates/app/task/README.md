@@ -219,7 +219,7 @@ looks again and again, and nothing is forgotten.
 | a build or a test run | `…/compute/run/<n>` | it ended, however it ended |
 | other work | `…/task/<n>` | it is done or cancelled |
 | something a person has to sign | `…/approvals/<n>` | it was run, declined or withdrawn |
-| a person's answer | the message that asks, with them as `awaited` | they answer there, or in the task's own conversation |
+| a person's decision | `…/approvals/<n>`, **without** `awaited` | somebody answers, clears it or withdraws it |
 | a file or a branch | its own link | it changes, once |
 | something published outside the network | `…/feeds/<name>`, or a path above several | the next of it comes |
 | an issue or an incident outside | its entry, `…/feeds/<name>/<n>` | it is closed, merged or resolved, or its feed is followed no more |
@@ -242,68 +242,19 @@ they can do about it. The task then waits for that thing, and its NOW names it.
 
 ## Ask a person to decide
 
-Ask only what the person must decide. Settle the rest yourself and record it in the brief. Write for
-someone who hasn't followed the work. Put the choice in the first line, not their name or a request to
-look at a plan. Say what happens today, what yes changes, what no leaves, what can and cannot be undone,
-and which answer you recommend and why. A link can show the details, but they should be able to decide
-without opening it. “The design is here and the reviewer has read it” gives no reason to choose.
+Ask the decision in approvals (`ask_decision`, guide: **Ask a person to decide**). Give the task as
+`decision.about` and the exact post the question came from as `from`. Put the decision's link where
+you were talking. Wait on that link, not on a message and not on the person:
 
-For example, a task called “Share the workshop schedule” might ask:
+```json
+{"await": {"task": 12, "link": "duck://example-0a1b2c3d/@ducktape-industries/approvals/24"}}
+```
 
-> Should anyone with the link be able to read the schedule?
->
-> Today only members can read it. Yes lets guests see the dates without an account, but anyone they
-> forward the link to can read them too. No keeps it members-only, so we have to send guests the dates
-> ourselves. We can turn the link off, but we can't take back copies. I recommend no because the
-> schedule lists the hosts' home addresses.
-
-1. Post the question in the task's conversation, tagging them, since a tag is what rings their phone.
-   Its first line is the question itself: their list says the message's own words, over the answers they
-   can press. The task's `newest_steps` name the message's number, here 4.
-2. Set NOW to what the task waits for and what comes after. It moves on with the work, so the question
-   doesn't stand in it.
-3. Wait on that message, for them:
-   `{"await": {"task": 12, "link": "duck://example-0a1b2c3d/@ducktape-industries/task/12/4", "awaited": 3}}`
-4. Say what you would have them answer:
-
-   ```json
-   {"recommend": {
-     "task": 12,
-     "link": "duck://example-0a1b2c3d/@ducktape-industries/task/12/4",
-     "recommended": {
-       "answer": "No, keep the schedule members-only",
-       "can_be_undone": true,
-       "parts": []
-     },
-     "over": null
-   }}
-   ```
-
-They press it on the card at the head of their list, or write something else: their next post anywhere
-in the task's conversation is the answer, and it reaches you. They may also clear it from their list with no answer, or
-ask you to (`clear`). That is no yes: go on with what can be undone, leave the rest, and don't ask it again. Several things to go ahead with at once are
-`parts` they tick; the answer then lists each, and you do what has ✓ alone. Go on meanwhile with what
-does not hang on it.
-
-**A task asks a person one thing at a time.** Of two questions they answer one and never see that the
-other is open, and two that come of one piece of work almost always make one decision. So `await` and
-`await_also` refuse a second question to somebody who has one open, and `await_instead` puts one in its place:
-
-1. Read the open question again. If they answered it meanwhile, ask only what is left.
-2. Post one message that puts both as one decision: what they would have in the end, what a yes gives and a
-   no leaves, thought through anew and not one question pasted under the other. Say that it takes the
-   first one's place.
-3. `{"await_instead": {"task": 12, "link": "duck://example-0a1b2c3d/@ducktape-industries/task/12/9", "awaited": 3, "instead_of": ["duck://example-0a1b2c3d/@ducktape-industries/task/12/4"]}}`
-   takes the first off their list and puts this one on it in the same act. The task's other waits stay.
-4. `recommend` its answer, with one of `parts` for each thing they may take or leave.
-
-What waits for something they do elsewhere, a review or a request to sign, can't be put into a message, so
-it may stand beside a question, and their list has both. Two different people can be asked at once.
-
-A question already asked in a chat thread can be waited on and recommended the same way, by that
-message's link. What they next write in that thread answers it, and so does what they next write in the
-task's conversation, since their list opens the task; the notice that wakes you then names the question.
-When a person has to sign something rather than choose, ask it in approvals and wait on the request.
+Their list shows the decision once. The task hears the outcome even if the question is replaced.
+Read the actual answer before acting. An end is not a yes. If you need their signature instead, use
+approvals' `ask_from` and wait on that request the same way. On a network without the approvals role,
+ask in the conversation and `hold` there until they speak. For a review name them as `awaited` on the
+change or page itself. You may still wait for an agent at a message.
 
 ## Give work to someone else
 
@@ -421,7 +372,7 @@ None: tasks number from 1.
 - `p/` (n, account): the task's participants: its owner, its requester and everyone who changed it with an op. What task hears from forge and conversations makes no participant.
 - `kl/` (path, n, link): the open tasks listening at each duck:// path, and through which link. A link's paths are its own address as a chain-free duck path under its program's current name (subscriptions `canonical`), and, where the link's program names a place it is talked about at (a room, a page, one block of a page, the discussion a message was said in; `messaging_trait::named`), that place's own path at whoever keeps the conversations: a link to a part hears that part and nothing else of its resource, a link to the whole hears every part. The first open task listening at a path subscribes it at the subscriptions role, with `Announced`'s tag as its deliver, and the last one to leave unsubscribes it. A link to another task listens at that task's own address alone, so its status is heard and its conversation stays its own. A link of another network is heard by none. What is said at a place is announced and asked about (`TakenIn`) by the name its program has now, and a path is kept by it, so once a program is renamed every open task's links are heard again and the paths by the former name let go (`upgrade::renamed`). An update of task goes in after conversations' (`Program::LANDS_AFTER`), whose earlier code answered a link's place by the name the program first had.
 - `lg/` ((conversation, root), seq, n, address): the messages tasks' links name, finished tasks' too, by the conversation each was said in, its root (the message its thread opened on, or itself) and its seq, so a conversation shows the tasks that link its messages though none there writes a task's link. The conversation is keyed by the first name task knew its program by: `program-name/` (`store::Renamed`) says what a renamed program became, so a rename loses none. `Linking` asks whoever keeps the conversation nothing: it is asked while that program reads the conversation, and the kernel refuses a question to a program that is answering one. `lm/` (n, address) → the `lg/` place a link was kept at, which unlinking takes out whatever the place says of threads by then. A link whose message does not read, such as one of a program that answers nothing, is kept in `l/` alone.
-- `w/` n → `WaitRow { link, awaited, state, at, holds }`: the first link a waiting task waits on, the one its row shows, with the account whose own act there ends it, where it stands (`Waiting`, `Telling`, `Unwoken`), who marked it when, and whether it only holds the task until that account speaks (`Hold`), asking them nothing. `wm/` (n, place) → `WaitRow`: what else it waits on, in order. `wa/` (account, n): the tasks that ask each account something it has yet to answer (`AwaitedBy`), which every list of what waits on it is read from, so a wait that holds, or that is answered or cleared, is in none of them. `wc/` (n, link, account): the questions an account cleared off its list, which are never asked of it there again. `threads` → whether tasks' conversations take replies in threads (`SetThreads`); off where nothing is kept. `wr/` (n, link) → `Recommendation { link, recommended, at }`: the answer recommended to whoever is asked at that link, its parts, and who wrote it when. It goes with its wait, so a wait made anew there never shows the answer to the question before.
+- `w/` n → `WaitRow { link, awaited, state, at, holds }`: the first link a waiting task waits on, the one its row shows, with the account whose own act there ends it, where it stands (`Waiting`, `Telling`, `Unwoken`), who marked it when, and whether it only holds the task until that account speaks (`Hold`), asking them nothing. `wm/` (n, place) → `WaitRow`: what else it waits on, in order. `wa/` (account, n): the tasks that ask each account something it has yet to answer (`AwaitedBy`), which every list of what waits on it is read from, so a wait that holds, or that is answered or cleared, is in none of them. `wc/` (n, link, account): the questions an account cleared off its list, which are never asked of it there again. `threads` → whether tasks' conversations take replies in threads (`SetThreads`); off where nothing is kept.
 - `ko/` n → `KeptOpen { until, at }`: what the task may not be finished before, and who set it when (`KeepOpen`). Dropped as it is lifted and as the task is finished.
 - `sh/` (account, shelf, u64::MAX − height it moved at, n): each account's tasks as its panels read them (At a glance): `0` those it asked an agent for, `1` its own open ones, `2` its own that wait, `3` its own done ones, `4` those an agent finished for it; a cancelled task stands on none. Every write of a task's row moves it (`rules::put`).
 - `kc/`, `kk/`, `kp/`, `kt/`: the per-program link indexes task kept before it heard through the subscriptions role. Nothing writes them, and an upgrade deletes them.
@@ -475,8 +426,7 @@ task tells the program at the `notifications` role, by its trait, who each task 
 Open, Assign and a Status change into or out of finished report those relations as `quiet`. By default
 an assignment adds no notification, Desk row or unread dot and sends no banner or push. The recipient
 can request assignment alerts or silence the program (attribution, `## Change what rings somebody's phone`).
-A question appears above Desk for the person whose answer the task awaits (`Asks` below), whether or
-not they own the task.
+A review appears above Desk for the person the task awaits (`Asks` below). Decisions belong to approvals.
 
 On upgrade, task reports open tasks with an owner or requester, one page per run (todo, then active,
 then waiting, newest first in each). The actor is the task program itself: no account made a new
@@ -489,9 +439,8 @@ role alone, which hands them to the account). `agents` is the tasks agents have 
 agent's first task before a second of any, with how many more of its tasks stand the same, and what is done last. `own`
 is what it has to do itself: each thing a task waits on it for first, with who asks and since when, then its other open tasks,
 under how many there are, then its own that wait on someone or something else, which that count leaves out, and what it
-finished last, where there is room. Where an answer is recommended that one press can give (`Answer`), the row carries
-that press; an answer in parts or one nobody can take back is given on the card. Each question carries the press that
-clears it as well (`clears`, a `Clear`). `finished` (`finished.rs`) is what was done for it in the last day, drawn as a
+finished last, where there is room. A review can be cleared without answering (`clears`, a `Clear`).
+`finished` (`finished.rs`) is what was done for it in the last day, drawn as a
 bar an hour, and is not there on a day nothing was.
 
 `Asks { account, rows }` is what waits on the account's answer and nothing else (attribution's "What waits on you"), the
@@ -500,8 +449,7 @@ its explanation (`line`), a paragraph per block. The asker is the author of the 
 at that message where it is in the task's own conversation, otherwise the task itself. A greeting such as “For Lee:” or “@Lee” is left off the beginning
 (`question_lines`), not out of the message. The home panel keeps the task title first and the words in `line`.
 A wait on the reader's own message is marked `Waits`, the others `Due`. Both that reader's own words and an act
-with no readable question, such as a review, give the title and NOW, with Clear but no answer. Only a readable
-question with a reversible recommendation in one piece in the task's own conversation offers a press. What waits on the reader is
+with no readable question, such as a review, give the title and NOW, with Clear but no answer. What waits on the reader is
 the tasks `AwaitedBy` lists, a row for each thing they wait on the account for, which `LinkGlances` counts too; what was
 answered or cleared has left it. The role asks both of task by the `notifier` trait, as of every
 program that reports to it, and task says that it is one as its code is upgraded, before it reports anything.
@@ -515,9 +463,16 @@ Task hears through the subscriptions role (`crates/app/subscriptions`): each pro
 
 Recording costs no turn; whom it wakes is decided from the two flags the announcer sets, never from its kind words. A wait (`Await`) ends when an activity settles at the waited link or below it, whoever caused it (a merge the merge line lands names the owner who asked for it, yet the owner's conversation learns of it only so), or when the awaited account acts there. What settles below the link and is over itself (`closed`), as one check of a waited commit is, may be only a part of what is waited for, which the link's own program alone knows: task asks it there and then, by the link_ends contract, goes on waiting while it answers `Comes`, and tells the agent what the whole came to once it answers `Came`. A ref that moved or a file that changed below is not over, and ends the wait. A wait on a message of the task's own conversation, or on the task's own link, is a question asked inside it: it names whose answer it is, stands apart from the task's links, and ends as that account posts anywhere in the conversation, since those keep no threads and a person writes in the field under it. A question a message anywhere else asks ends by that too, since the list of what waits on them opens the task: its words stand there, and so may their answer. A wait at a page, a change or a request names something to be done there, which words in the task do not do, and a hold ends only where it was asked for. A related address never ends a wait, so a check on a change's head does not end a wait on its merge, and forge settles nothing by a review or by a change leaving its merge line, so a wait on a change that names no one lasts until the change is merged or closed, while one that names the reviewer ends at that reviewer's review. So a wait stands only where one of those is still to come, which the linked address's own program alone knows: as a wait is written, task asks the program of each path the link is heard at for what ends a wait there (the link_ends contract, `store::ends`, asked by its name at the tags that program's live code gives it). A settling activity still to come there takes the wait, and an account's act alone takes one that names the account. Anything else would leave the task waiting for good and is refused saying why: it came already, with what it was, so whoever asked learns it at once; nobody is named where only an act ends a wait; the program announces nothing at that address (a check by another program's number, a branch by a path forge does not use); or its code has no LinkEnds query, so it does not say. An activity that asks reaches the owner, through its address or a related one, when the owner did not cause it. A wait that ends on a task whose owner is a person, or that has none, is over at once and tells no one: `Unawaited`, and the task active once no other wait of it stands. Either way an agent owner is given the turn by the step's notice, whose words tag it and say what came and which waits are left; the ended wait records `Unawaited`, and the task turns active once no other wait of it stands. Where the owner is an agent that is not at work (paused or revoked), the wait stays, marked `Unwoken`, with an `Untold { refusal }` step for the person who reads the task. A post nothing waits on gives no one the turn through task, since harness alone decides whom a post gives its turn; one that ends a wait is told as any other end is, because the post's turn goes to whichever conversation of the owner's hears that place, which need not be the one working on the task. The post is still answered by the conversation it gave its turn. `AwaitedBy` lists the tasks that ask an account something, one it answered or cleared among them no more from that act on, and `Waits` answers the waits of the tasks given; the awaited account is told nothing of its own, since only an explicit tag notifies a person.
 
-A wait that names a person either asks them something or only holds the task until they speak. `Await` asks them: the task stands on their list until they answer, and the op says so in its answer, with what to send instead. `Hold` keeps the task still until they speak, for one who said to hold on: it ends as such a wait does, and stands on nobody's list. `Clear` takes a question off its account's list without an answer. The wait ends there and then; an agent owner that did not send it itself is told by the step's notice that this is no yes, that it goes on with what can be undone and leaves the rest undone, and that it does not ask again. That last holds without its goodwill: `Await` and `AwaitAlso` naming that account at that link are refused from then on. A new question is a message of its own, which its account can read as one, so nothing they cleared comes back by itself.
+A wait naming a person asks for a review at the work itself. `Hold` only waits for them to speak
+and stands on nobody's list. `Clear` ends a review wait without a yes, tells the owner so, and
+prevents asking that account there again. A wait for an agent can still name a message.
 
-A task has one question open for a person at a time (`waits.rs`, `asks_one_thing`); an agent, which has no list to read them on, may be waited on at several messages. A question is a wait for an account at a message, in the task's own conversation or anywhere else; one at a change, a request or a page asks for an act and is none. `Await` and `AwaitAlso` refuse a second one before they write anything, `Await` too, though it takes the place of every wait: whoever sends it may not have read the question it would drop. `AwaitInstead` names in `instead_of` each question it takes the place of, is refused `stale` where one of them is not open any more, and leaves every other wait. Two that a build before this rule let in stand until one question names both.
+`Await` and `AwaitAlso` refuse a person at a message or an approvals request (`waits::may_ask`).
+`AwaitInstead`, `Recommend` and `Answer` still decode but are refused. `Recommendations` is empty.
+On upgrade `waits::retire_questions` walks the accounts tasks wait on. It leaves reviews, holds and
+agent waits alone. A wait for a person at a request becomes a wait on the request alone. A message
+has no record of both outcomes, so its wait ends unanswered and the owner is told where it was
+and how to ask again if needed. The old `wr/` recommendations are removed.
 
 ## How a task is announced
 
@@ -543,4 +498,4 @@ A sidebar keeps lines of tasks and asks task of them (the contract `store::thing
 
 ## Two who write at once
 
-`WriteBrief`, `WriteStages`, `ReachNamedStage`, `Recommend` and `Answer` name what their writer read, and are refused `stale` where something else stands by now, so neither's words are lost ([docs/development.md](../../../docs/development.md), "When two change one thing at once"). `SetBrief`, `SetStages` and `ReachStage` are the same over whatever stands, for a writer from before them.
+`WriteBrief`, `WriteStages` and `ReachNamedStage` name what their writer read, and are refused `stale` where something else stands by now, so neither's words are lost ([docs/development.md](../../../docs/development.md), "When two change one thing at once"). `SetBrief`, `SetStages` and `ReachStage` are the same over whatever stands, for a writer from before them.

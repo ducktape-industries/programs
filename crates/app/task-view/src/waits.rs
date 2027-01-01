@@ -15,7 +15,6 @@ use crate::list::{List, Picked, Says};
 use crate::read::{Pictured, Question, read_pictures, read_yours};
 use crate::words::{change_named, is_within_the_task, on_one_line};
 use crate::{Row, Tasks, Wait, Word};
-use ::task_contract::Recommended;
 
 pub(crate) const NOTHING_SAID: Words = crate::sentences::nothing_says_what_it_waits;
 
@@ -135,12 +134,10 @@ pub(crate) fn says(view: &List, row: &Row) -> Says {
     }
 }
 
-/// What stands under the question told: the answer recommended to it as the reader was first shown
-/// it, which nothing its asker does changes under their hand, and the pictures it was asked with.
+/// The selected wait and any pictures on its message.
 #[derive(Default)]
 pub(crate) struct Shown {
     pub(crate) question: Option<QuestionId>,
-    pub(crate) recommended: Option<Recommended>,
     pub(crate) pictures: Reread<Vec<Pictured>>,
 }
 
@@ -276,7 +273,6 @@ impl List {
         let told = self.yours.told().filter(|_| !self.yours_laid);
         let told = told.map(|(_, question)| question);
         let question = told.and_then(QuestionId::of);
-        let stands = told.and_then(|question| question.recommended.clone());
         if self.yours.shown.question != question {
             self.yours.shown = Shown {
                 question,
@@ -284,14 +280,6 @@ impl List {
             };
             self.read_its_pictures(cx);
         }
-        let first = self.yours.shown.recommended.take();
-        self.yours.shown.recommended = first.filter(|_| stands.is_some()).or(stands);
-    }
-
-    /// The answer recommended now, in place of the one the reader was first shown.
-    pub(crate) fn show_what_changed(&mut self, cx: &mut Context<Self>) {
-        self.yours.shown.recommended = None;
-        cx.notify();
     }
 
     pub(crate) fn read_its_pictures(&mut self, cx: &mut Context<Self>) {

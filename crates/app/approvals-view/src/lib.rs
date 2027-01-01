@@ -9,6 +9,7 @@ mod alike;
 mod answering;
 mod batch;
 mod card;
+mod decision;
 mod describe;
 mod difference;
 mod gather;
@@ -166,6 +167,8 @@ pub struct Requests {
     #[serde(skip)]
     answering: Answering,
     #[serde(skip)]
+    choices: decision::Choices,
+    #[serde(skip)]
     guarded: guarded::Guarded,
     #[serde(skip)]
     copied: design::Answers,
@@ -288,6 +291,7 @@ impl Requests {
 
     fn read_as(&mut self, reader: Option<u64>, cx: &mut Context<Self>) {
         self.reader = reader;
+        self.choices = decision::Choices::default();
         self.names().want(reader);
         self.read_guards(cx);
         if let Some(card) = &self.card {
@@ -298,6 +302,7 @@ impl Requests {
     }
 
     fn open_card(&mut self, cx: &mut Context<Self>) {
+        self.choices = decision::Choices::default();
         self.copied.rest();
         self.opens = CardOpens::default();
         if let Some(left) = self.card.take() {

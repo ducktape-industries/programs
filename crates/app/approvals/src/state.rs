@@ -5,9 +5,9 @@
 //! (AHEAD), which were asked by another key than a guard of an asker who has one (WITHOUT_GUARD), and each account's answers newest first, keyed (account, u64::MAX - height, u64::MAX - n).
 use store::{Item, Map, Renamed, Set};
 
-use crate::{AccountNumber, Approval, Called, PassedOn, ProgramId};
+use crate::{AccountNumber, Called, PassedOn, ProgramId, Request};
 
-pub const APPROVALS: Map<u64, Approval> = Map::new("approval/");
+pub const APPROVALS: Map<u64, Request> = Map::new("approval/");
 pub const NEXT: Item<u64> = Item::new("next");
 pub const WAITING: Set<(AccountNumber, u64)> = Set::new("waiting/");
 pub const ASKED: Set<(AccountNumber, u64)> = Set::new("asked/");
@@ -21,3 +21,10 @@ pub const VOTES: Set<(Vec<u8>, u64)> = Set::new("vote/");
 pub const AHEAD: Map<u64, (u64, AccountNumber)> = Map::new("ahead/");
 pub const WITHOUT_GUARD: Set<u64> = Set::new("without-guard/");
 pub const NAMES: Renamed = Renamed::new("program-name/");
+
+pub const ABOUT: Map<(String, AccountNumber), u64> = Map::new("about/");
+pub const HEARS: Set<(String, AccountNumber, u64)> = Set::new("hears/");
+pub const PLACES: Map<u64, Vec<(messaging_trait::Address, Option<u64>)>> = Map::new("places/");
+pub const AGAIN: Map<u64, u64> = Map::new("again/");
+pub const FIRST: Map<u64, u64> = Map::new("first/");
+pub const LATEST: Map<u64, u64> = Map::new("latest/");

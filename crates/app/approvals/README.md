@@ -1,12 +1,54 @@
 # approvals
 
-A request asks somebody to sign an op that only they can send. It holds the op itself, why it is wanted, where the wish
+A decision asks someone to choose without signing anything. A request for a signature asks somebody to sign an op that only they can send. It holds the op itself, why it is wanted, where the wish
 came from and who is to sign; none of it changes afterwards. The signer's own app shows it and sends the op as them when
 they press Approve, and approvals gives nobody a right. Of somebody who agreed ahead to whatever that asker asks, nothing
 is asked: it is done as them at once, and the request keeps what was done, as whom and who asked.
 
 A request is open until its signers answered, or until its asker takes it back. One for an op ends with the first
 answer; one for the validators' vote ends as each signer has voted or as the vote passes.
+
+## Ask a person to decide
+
+Ask only what the person must decide. Settle the rest yourself and record it in the brief. Write for
+someone who hasn't followed the work. Put the choice in the first line, not their name or a request to
+look at a plan. Say what happens today, what yes changes, what no leaves, what can and cannot be undone,
+and which answer you recommend and why. A link can show the details, but they should be able to decide
+without opening it. “The design is here and the reviewer has read it” gives no reason to choose.
+
+For example, a task called “Share the workshop schedule” might ask:
+
+> Should anyone with the link be able to read the schedule?
+>
+> Today only members can read it. Yes lets guests see the dates without an account, but anyone they
+> forward the link to can read them too. No keeps it members-only, so we have to send guests the dates
+> ourselves. We can turn the link off, but we can't take back copies. I recommend no because the
+> schedule lists the hosts' home addresses.
+
+1. Use `ask_decision` as yourself. Give `asks` on one line, `signers` the accounts who can decide,
+   and `from` the exact original message on this network, not just the room or task. That post opens
+   beside your name. Give `decision.about` the link to the work, such as the task. If there is none,
+   use the original post. Everything in the request and an answer typed on it is public.
+2. Give one of `decision.points` for each choice. For several, give each its own `asks`. `today`
+   is what happens now. Each of `yes` and `no` has `says`, the words on the button, and `does`,
+   what follows. Give `costs` where there are any. Say `undo.can.how` or `undo.cannot.why`,
+   `recommends_yes` and `why`. Give `pictures` as an empty list or the file path, snapshot and
+   `alt` of each. The op's example shows the whole request.
+3. Link the number it returns where you were talking. The decision is on their list, not a phone
+   alert. If a task should hear the outcome, `await` that link **without** `awaited`. The request
+   itself brings the answer back to the conversation that sent it. It never runs another op.
+4. Read `request` for the answer. The first answer ends it for everyone. `answer_decision` takes
+   `points.yes` (the numbers agreed to, starting at zero, the rest no), `words.text`, or `cleared`.
+   A reply on the work or in the original thread also ends it, unless several decisions wait on
+   that person there. For an answer elsewhere or to one of several questions, the asker sends
+   `answered_at` with the decision number and the exact later message by someone asked. Only its
+   link is recorded. Read it. Only a clear yes is a yes. Clearing means don't ask again.
+
+**Ask one thing at a time per person and piece of work.** If you find more to ask before the answer,
+read the open question again. Put the whole choice anew, each part they can take or leave separately,
+in `ask_decision` with `decision.instead_of` the old number. Only its asker can do this, for the same
+work and with everyone still waiting. Old links show where it went. An answer to old words is refused.
+After an answer in words you may ask again with that number, but the old wait ended. Await the new link.
 
 ## Ask somebody to sign
 
@@ -100,8 +142,10 @@ A person with a terminal answers with the `ducktape` command; an agent asked to 
 
 ## Find a request again
 
-`Asked { by }` lists what an account asked, `WaitingFor { signer }` what waits for somebody, `History { signer }` what
-they answered. One that is wrong or no longer needed is taken back with `Withdraw` before anybody presses it, and the
+`Request { n }` reads a decision or signature request. `SentBy { by }` lists what an account asked,
+`WaitingFor { signer }` what waits for somebody, `Answers { signer }` what they answered. The earlier
+`Approval`, `Asked`, `Waiting` and `History` only list signature requests: their replies cannot carry
+a decision, even in a list. Follow `next` even on an empty page. One that is wrong or no longer needed is taken back with `Withdraw` before anybody presses it, and the
 right one asked anew. A task that depends on a request waits for its link (task's `Await`).
 
 ## Links
@@ -125,7 +169,8 @@ would pass and its op be refused. Every signer of a vote must cast one (`Voters`
 the accounts that do. A program whose code carries no schema has its bytes kept as they came. A choice is not judged so:
 a program words its own and says who answers it.
 
-`Target::sent` is the one place that says which program a signer sends to and the op's bytes.
+`Signing::sent` says which program a signer sends to and the op's bytes. `Target::sent` and
+`Subject::sent` read the same signature; a decision has none.
 
 A vote's op is sent as valset's `VoteSince` with a `Motion::Role` and the block before the one it was asked in, so a
 signer who approves as others' votes carry it casts none for it again.
@@ -208,7 +253,7 @@ that names no place within its program is still where the person pressed, and th
 ## Choices and answers
 
 A program that needs a person's yes or no on something of its own asks by the `approvals` trait
-(`approvals_trait::ask`, kept as `Target::Choice { program, key, approve, decline }`): `key` is its
+(`approvals_trait::ask`, asked as `Target::Choice { program, key, approve, decline }` and kept as `Subject::Choice`): `key` is its
 own name for the thing (connect uses its request's number), and `approve` and `decline` are two of its
 own ops. One choice per program and key is open at a time. A signer answers by sending one of the
 two ops to `program` from their own app, and `program`, in the frame where that op applies, settles it
@@ -232,12 +277,12 @@ program answered the op (`validators_role::VoteEnd`), approvals hears every vote
 request for one on, and every request for that very vote becomes `Decided`, with the reason
 where the op was refused, even one that had closed on its answers. A request that has not heard it
 is found by its target's sha256, never by a walk. A signer whose own vote carried it still records
-`Ran` on the decided request, since the two go as one bulk. Every answer is kept on the request as
+`Ran` on the decided request, since the two go as one bulk. Each signature or program choice keeps its answer on the request as
 `Answer { by, height, answered }`, where `answered` is `Ran` (the signer says they ran the op),
 `Approved` (a choice its program settled), `Declined`, or, for a signer who agreed to it ahead, `Applied { height }` or
 `Failed { why }`. `Sent` is retired.
 
-Each answer is also listed under the account that gave it as it lands, so `History` reads one
+Each answer is also listed under the account that gave it as it lands, so `Answers` reads one
 account's answers newest first without walking every request. An upgrade lists the answers
 given before approvals kept that list, and the vote requests open before it listed them by vote
 (`src/upgrade.rs`).
@@ -250,6 +295,25 @@ its own program says that it counts. The request's view sends the op and its
 them, and the view where the network takes no bulk of the two, the op may run and its record never
 land: the request then stays open though the op ran.
 
+## What a decision keeps
+
+`Request.why` is the question and `Subject::Decision` its unchanging work, points and predecessor.
+`FROM` holds the original post. `DecisionContext` reads the work's title and any successor (`AGAIN`).
+`ABOUT` admits one open number per work and person, by resource rather than spelling, by thread in a room.
+`PLACES` keeps the work and origin with their newest message, so `HEARS` can match a later post to a
+single question and let go of the subscription when the last wait ends. Each subscription uses the
+same stored program name as its key. Conversations still announces a post there when that program
+changes names. The answer links the current address. `Response` is `Decided` with
+the yes indices, `Wrote` with the answer, `Said` with its link or `Cleared`. No agreement ahead applies.
+Conversations is asked only where the network knows it, and the rooms trait is linked for the word it
+calls a room by and asked nothing (`ASKS_WHERE_KNOWN` lists both). So no update of approvals waits for
+conversations or chat, and without conversations only `ask_decision` is refused.
+
+An open replacement closes the old row without an answer. `FIRST` gives the same call end to every
+request in that run and `LATEST` gives the current decision for status and waits. Its final answer
+or withdrawal also ends each earlier link, one predecessor per scheduled `TellEarlier`. A replacement
+after words starts its own wait. No link offers an action on another number's words.
+
 ## What it tells
 
 A request asked by a call, as an agent's is, ends that call: with the answers once it closes on them,
@@ -261,7 +325,7 @@ vote's signers having answered, is a notice to both.
 Each request is reported to whichever program fills the `notifications` role (attribution,
 where a founding seats it; none, and no one is told) as the object `approval/<n>`, at the
 strength of an account's addressed act, since a request names its signers: the
-asker as its author, each signer still to answer as mentioned, and, once the request closes on
+asker as its author, each signer still to answer as mentioned (not for a decision), and, once the request closes on
 its answers, the asker with a `Result` whose detail names every answer in order, each as its
 word and its signer (`ran by 15`, with that they sent the op themselves, so its asker sends nothing;
 for a vote, `ran by 15, declined by 18`), and once a vote passed
@@ -297,11 +361,15 @@ stands after, and null for a path that names none.
 
 ## View
 
+Decisions open alone, even from Now. The same card in a thread has the original post at its head.
+`Asks` carries the question, work title and explanation, a press for the recommended answer only
+on one reversible point, and a press to clear without answering.
+
 `crates/app/approvals-view` lists the requests that wait for the reader
-(`WaitingFor`), alike ones as one row, and the answers the reader gave (`History`), and approves or
-declines several at once. It draws a request wherever its link opens: in a pane beside those lists,
+(`WaitingFor`) and the answers the reader gave (`Answers`). Only signature requests may be grouped,
+approved or declined together. A signature request opens in a pane beside those lists,
 or, where a narrow pane or a phone has no room for both, under a title row with Back and the way to
 the lists; unfolded in a page's embed, or embedded in a chat message and chat's link preview, it is
 the card alone. Its lists read what each request asks with `Numbered`, a page of requests at a time;
-a card reads `Approval`, `Numbered`, `LinkStatus` and `LinkActions`, with the reader's own account, and sends each verb's ops through the host, so the
+a card reads `Request`, `Numbered`, `LinkStatus` and `LinkActions`, with the reader's own account, and sends each verb's ops through the host, so the
 reader's own app signs them.

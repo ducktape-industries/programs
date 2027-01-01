@@ -1,7 +1,7 @@
 //! What the view reads: the tasks of one status, those waiting on an account, those done in a day and
 //! those some words find, a waiting one with its wait; how many each status holds; and of an opened
 //! task its row, stages, brief, links, participants, sessions, steps, who spoke and who asked. With
-//! what waits on the reader comes the answer recommended to it, and the pictures its question carries.
+//! what waits on the reader come the pictures its question carries.
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -20,7 +20,7 @@ use view::talk;
 
 use crate::words::on_this_chain;
 use crate::{Head, PAGE, Row, Said, StageRow, Wait, Word, task_link};
-use ::task_contract::{PageRequest, PageResponse, Recommended, Status, Step, TaskRow};
+use ::task_contract::{PageRequest, PageResponse, Status, Step, TaskRow};
 
 type Page<T> = (Vec<T>, Option<Vec<u8>>);
 
@@ -147,30 +147,11 @@ async fn with_waits(
     Ok(tasks.into_iter().map(whole).collect())
 }
 
-/// One thing a task waits on the reader for: its row with that wait, what the message that asks says, empty where
-/// it is asked in none or can't be read, and the answer recommended to them.
+/// The task and its wait, with the words of the request where the reader can see them.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Question {
     pub(crate) row: Row,
     pub(crate) says: Vec<Block>,
-    pub(crate) recommended: Option<Recommended>,
-}
-
-type Answers = HashMap<(u32, String), Recommended>;
-
-async fn every_answer(host: &Host, tasks: Vec<u32>) -> Result<Answers, Error> {
-    if tasks.is_empty() {
-        return Ok(HashMap::new());
-    }
-    let every = host.query_all(|page| ::task_contract::ask::Recommendations {
-        tasks: tasks.clone(),
-        page,
-    });
-    let told = every.await?.into_iter().filter_map(|(task, told)| {
-        let told = told.read()?;
-        Some(((task, told.link), told.recommended))
-    });
-    Ok(told.collect())
 }
 
 pub(crate) async fn read_yours(
@@ -180,23 +161,18 @@ pub(crate) async fn read_yours(
 ) -> Result<Vec<Question>, Error> {
     let every = host.query_all(|page| ::task_contract::ask::AwaitedBy { account, page });
     let tasks = every.await?;
-    let ids = tasks.iter().map(|task| task.id).collect();
-    let read = futures::future::try_join(every_wait(&host, &tasks), every_answer(&host, ids));
-    let (mut waits, mut answers) = read.await?;
+    let mut waits = every_wait(&host, &tasks).await?;
     waits.retain(|(_, wait)| wait.asks(Some(account)) && !wait.unwoken);
     waits.sort_by_key(|(task, _)| Reverse(*task));
     let tasks: HashMap<_, _> = tasks.into_iter().map(|task| (task.id, task)).collect();
-    let asked = waits.into_iter().filter_map(|(id, wait)| {
-        let recommended = answers.remove(&(id, wait.link.clone()));
-        let task = tasks.get(&id)?.clone();
-        Some((task, wait, recommended))
-    });
+    let asked = waits
+        .into_iter()
+        .filter_map(|(id, wait)| Some((tasks.get(&id)?.clone(), wait)));
     let (host, chain) = (&host, chain.as_str());
-    let questions = asked.map(|(task, wait, recommended)| async move {
+    let questions = asked.map(|(task, wait)| async move {
         Question {
             says: says_at(host, chain, &wait.link).await,
             row: row(task, Some(wait)),
-            recommended,
         }
     });
     Ok(futures::future::join_all(questions).await)

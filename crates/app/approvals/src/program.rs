@@ -20,9 +20,10 @@ pub struct Approvals;
 impl Program for Approvals {
     const NAME: &'static str = PROGRAM;
     const IMPLEMENTS: Option<::program::implements::Implements> = Some(::program::implements!(
-        Approvals: approvals_trait, deeds_trait, notifier_trait, subscriber_trait
+        Approvals: ahead_trait, approvals_trait, deeds_trait, notifier_trait, subscriber_trait
     ));
     const ASKS: ::program::implements::Traits = ::program::asks!();
+    const ASKS_WHERE_KNOWN: &'static [&'static str] = &[messaging_trait::NAME, rooms_trait::NAME];
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
@@ -56,6 +57,12 @@ impl Program for Approvals {
         PASSED.table(),
         AHEAD.table(),
         WITHOUT_GUARD.table(),
+        crate::state::ABOUT.table(),
+        crate::state::HEARS.table(),
+        crate::state::PLACES.table(),
+        crate::state::AGAIN.table(),
+        crate::state::FIRST.table(),
+        crate::state::LATEST.table(),
     ];
     const WALKS: &'static [&'static str] =
         &moves::names::<{ crate::upgrade::MOVES.len() }>(crate::upgrade::MOVES);
@@ -101,6 +108,15 @@ impl Program for Approvals {
                 signers,
                 from,
             } => ask_from(ctx, target, why, signers, from).map(drop),
+            Op::AskDecision {
+                asks,
+                decision,
+                signers,
+                from,
+            } => crate::decisions::ask(ctx, asks, decision, signers, from),
+            Op::AnswerDecision { n, answer } => crate::decisions::answer(ctx, n, answer),
+            Op::AnsweredAt { n, at } => crate::decisions::answered_at(ctx, n, at),
+            Op::TellEarlier { n } => crate::decisions::tell_earlier(ctx, n),
             Op::Decline { n } => decline(ctx, n),
             Op::Withdraw { n } => withdraw(ctx, n),
             Op::Ran { n } => ran(ctx, n, Vec::new()),
@@ -120,8 +136,23 @@ impl Program for Approvals {
 
     fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
         match query {
-            Query::Approval { n } => Ok(Reply::Approval(approval(ctx, n)?)),
-            Query::Waiting { signer, page } => Ok(Reply::Approvals(waiting(ctx, signer, &page)?)),
+            Query::DecisionContext { n } => Ok(Reply::Context(crate::DecisionContext {
+                next: crate::state::AGAIN.get(ctx, &n)?,
+                work: crate::decisions::title(ctx, n),
+            })),
+            Query::Request { n } => Ok(Reply::Request(approval(ctx, n)?.map(Open::from))),
+            Query::Answers { signer, page } => Ok(Reply::Answers(
+                history(ctx, signer, &page)?.map(Open::from).into(),
+            )),
+            Query::SentBy { by, page } => {
+                Ok(Reply::SentBy(asked(ctx, by, &page)?.map(Open::from).into()))
+            }
+            Query::Approval { n } => Ok(Reply::Approval(
+                approval(ctx, n)?.and_then(crate::Request::signature),
+            )),
+            Query::Waiting { signer, page } => Ok(Reply::Approvals(
+                waiting(ctx, signer, &page)?.filter_map(crate::Request::signature),
+            )),
             Query::WaitingFor { signer, page } => {
                 Ok(Reply::Requests(waiting_for(ctx, signer, &page)?.into()))
             }
@@ -129,8 +160,12 @@ impl Program for Approvals {
                 let page = suggestions(ctx, &requests, &page)?;
                 Ok(Reply::Suggestions(page.map(Open::from).into()))
             }
-            Query::Asked { by, page } => Ok(Reply::Approvals(asked(ctx, by, &page)?)),
-            Query::History { signer, page } => Ok(Reply::History(history(ctx, signer, &page)?)),
+            Query::Asked { by, page } => Ok(Reply::Approvals(
+                asked(ctx, by, &page)?.filter_map(crate::Request::signature),
+            )),
+            Query::History { signer, page } => Ok(Reply::History(
+                history(ctx, signer, &page)?.filter_map(crate::PastAnswer::signature),
+            )),
             Query::LinkPreviews(ask) => Ok(Reply::LinkPreviews(::store::labels::answer(
                 ctx,
                 ask,

@@ -217,7 +217,6 @@ fn answer(query: Query, empty: bool) -> Result<Reply, Error> {
         Query::NewestInStatus { status, .. } => Ok(in_status(listed(), status)),
         Query::Counts => Ok(counted(empty)),
         Query::AwaitedBy { .. } => Ok(Reply::Tasks(page(Vec::new()))),
-        Query::Recommendations { .. } => Ok(Reply::Recommendations(page(Vec::new()))),
         Query::KeptOpen { .. } => Ok(Reply::KeptOpen(page(Vec::new()))),
         Query::Sizes { .. } => Ok(Reply::Sizes(page(Vec::new()))),
         Query::Holds { .. } => Ok(Reply::Holds(page(Vec::new()))),

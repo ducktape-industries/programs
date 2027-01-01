@@ -251,6 +251,8 @@ task: ends task kept of what it links let go
 task: tasks by number in each status let go
 task: tasks shelved by whether they are done
 task: how far the first shelving came let go
+task: old recommendations let go
+task: people decide in approvals, tasks wait for the decision
 valset: asks by what they change
 valset: newest ask of a kind let go
 valset: number of the last report let go

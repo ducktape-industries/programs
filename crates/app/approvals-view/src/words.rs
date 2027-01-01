@@ -1,5 +1,5 @@
 //! The view's words: the route that opens a request, its link, and how its parts are named.
-use approvals_contract::{Answered, ended};
+use approvals_contract::{Response, ended};
 use store::standings::{On, Stage, Standing};
 use view::accounts::{Names, Principal};
 use view::design::Tone;
@@ -52,11 +52,11 @@ pub fn byline(names: &Names, sender: u64) -> String {
     }
 }
 
-pub fn answered_when(answered: &Answered, when: Option<&str>) -> Option<String> {
+pub fn answered_when(answered: &Response, when: Option<&str>) -> Option<String> {
     match (answered, when) {
-        (Answered::Applied { .. }, Some(when)) => Some(say!(done_without_asking_you_when, when)),
-        (Answered::Applied { .. }, None) => Some(say!(done_without_asking_you).to_owned()),
-        (Answered::Failed { .. }, Some(when)) => Some(say!(refused_when, when)),
+        (Response::Applied { .. }, Some(when)) => Some(say!(done_without_asking_you_when, when)),
+        (Response::Applied { .. }, None) => Some(say!(done_without_asking_you).to_owned()),
+        (Response::Failed { .. }, Some(when)) => Some(say!(refused_when, when)),
         (_, Some(when)) => Some(say!(answered_when, when)),
         (_, None) => None,
     }
@@ -261,13 +261,17 @@ pub fn stopped(names: &Names, stop: &Stop, asks: &Asks) -> String {
     }
 }
 
-pub fn answered_by(answered: &Answered, by: &str) -> String {
+pub fn answered_by(answered: &Response, by: &str) -> String {
     match answered {
-        Answered::Failed { why } => say!(refused_without_asking_by, by, why),
-        Answered::Declined => say!(declined_by_by, by),
-        Answered::Sent => say!(sent_by_by, by),
-        Answered::Ran | Answered::Approved => say!(approved_by_by, by),
-        Answered::Applied { .. } => say!(done_without_asking_by, by),
+        Response::Failed { why } => say!(refused_without_asking_by, by, why),
+        Response::Declined => say!(declined_by_by, by),
+        Response::Decided { .. } | Response::Said { .. } | Response::Wrote { .. } => {
+            say!(answered_by_by, by)
+        }
+        Response::Cleared => say!(cleared_by_by, by),
+        Response::Sent => say!(sent_by_by, by),
+        Response::Ran | Response::Approved => say!(approved_by_by, by),
+        Response::Applied { .. } => say!(done_without_asking_by, by),
     }
 }
 
@@ -287,42 +291,47 @@ pub fn refused_after_the_vote(why: &str) -> String {
 }
 
 /// Whether what was asked went through, signed by the one asked or done for them unasked.
-pub fn went_through(answered: &Answered) -> bool {
-    is_signed(answered) || matches!(answered, Answered::Applied { .. })
+pub fn went_through(answered: &Response) -> bool {
+    is_signed(answered) || matches!(answered, Response::Applied { .. })
 }
 
 /// Whether the one asked approved it themselves.
-pub fn is_signed(answered: &Answered) -> bool {
-    match answered {
-        Answered::Ran | Answered::Approved => true,
-        Answered::Sent
-        | Answered::Applied { .. }
-        | Answered::Failed { .. }
-        | Answered::Declined => false,
-    }
+pub fn is_signed(answered: &Response) -> bool {
+    matches!(answered, Response::Ran | Response::Approved)
 }
 
-pub fn answers(answered: &Answered, count: usize) -> (String, Tone) {
+pub fn answers(answered: &Response, count: usize) -> (String, Tone) {
     let (word, tone) = self::answered(answered);
     let words = match (count, answered) {
-        (1, _) => word.to_owned(),
-        (count, Answered::Ran | Answered::Approved) => say!(count_approved, count),
-        (count, Answered::Declined) => say!(count_declined, count),
-        (count, Answered::Sent) => say!(count_sent, count),
-        (count, Answered::Applied { .. }) => say!(count_done, count),
-        (count, Answered::Failed { .. }) => say!(count_refused, count),
+        (1, _)
+        | (
+            _,
+            Response::Decided { .. }
+            | Response::Said { .. }
+            | Response::Wrote { .. }
+            | Response::Cleared,
+        ) => word.to_owned(),
+        (count, Response::Ran | Response::Approved) => say!(count_approved, count),
+        (count, Response::Declined) => say!(count_declined, count),
+        (count, Response::Sent) => say!(count_sent, count),
+        (count, Response::Applied { .. }) => say!(count_done, count),
+        (count, Response::Failed { .. }) => say!(count_refused, count),
     };
     (words, tone)
 }
 
-pub fn answered(answered: &Answered) -> (&'static str, Tone) {
+pub fn answered(answered: &Response) -> (&'static str, Tone) {
     match answered {
-        Answered::Ran => (say!(approved), Tone::Good),
-        Answered::Approved => (say!(approved), Tone::Good),
-        Answered::Declined => (say!(declined), Tone::Danger),
-        Answered::Sent => (say!(sent), Tone::Quiet),
-        Answered::Applied { .. } => (say!(done), Tone::Good),
-        Answered::Failed { .. } => (say!(refused), Tone::Danger),
+        Response::Ran => (say!(approved), Tone::Good),
+        Response::Approved => (say!(approved), Tone::Good),
+        Response::Declined => (say!(declined), Tone::Danger),
+        Response::Sent => (say!(sent), Tone::Quiet),
+        Response::Cleared => (say!(cleared), Tone::Quiet),
+        Response::Decided { .. } | Response::Said { .. } | Response::Wrote { .. } => {
+            (say!(answered), Tone::Quiet)
+        }
+        Response::Applied { .. } => (say!(done), Tone::Good),
+        Response::Failed { .. } => (say!(refused), Tone::Danger),
     }
 }
 

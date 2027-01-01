@@ -34,6 +34,7 @@ pub(crate) fn tells_its_readers(ctx: &QueryCtx, task: TaskId) -> Result<bool, Er
     Ok(resource_trait::asked_by_a_program(ctx) || shown(ctx, task)?)
 }
 
+#[allow(deprecated)]
 pub(crate) fn query_reads(ctx: &QueryCtx, query: &Query) -> Result<(), Error> {
     let task = match query {
         Query::Task { task }

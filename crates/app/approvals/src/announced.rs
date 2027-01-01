@@ -6,9 +6,9 @@ use scheduler_role::run_apart;
 use subscriptions_trait::{Announced, Went, announcement};
 
 use crate::rules::how_it_stands;
-use crate::{AccountNumber, Approval, State};
+use crate::{AccountNumber, Request, State};
 
-fn went(before: Option<&Approval>, now: &Approval) -> Option<Went> {
+fn went(before: Option<&Request>, now: &Request) -> Option<Went> {
     let stood = before.map(|before| &before.state);
     match (stood, &now.state) {
         (None, _) => Some(Went::Asked),
@@ -18,16 +18,23 @@ fn went(before: Option<&Approval>, now: &Approval) -> Option<Went> {
     }
 }
 
-pub(crate) fn moved(
-    ctx: &ExecCtx,
-    before: Option<&Approval>,
-    now: &Approval,
-    actor: AccountNumber,
-) {
+pub(crate) fn moved(ctx: &ExecCtx, before: Option<&Request>, now: &Request, actor: AccountNumber) {
     let Some(went) = went(before, now) else {
         return;
     };
-    let Some(address) = ducklink::path(&ctx.env().program, &[&now.n.to_string()]) else {
+    send(ctx, now.n, went, now, actor);
+}
+
+pub(crate) fn ended_at(ctx: &ExecCtx, n: u64, last: &Request) {
+    if let Some(answer) = last.answers.last() {
+        send(ctx, n, Went::Ended, last, answer.by);
+    } else if last.state == State::Withdrawn {
+        send(ctx, n, Went::Withdrawn, last, last.asker);
+    }
+}
+
+fn send(ctx: &ExecCtx, n: u64, went: Went, now: &Request, actor: AccountNumber) {
+    let Some(address) = ducklink::path(&ctx.env().program, &[&n.to_string()]) else {
         return;
     };
     let announced = Announced {

@@ -1,6 +1,6 @@
 //! One request's card as the account that reads it changes, and as requests beside it do: nothing
 //! offered to one account, told to it or begun by it passes to the next.
-use approvals::{Answered, Approval, Query};
+use approvals::{Query, Request as Approval, Response as Answered};
 use view::methods::{Changes, HostSession, OpBulk, Session};
 use view::prelude::Query as Asks;
 
@@ -92,7 +92,7 @@ fn a_change_of_another_request_reads_nothing_of_an_open_card_again() {
     cx.run_until_parked();
     let asked_again = cx.host().requests::<Approvals>().split_off(read);
     let of_the_card = |query: &Query| match query {
-        Query::Approval { n } => *n == 3,
+        Query::Request { n } => *n == 3,
         Query::LinkStatus { path } | Query::LinkActions { path, .. } => numbered(path) == 3,
         _ => false,
     };

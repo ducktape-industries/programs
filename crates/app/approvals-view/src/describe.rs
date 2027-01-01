@@ -2,7 +2,7 @@
 //! op's variant and arguments as the program's interface reads them. An op that has sent or put up a text
 //! in its signer's name reads as its program words it beside that text (the `confirming` trait). A vote's op
 //! is the op its role's program runs once the validators carry it.
-use approvals_contract::Target;
+use approvals_contract::Subject;
 use confirming_trait::{Paper, Sending, Sheet, Words, in_language, sheet_in_language};
 use futures::future::join_all;
 use view::accounts::{Holder, Names, Principal, Read};
@@ -22,6 +22,7 @@ const ONCE_OTHERS_APPROVE: bool = true;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Asks {
+    Decision(approvals_contract::Decision),
     One(Said),
     Several { ops: Vec<Said>, groups: Vec<Group> },
 }
@@ -160,8 +161,16 @@ impl Fact {
 }
 
 impl Asks {
+    pub(crate) fn decision(&self) -> Option<&approvals_contract::Decision> {
+        match self {
+            Asks::Decision(d) => Some(d),
+            _ => None,
+        }
+    }
+
     pub(crate) fn ops(&self) -> &[Said] {
         match self {
+            Asks::Decision(_) => &[],
             Asks::One(said) => std::slice::from_ref(said),
             Asks::Several { ops, .. } => ops,
         }
@@ -170,7 +179,7 @@ impl Asks {
     pub(crate) fn told(&self) -> Option<&Told> {
         match self {
             Asks::One(said) => said.told(),
-            Asks::Several { .. } => None,
+            Asks::Decision(_) | Asks::Several { .. } => None,
         }
     }
 
@@ -280,19 +289,20 @@ impl Said {
 }
 
 impl Source {
-    pub(crate) async fn read(&self, target: &Target) -> Asks {
+    pub(crate) async fn read(&self, target: &Subject) -> Asks {
         match target {
-            Target::Op { program, payload } => {
+            Subject::Decision(d) => Asks::Decision(d.clone()),
+            Subject::Op { program, payload } => {
                 Asks::One(self.said(program, payload, HERE_AND_NOW).await)
             }
-            Target::Choice {
+            Subject::Choice {
                 program, approve, ..
             } => Asks::One(
                 self.said(program, approve, HERE_AND_NOW)
                     .await
                     .like_no_other(),
             ),
-            Target::Vote { role, op } => Asks::One(match self.role_program(role).await {
+            Subject::Vote { role, op } => Asks::One(match self.role_program(role).await {
                 Ok(program) => {
                     let said = self.said(&program, op, ONCE_OTHERS_APPROVE).await;
                     said.cast_as_vote(role)
@@ -304,7 +314,7 @@ impl Source {
                     payload: abi::hex(op),
                 }),
             }),
-            Target::Ops(ops) => {
+            Subject::Ops(ops) => {
                 let each = ops
                     .iter()
                     .map(|op| self.said(&op.program, &op.payload, HERE_AND_NOW));

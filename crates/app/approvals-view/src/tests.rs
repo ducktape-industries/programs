@@ -10,9 +10,9 @@ use abi::BlobId;
 use abi::bulk::{Bulk, Step};
 use abi::open::{Later, Open};
 use approvals::{
-    Answer, Answered, AnsweredRequest, Approval, Called, LinkAction, LinkOp, LinkStatus, Moved,
-    OpenRequest, PageRequest, PageResponse, PassedOn, ProgramOp, Query, Reply, State, Suggestion,
-    Target, Tone,
+    Answer, Called, LinkAction, LinkOp, LinkStatus, Moved, OpenRequest, PageRequest, PageResponse,
+    PassedOn, PastAnswer as AnsweredRequest, ProgramOp, Query, Reply, Request as Approval,
+    Response as Answered, State, Subject as Target, Suggestion, Tone,
 };
 use identity_role::{Category, Ground, Kind, Known, Profile, Query as Asked, Standing};
 use view::methods::{
@@ -29,6 +29,7 @@ use super::*;
 type Identities = Asks<identity_role::Contract>;
 
 mod always;
+mod decisions;
 mod grown;
 mod guarded;
 mod items;
@@ -160,6 +161,21 @@ fn actions(request: &Approval) -> Vec<LinkAction> {
         Target::Op { program, payload } => {
             let (program, op) = (program.clone(), payload.clone());
             vec![LinkOp { program, op }, ran]
+        }
+        Target::Decision(d) => {
+            let Some(point) = d.quick() else {
+                return Vec::new();
+            };
+            return [true, false]
+                .into_iter()
+                .map(|yes| LinkAction {
+                    label: point.side(yes).says.clone(),
+                    sends: vec![here(approvals::Op::AnswerDecision {
+                        n,
+                        answer: approvals::DecisionAnswer::single(yes),
+                    })],
+                })
+                .collect();
         }
         Target::Vote { .. } => panic!("no test asks a vote"),
     };
@@ -299,6 +315,18 @@ impl Book {
                 self.close(n, Answered::Declined);
                 Some(n)
             }
+            approvals::Op::AnswerDecision { n, answer } => {
+                use approvals::DecisionAnswer;
+                self.close(
+                    n,
+                    match answer {
+                        DecisionAnswer::Points { yes } => Answered::Decided { yes },
+                        DecisionAnswer::Words { text } => Answered::Wrote { text },
+                        DecisionAnswer::Cleared => Answered::Cleared,
+                    },
+                );
+                Some(n)
+            }
             other => panic!("the view sends no {other:?}"),
         }
     }
@@ -307,7 +335,14 @@ impl Book {
         let requests = self.requests.borrow();
         let held = |n: u64| requests.iter().find(|it| it.n == n).cloned();
         Ok(match query {
-            Query::Approval { n } => Reply::Approval(held(n)),
+            Query::Request { n } => Reply::Request(held(n).map(Open::from)),
+            Query::DecisionContext { n } => Reply::Context(approvals::DecisionContext {
+                work: Some("Desk shifts".into()),
+                next: requests.iter().find_map(|a| match &a.target {
+                    Target::Decision(d) if d.instead_of == Some(n) => Some(a.n),
+                    _ => None,
+                }),
+            }),
             Query::LinkStatus { path } => {
                 let request = held(numbered(&path)).expect("a request the book holds");
                 let (word, tone) = match request.answers.last().map(|last| &last.answered) {
@@ -328,8 +363,11 @@ impl Book {
                     sends: vec![here(approvals::Op::Withdraw { n: request.n })],
                 });
                 let as_a_signer = as_a_signer.map(|mut answers| {
-                    let third = always::third(&answers[0]);
-                    answers.extend(self.offers_always.get().then_some(third));
+                    let always =
+                        self.offers_always.get() && !matches!(request.target, Target::Decision(_));
+                    if always {
+                        answers.push(always::third(&answers[0]));
+                    }
                     answers
                 });
                 let as_a_signer = (as_a_signer.into_iter().flatten())
@@ -375,7 +413,7 @@ impl Book {
                 let of = |path: Vec<String>| (path.clone(), origins.get(&numbered(&path)).cloned());
                 Reply::LinkOrigins(page(asked.paths.into_iter().map(of).collect()))
             }
-            Query::History { signer, page } => {
+            Query::Answers { signer, page } => {
                 let mut rows: Vec<AnsweredRequest> = Vec::new();
                 for request in requests.iter() {
                     let own = request.answers.iter().filter(|it| it.by == signer);
@@ -388,7 +426,7 @@ impl Book {
                     }));
                 }
                 rows.sort_by_key(|row| (Reverse(row.height), Reverse(row.n)));
-                Reply::History(paged(rows.into_iter(), page))
+                Reply::Answers(paged(rows.into_iter().map(Open::from), page).into())
             }
             other => panic!("unexpected approvals query: {other:?}"),
         })

@@ -51,14 +51,6 @@
     "Answer",
     "답하기"
   ],
-  "answer_with": [
-    "Answer “{answer}”",
-    "“{answer}”라고 답하기"
-  ],
-  "answering": [
-    "Answering",
-    "답하는 중"
-  ],
   "approved_change": [
     "approved {change}",
     "{change, particle, 을/를} 승인했습니다"
@@ -194,10 +186,6 @@
   "cancelled": [
     "Cancelled",
     "취소됨"
-  ],
-  "cant_be_undone": [
-    "Can’t be undone",
-    "되돌릴 수 없음"
   ],
   "change_brief": [
     "Change the brief",
@@ -603,10 +591,6 @@
     "Show on the lock screen",
     "잠금 화면에 표시"
   ],
-  "show_what_changed": [
-    "Show what changed",
-    "바뀐 내용 보기"
-  ],
   "since_since": [
     "Since {since}",
     "{since}부터"
@@ -622,10 +606,6 @@
   "size_now": [
     "{size} now",
     "지금 {size}"
-  ],
-  "slide_to_answer": [
-    "Slide to answer",
-    "밀어서 답하기"
   ],
   "small": [
     "Wrap-up",
@@ -739,10 +719,6 @@
     "Waits for your answer {there}",
     "{there} 내 답을 기다립니다"
   ],
-  "what_asked_this_is_not": [
-    "what asked this is not there any more",
-    "질문이 등록된 위치를 찾을 수 없습니다"
-  ],
   "what_it_is": [
     "What waits on you, what is being done now and by whom, and each task as one conversation.",
     "맡은 일과 다른 사람의 진행 상황을 확인하고 할 일별로 대화할 수 있습니다."
@@ -762,10 +738,6 @@
   "what_should_be_done": [
     "What should be done",
     "해야 할 일"
-  ],
-  "what_to_answer_for": [
-    "What to answer for",
-    "답할 항목"
   ],
   "what_was_finished_in_last": [
     "What was finished in the last 24 hours",
@@ -794,14 +766,6 @@
   "you": [
     "You",
     "나"
-  ],
-  "you_answered_this_already": [
-    "You answered this already",
-    "이미 답했습니다"
-  ],
-  "you_answered_with": [
-    "You answered “{answer}”",
-    "“{answer}”라고 답했습니다"
   ],
   "you_need_account_on_this": [
     "You need an account on this network to make a task.",

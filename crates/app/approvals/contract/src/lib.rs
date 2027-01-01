@@ -1,7 +1,11 @@
 //! The `approvals` program's contract: the ops it takes, the questions it answers and the rows
 //! it keeps, for whoever speaks to it without its code.
+mod decision;
+pub use decision::*;
 pub mod examples;
 mod guards;
+mod requests;
+pub use requests::*;
 
 use ::abi::bulk;
 use ::abi::open::{Later, Open};
@@ -65,43 +69,6 @@ pub enum Target {
     },
     /// Several ops of any programs, which a signer sends themself as one: run in order, kept all or none.
     Ops(Vec<ProgramOp>),
-}
-
-impl Target {
-    /// The program a signer sends to, and the op's bytes, for a request asked in block `asked_at`,
-    /// whose asker knew the network as the block before left it.
-    pub fn sent<E>(
-        &self,
-        asked_at: u64,
-        validators: impl FnOnce() -> Result<ProgramId, E>,
-    ) -> Result<(ProgramId, Vec<u8>), E> {
-        match self {
-            Target::Op { program, payload } => Ok((program.clone(), payload.clone())),
-            Target::Choice {
-                program, approve, ..
-            } => Ok((program.clone(), approve.clone())),
-            Target::Ops(ops) => Ok(as_one(ops.iter().cloned())),
-            Target::Vote { role, op } => {
-                let vote = validators_role::Op::VoteSince {
-                    motion: validators_role::Motion::Role {
-                        role: role.clone(),
-                        op: op.clone(),
-                    },
-                    since: asked_at.saturating_sub(1),
-                };
-                Ok((validators()?, ::abi::encode(&vote)))
-            }
-        }
-    }
-
-    /// Whether a signer may hand the request to someone else: each casts their own vote, and who
-    /// answers a choice is its program's to say.
-    pub fn may_be_passed_on(&self) -> bool {
-        match self {
-            Target::Op { .. } | Target::Ops(_) => true,
-            Target::Vote { .. } | Target::Choice { .. } => false,
-        }
-    }
 }
 
 /// Several ops as the one op of the kernel's `$bulk` that runs them in order, kept all or none.
@@ -178,40 +145,40 @@ pub struct Called {
 
 /// One signer's answer to a request.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Answer {
+pub struct Answer<A = Answered> {
     pub by: AccountNumber,
     pub height: u64,
-    pub answered: Answered,
+    pub answered: A,
 }
 
 /// A request: who suggested whom run what and why, and how it stands.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct Approval {
+pub struct Approval<T = Target, A = Answered> {
     pub n: u64,
     pub asker: AccountNumber,
-    pub target: Target,
+    pub target: T,
     pub why: String,
     pub signers: Vec<AccountNumber>,
     pub height: u64,
     pub state: State,
-    pub answers: Vec<Answer>,
+    pub answers: Vec<Answer<A>>,
 }
 
 /// One account's own answer beside the request it answered, without the request's op.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
-pub struct AnsweredRequest {
+pub struct AnsweredRequest<A = Answered> {
     pub n: u64,
     pub asker: AccountNumber,
     pub why: String,
     pub height: u64,
-    pub answered: Answered,
+    pub answered: A,
 }
 
 /// What a list draws of a request beside its words.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Suggestion {
     pub n: u64,
-    pub target: Target,
+    pub target: Subject,
     pub from: Option<String>,
     pub moved: Option<Moved>,
     /// What the first signer to say so read the things its ops name as.
@@ -240,12 +207,12 @@ pub struct OpenRequest {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "How you get somebody to do what only their signature can do: a person's own name, file or key, a change under a name somebody else holds, the validators' vote. Never write an op out for a person to send. Ask here with AskFrom: they read what changes and why, open what it came from with one press, approve with one tap in their app, and you hear how it ended. Ops that belong together go in one request, approved once and kept all or none. It gives nobody a right: each op runs as the one who approves it, or at once as whoever agreed ahead to whatever that asker asks of them (identity's guide, ## Have nobody ask me). A program asks a yes or no on something of its own here too. The guide has how a request is written, ## Ask somebody to sign, and ## What only an owner of the network can sign."
+    "Ask a person to decide with ask_decision: the question, both outcomes, your recommendation and the original post. It runs no op. Guide: ## Ask a person to decide. Or ask them to do what only their signature can do: a person's own name, file or key, a change under a name somebody else holds, the validators' vote. Never write an op out for a person to send. Ask here with AskFrom: they read what changes and why, open what it came from with one press, approve with one tap in their app, and you hear how it ended. Ops that belong together go in one request, approved once and kept all or none. It gives nobody a right: each op runs as the one who approves it, or at once as whoever agreed ahead to whatever that asker asks of them (identity's guide, ## Have nobody ask me). A program asks a yes or no on something of its own here too. The guide has how a request is written, ## Ask somebody to sign, and ## What only an owner of the network can sign."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
 pub enum Op {
-    #[tool_op(ends = later, description = "From a program, for a person's yes or no on something of its own: target is {choice: {program, key, approve, decline}}, as program itself, for two of its own ops, of which a signer sends one and the program settles it; one open choice per key. why says what is asked. Refused for any other target, which AskFrom asks. Returns the request's number. Ends when a signer has answered it or the program settled or withdrew it.", returns = u64, example = crate::examples::ask)]
+    #[tool_op(ends = later, description = "From a program, for a person's yes or no on something of its own: target is {choice: {program, key, approve, decline}}, as program itself, for two of its own ops, of which a signer sends one and the program settles it; one open choice per key. why says what is asked. For ops and votes use AskFrom; for decisions use AskDecision. Returns the request's number. Ends when a signer has answered it or the program settled or withdrew it.", returns = u64, example = crate::examples::ask)]
     Ask {
         target: Target,
         why: String,
@@ -293,6 +260,19 @@ pub enum Op {
     PassOn { n: u64, to: Vec<AccountNumber> },
     #[tool_op(ends = at_once, description = "As Ran, and keeps what each thing the op names was called as you read it, since an op may rename the very thing it names. called holds, for each, its program, its path as its duck:// link has it (an account's is identity and its number), and its name. The first signer's are kept, and none that comes after a vote's op applied.", example = crate::examples::ran_as)]
     RanAs { n: u64, called: Vec<Called> },
+    #[tool_op(ends = later, description = "Ask somebody to decide, not to sign. Any account as itself. asks is the whole question on one line. from must link the exact original post on this network, not just the task or room. decision.about links the work, such as the task itself; without work use the post. Give a point for each independent choice, with its own asks if several. Say what happens today, what each button says and does, any cost, what cannot be undone and why or how to undo it, and what you recommend and why. Empty words are refused. One open decision per work and person: its asker alone can replace it with instead_of, keeping everyone still waiting, or ask again after an answer in words. Returns its number. Link it where you are talking; a task awaits that link without naming a person. The first answer ends it for everyone and comes back here, even through a replacement. Read Request for the answer. A reply where it began or on the work can also end it: act only on a clear yes. Guide: ## Ask a person to decide.", returns = u64, example = crate::examples::ask_decision)]
+    AskDecision {
+        asks: String,
+        decision: Decision,
+        signers: Vec<AccountNumber>,
+        from: String,
+    },
+    #[tool_op(ends = at_once, description = "Give your own answer to decision n while it waits on you. points.yes lists the points you agree to, counting from zero; the others are no. Or give words in text (public), or clear it without an answer. All three end it for everyone. No other op runs. Refused if answered, withdrawn, replaced, or not put to you. Read Request before answering.", example = crate::examples::answer_decision)]
+    AnswerDecision { n: u64, answer: DecisionAnswer },
+    #[tool_op(ends = at_once, description = "As the asker, record an answer given elsewhere or to one of several decisions from a thread. Give the exact message link at. Refused unless its author was asked, the message follows the question and it is still open. Ends it as answered in words, not as a yes. Read Request for the link.", example = crate::examples::answered_at)]
+    AnsweredAt { n: u64, at: String },
+    #[tool_op(ends = at_once, description = "For approvals itself: tell waiters on a replaced decision how its successor ended, and go on to the one before it.")]
+    TellEarlier { n: u64 },
 }
 
 /// What came of a vote that is not decided by its op's answer.
@@ -318,16 +298,16 @@ pub enum VoteCame {
 #[ask(Contract)]
 pub enum Query {
     #[ask(Reply::Approval(Option<Approval>))]
-    #[tool_query(description = "One request: who asked, its op or ops, why, its signers, how it stands and every answer; null for none. An op is its bytes in hex: network_encode with the program and that payload reads it, and what it says, not the why, is what a signer agrees to.", example = crate::examples::approval)]
+    #[tool_query(description = "One signature request (not a decision; Request reads either): who asked, its op or ops, why, its signers, how it stands and every answer; null for none. An op is its bytes in hex: network_encode with the program and that payload reads it, and what it says, not the why, is what a signer agrees to.", example = crate::examples::approval)]
     Approval { n: u64 },
     #[ask(Reply::Approvals(PageResponse<Approval>))]
-    #[tool_query(description = "The open requests a signer has not answered, oldest first, each whole with its op's bytes. WaitingFor lists them without.", example = crate::examples::waiting)]
+    #[tool_query(description = "The open signature requests a signer has not answered, oldest first, each whole with its op's bytes. WaitingFor lists them without.", example = crate::examples::waiting)]
     Waiting {
         signer: AccountNumber,
         page: PageRequest,
     },
     #[ask(Reply::Approvals(PageResponse<Approval>))]
-    #[tool_query(description = "The requests an account asked, oldest first, whatever became of them, a page at a time: where to look for what you still wait on.", example = crate::examples::asked)]
+    #[tool_query(description = "The signature requests an account asked, oldest first, whatever became of them, a page at a time: where to look for what you still wait on.", example = crate::examples::asked)]
     Asked {
         by: AccountNumber,
         page: PageRequest,
@@ -339,16 +319,16 @@ pub enum Query {
     #[tool_query(description = "A preview of the link to request [n]: its why's first line as title, who asked it and how it stands as caption, and its op as the body a reader describes by the target program's schema, or for several ops how many and of which programs; null for none.", example = crate::examples::link_preview)]
     LinkPreview { path: Vec<String>, lines: u64 },
     #[ask(Reply::LinkActions(Vec<LinkAction>))]
-    #[tool_query(description = "What reader may do from the link to request [n] now: for a signer who has not answered an open request, Approve (its op sent to its program, then ran here; several ops and that ran as one op of $bulk, kept all or none) and Decline, or for a choice Approve and Decline each sending one of its program's two ops; after them Always approve, where an agent of the signer's or of the network's owners asks what a yes given ahead would answer: identity's AgreeAheadTo with that agent, then what Approve sends; Withdraw for its asker while open; none otherwise.", example = crate::examples::link_actions)]
+    #[tool_query(description = "What reader may do from the link to request [n] now: for a signer who has not answered an open request, Approve (its op sent to its program, then ran here; several ops and that ran as one op of $bulk, kept all or none) and Decline, or for a choice Approve and Decline each sending one of its program's two ops; after them Always approve, where an agent of the signer's or of the network's owners asks what a yes given ahead would answer: identity's AgreeAheadTo with that agent, then what Approve sends; on one reversible decision point the two answers, never a signature; Withdraw for its asker while open; none otherwise.", example = crate::examples::link_actions)]
     LinkActions {
         path: Vec<String>,
         reader: AccountNumber,
     },
     #[ask(Reply::LinkStatus(Option<LinkStatus>))]
-    #[tool_query(description = "How the request a link names [n] stands once answered: Approved (good) or Declined (danger) for a request for ops or a choice, Done (good) or Refused (danger) for one done as a signer who agreed to it ahead, Passed (good) for a vote that passed and whose op applied, Refused (danger) for one whose op was refused, Answered (quiet) for a vote every signer answered that has not passed, Withdrawn (quiet); null while it is open or for none.", example = crate::examples::link_status)]
+    #[tool_query(description = "How the request a link names [n] stands once answered: Approved (good) or Declined (danger) for a request for ops or a choice, Done (good) or Refused (danger) for one done as a signer who agreed to it ahead, Passed (good) for a vote that passed and whose op applied, Refused (danger) for one whose op was refused, Answered (quiet) for a vote every signer answered that has not passed, Withdrawn (quiet); for a decision Yes, No, how many yes, Answered or Cleared; null while it is open or for none.", example = crate::examples::link_status)]
     LinkStatus { path: Vec<String> },
     #[ask(Reply::History(PageResponse<AnsweredRequest>))]
-    #[tool_query(description = "The answers an account gave, newest first, a page at a time: each with its request's number, asker and why, and the block and kind of the account's own answer, whatever became of the request since. Among them, as applied or failed with the reason, is what was done as the account with nobody asked, since it agreed ahead to what that asker asks (identity's AgreeAhead).", example = crate::examples::history)]
+    #[tool_query(description = "The answers to signature requests an account gave (Answers also includes decisions), newest first, a page at a time: each with its request's number, asker and why, and the block and kind of the account's own answer, whatever became of the request since. Among them, as applied or failed with the reason, is what was done as the account with nobody asked, since it agreed ahead to what that asker asks (identity's AgreeAhead).", example = crate::examples::history)]
     History {
         signer: AccountNumber,
         page: PageRequest,
@@ -362,7 +342,7 @@ pub enum Query {
         change: Box<notifier_trait::Reported>,
     },
     #[ask(Reply::Requests(PageRows<OpenRequest>))]
-    #[tool_query(description = "What waits for somebody's signature: the open requests they have not answered, oldest first a page at a time, each one's number, asker, why and block. Its op is in Approval.", example = crate::examples::waiting_for)]
+    #[tool_query(description = "What waits for somebody's signature or decision: the open requests they have not answered, oldest first a page at a time, each one's number, asker, why and block. Its target is in Request.", example = crate::examples::waiting_for)]
     WaitingFor {
         signer: AccountNumber,
         page: PageRequest,
@@ -386,11 +366,29 @@ pub enum Query {
     #[tool_query(description = "For the notifications role alone, which hands it to the account it is for: the open requests the account has not answered, newest first, as a phone's home screen shows them, each linking the request, whose op a signer reads before they send it. No panel while there are none.", example = crate::examples::panels)]
     Panels(notifier_trait::PanelsFor),
     #[ask(Reply::Asks(Vec<Open<notifier_trait::PanelRow>>))]
-    #[tool_query(description = "For the notifications role alone, which hands it to the account it is for among what waits on it in every program (its Asks): the open requests the account has not answered, newest first, each with who asks and since when, the first line of why it is asked as its title and the rest of it under that, linking the request, whose op a signer reads before they send it, and with the press that declines it, but for a choice. Waiting lists the same requests.", example = crate::examples::asks)]
+    #[tool_query(description = "For the notifications role alone, which hands it to the account it is for among what waits on it in every program (its Asks): the open requests the account has not answered, newest first, each with who asks and since when, the first line of why it is asked as its title and the rest of it under that, linking the request, whose op a signer reads before they send it, and with the press that declines it, but for a choice. A decision gives its question, work title and explanation, Clear and, for one reversible point, the recommended answer. Waiting lists the same requests.", example = crate::examples::asks)]
     Asks(notifier_trait::PanelsFor),
     #[ask(Reply::LinkEnds(::store::ends::Endings))]
     #[tool_query(description = "What ends a wait at each request of paths (each path [n]), a page at a time: comes while the request is open, came with how it stands once nobody is waited on for it any more, and null for a path that names no request. It is what a task's wait on a request asks.", example = crate::examples::link_ends)]
     LinkEnds(::store::ends::LinkEnds),
+    #[ask(Reply::Context(DecisionContext))]
+    #[tool_query(description = "The live title of the work a decision belongs to and the number of the decision asked in its place or after its answer in words. Each null where there is none. Read the new Request before answering.", example = crate::examples::decision_context)]
+    DecisionContext { n: u64 },
+    #[ask(Reply::Request(Option<Open<Request>>))]
+    #[tool_query(description = "One decision or signature request by number: who asked whom, the words they answered, how it stands and each answer. Read DecisionContext for the work and any replacement. A reply in words is not a yes: read the words at the link.", example = crate::examples::request)]
+    Request { n: u64 },
+    #[ask(Reply::Answers(PageRows<Open<PastAnswer>>))]
+    #[tool_query(description = "Each decision or signature the account answered, newest answer first, a page at a time. Request reads the whole question.", example = crate::examples::answers)]
+    Answers {
+        signer: AccountNumber,
+        page: PageRequest,
+    },
+    #[ask(Reply::SentBy(PageRows<Open<Request>>))]
+    #[tool_query(description = "The decisions and signatures an account asked for, oldest first, and how each stands, a page at a time.", example = crate::examples::sent_by)]
+    SentBy {
+        by: AccountNumber,
+        page: PageRequest,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -412,6 +410,10 @@ pub enum Reply {
     Panels(Vec<Open<notifier_trait::Panel>>),
     Asks(Vec<Open<notifier_trait::PanelRow>>),
     LinkEnds(::store::ends::Endings),
+    Context(DecisionContext),
+    Request(Option<Open<Request>>),
+    Answers(PageRows<Open<PastAnswer>>),
+    SentBy(PageRows<Open<Request>>),
 }
 
 pub struct Contract;

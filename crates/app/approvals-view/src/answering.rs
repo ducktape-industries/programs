@@ -27,6 +27,7 @@ impl Default for Gathered {
 pub(crate) enum Press {
     /// What the request offers its reader, by its place.
     Offered(usize),
+    Decision,
     PassOn,
 }
 
@@ -214,7 +215,11 @@ impl Requests {
         let (Some(reader), Some(shown)) = (self.reader, shown) else {
             return;
         };
+        if shown.asked.asks.decision().is_some() {
+            return;
+        }
         let action = match press {
+            Press::Decision => return,
             Press::Offered(at) => match shown.actions.get(at) {
                 Some(action) => Some(action.clone()),
                 None => return,
@@ -253,6 +258,45 @@ impl Requests {
         cx.notify();
     }
 
+    pub(crate) fn decide(
+        &mut self,
+        n: u64,
+        answer: Option<approvals_contract::DecisionAnswer>,
+        cx: &mut Context<Self>,
+    ) {
+        let pending = self.answering.is_sending() || self.answering.acting_on(n).is_some();
+        if pending {
+            return;
+        }
+        let card = self.card.as_ref().map(Entity::get);
+        let Some(shown) = card.as_deref().and_then(crate::Card::shown) else {
+            return;
+        };
+        let stale = shown.asked.n != n
+            || shown.asked.asks.decision().is_none()
+            || shown.edition.next.is_some();
+        if stale {
+            return;
+        }
+        let op = match answer {
+            Some(answer) if shown.waits => approvals_contract::Op::AnswerDecision { n, answer },
+            None if shown.may_withdraw(self.reader) => approvals_contract::Op::Withdraw { n },
+            _ => return,
+        };
+        let host = cx.host();
+        let sent = cx.land(
+            async move { Ok::<_, Error>(send::decision(&host, op).await) },
+            move |view, sent, cx| {
+                view.acted((n, Press::Decision), false, sent, cx);
+            },
+        );
+        self.answering.out = Some(Out {
+            press: Some((n, Press::Decision)),
+            _sent: sent,
+        });
+        cx.notify();
+    }
+
     fn acted(
         &mut self,
         (n, press): (u64, Press),
@@ -285,7 +329,7 @@ impl Requests {
     fn card_offers(&self, n: u64) -> bool {
         let card = self.card.as_ref().map(Entity::get);
         let shown = card.as_ref().and_then(|card| card.drawn());
-        shown.is_some_and(|shown| shown.asked.n == n && !shown.actions.is_empty())
+        shown.is_some_and(|shown| shown.asked.n == n && (shown.waits || !shown.actions.is_empty()))
     }
 
     fn ticked(&self) -> Vec<Asked> {
@@ -293,7 +337,8 @@ impl Requests {
             return Vec::new();
         };
         let waiting = lists.waits().into_iter().flat_map(|waiting| &waiting.asked);
-        let ticked = waiting.filter(|asked| self.answering.is_ticked(asked.n));
+        let ticked = waiting
+            .filter(|asked| asked.asks.decision().is_none() && self.answering.is_ticked(asked.n));
         ticked.cloned().collect()
     }
 

@@ -11,9 +11,17 @@
     "Always approve {who}'s requests",
     "{who}의 요청은 항상 승인"
   ],
+  "answer_in_words": [
+    "Answer in your own words",
+    "직접 답하기"
+  ],
   "answered": [
     "Answered",
     "답함"
+  ],
+  "answered_by_by": [
+    "answered by {by}",
+    "{by} 님이 답했습니다"
   ],
   "answered_when": [
     "answered {when}",
@@ -71,9 +79,29 @@
     "{bytes} bytes: {preview}",
     "{bytes}바이트: {preview}"
   ],
+  "cannot_undo": [
+    "Can’t be undone. {why}",
+    "되돌릴 수 없습니다. {why}"
+  ],
+  "choose_each": [
+    "Choose an answer to each question before sending.",
+    "질문마다 답을 골라 주세요."
+  ],
   "clear": [
     "Clear",
     "비우기"
+  ],
+  "cleared": [
+    "Cleared",
+    "목록에서 지움"
+  ],
+  "cleared_by_by": [
+    "cleared by {by}",
+    "{by} 님이 목록에서 지웠습니다"
+  ],
+  "cleared_without_answering": [
+    "Taken off the list without an answer.",
+    "답하지 않고 목록에서 지웠습니다."
   ],
   "copied": [
     "Copied",
@@ -118,6 +146,10 @@
   "count_that_stand_so": [
     "{count} {stand}",
     "{stand} {count}개"
+  ],
+  "decision": [
+    "Decision",
+    "결정"
   ],
   "decline": [
     "Decline",
@@ -223,6 +255,10 @@
     "New",
     "새로 들어간 말"
   ],
+  "no": [
+    "No",
+    "아니요"
+  ],
   "no_answers_yet": [
     "No answers yet",
     "아직 답한 요청이 없습니다"
@@ -275,6 +311,18 @@
     "Open {origin}, where this came from",
     "요청 출처 열기: {origin}"
   ],
+  "open_previous_reply": [
+    "Read the reply that led to this change",
+    "질문을 바꾼 계기가 된 답 읽기"
+  ],
+  "open_replacement": [
+    "This question has changed. Open the new one.",
+    "질문이 바뀌었습니다. 새 질문 열기"
+  ],
+  "open_reply": [
+    "Read the reply in the conversation",
+    "대화에서 답 읽기"
+  ],
   "open_what": [
     "Open {what}",
     "{what} 열기"
@@ -298,6 +346,14 @@
   "ops_programs_code_is_not": [
     "The op's program's code is not held where this app reads.",
     "앱에서 프로그램 코드를 찾을 수 없어 작업 내용을 표시할 수 없습니다."
+  ],
+  "original_post": [
+    "Original post",
+    "원래 글"
+  ],
+  "original_post_in_place": [
+    "Original post in {place}",
+    "{place}의 원래 글"
   ],
   "over_already": [
     "over already",
@@ -338,6 +394,14 @@
   "pick_request_to_read_it_or": [
     "Pick a request to read it, or tick several to answer them together.",
     "요청을 선택해 내용을 확인하세요. 여러 건을 선택하면 한꺼번에 답할 수 있습니다."
+  ],
+  "picture_unavailable": [
+    "Picture unavailable: {alt}",
+    "그림을 볼 수 없습니다: {alt}"
+  ],
+  "previous_question": [
+    "Previous question",
+    "이전 질문"
   ],
   "ran_and_not_recorded_as": [
     "Ran, and not recorded as answered yet",
@@ -403,6 +467,18 @@
     "Review",
     "검토"
   ],
+  "rewritten_after_reply": [
+    "Rewritten after this reply: “{text}”",
+    "이 답을 받고 질문을 바꿨습니다. “{text}”"
+  ],
+  "send_choices": [
+    "Send: {choices}",
+    "보내기: {choices}"
+  ],
+  "send_reply": [
+    "Send",
+    "보내기"
+  ],
   "sending": [
     "Sending",
     "보내는 중"
@@ -426,6 +502,14 @@
   "sent_by_by": [
     "sent by {by}",
     "{by, particle, 이/가} 보냄"
+  ],
+  "slide_to_send": [
+    "Slide to send",
+    "밀어서 보내기"
+  ],
+  "take_off_list": [
+    "Take it off my list",
+    "내 목록에서 지우기"
   ],
   "taken_back_by_by": [
     "taken back by {by}",
@@ -463,6 +547,10 @@
     "Turn it off in Settings",
     "설정에서 끄기"
   ],
+  "undo_how": [
+    "To undo: {how}",
+    "되돌리는 방법: {how}"
+  ],
   "unlike_others": [
     "Unlike the others",
     "나머지와 다름"
@@ -483,6 +571,10 @@
     "Waiting",
     "기다리는 중"
   ],
+  "waiting_for_names": [
+    "Waiting for {names}",
+    "{names} 님의 답을 기다립니다"
+  ],
   "waiting_for_your_press": [
     "waiting for your press",
     "직접 확인 필요"
@@ -500,12 +592,20 @@
     "차례를 기다리는 중"
   ],
   "what_it_is": [
-    "The requests that wait for you, to approve or decline one by one or many at once, and the answers you gave.",
-    "요청을 하나씩 또는 여러 건씩 승인하거나 거절합니다. 이전에 어떤 결정을 내렸는지도 볼 수 있습니다."
+    "Decisions and requests for your approval, and the answers you gave.",
+    "결정하거나 승인할 일과 내가 보낸 답을 봅니다."
   ],
   "where_this_came_from": [
     "Where this came from",
     "요청 출처"
+  ],
+  "who_asks_you": [
+    "{who} asks you",
+    "{who} 님이 물었습니다"
+  ],
+  "who_recommends": [
+    "{who} recommends",
+    "{who} 님의 추천"
   ],
   "whos_requests_go_through_from_now_on": [
     "{who}'s requests go through without asking you from now on.",
@@ -526,6 +626,10 @@
   "words_gone": [
     "Gone",
     "빠진 말"
+  ],
+  "yes": [
+    "Yes",
+    "예"
   ],
   "your_vote": [
     "Network change",

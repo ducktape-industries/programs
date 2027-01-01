@@ -99,7 +99,8 @@ fn its_preview_says_how_many_ops_of_which_programs() {
 
 #[test]
 fn targets_only_append() {
-    let kinds = ["Op", "Vote", "Choice", "Ops"];
-    assert_eq!(describe::variants::<Target>(), kinds);
+    let kinds = ["Op", "Vote", "Choice", "Ops", "Decision"];
+    assert_eq!(describe::variants::<Target>(), &kinds[..4]);
+    assert_eq!(describe::variants::<crate::Subject>(), kinds);
     assert_eq!(abi::encode(&Target::Ops(Vec::new())), [3, 0, 0, 0, 0]);
 }

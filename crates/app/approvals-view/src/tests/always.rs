@@ -1,6 +1,6 @@
 //! An agent approved for good from its request: what the third press names and sends, what the card says
 //! after it, and what stands where the app's own question about it is turned down.
-use approvals::{Answered, LinkAction, LinkOp, ProgramOp, Target};
+use approvals::{LinkAction, LinkOp, ProgramOp, Response as Answered, Subject as Target};
 use identity_role::Op as Identity;
 use view::design;
 use view::methods::{

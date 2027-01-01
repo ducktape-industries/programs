@@ -5,14 +5,14 @@
 use ::program::{Error, QueryCtx};
 use abi::open::{Later, Open};
 use notifier_trait::{
-    Panel, PanelAbout, PanelClear, PanelMark, PanelRoom, PanelRow, PanelTongue, PanelsFor,
-    Unanswered,
+    Panel, PanelAbout, PanelClear, PanelMark, PanelPress, PanelRoom, PanelRow, PanelTongue,
+    PanelsFor, Unanswered,
 };
 use sentence::say;
 
 use crate::sentences::PACK;
 use crate::state::{APPROVALS, MOVED, WAITING};
-use crate::{AccountNumber, Op, Target, headline, lines};
+use crate::{AccountNumber, DecisionAnswer, Op, Subject, headline, lines};
 
 pub(crate) fn panels(ctx: &QueryCtx, of: PanelsFor) -> Result<Vec<Panel>, Error> {
     let waiting = WAITING.scan(ctx, WAITING.prefix_of(&of.account))?;
@@ -22,6 +22,7 @@ pub(crate) fn panels(ctx: &QueryCtx, of: PanelsFor) -> Result<Vec<Panel>, Error>
     let rows = rows(ctx, &waiting, of)?.into_iter().map(|row| {
         Open::from(PanelRow {
             line: Later(String::new()),
+            press: Later(None),
             ..row
         })
     });
@@ -57,23 +58,37 @@ fn rows(
         let Some(asked) = APPROVALS.get(ctx, n)? else {
             continue;
         };
-        let why: Vec<&str> = lines(&asked.why).skip(1).collect();
-        let declines = match asked.target {
-            Target::Op { .. } | Target::Ops(_) | Target::Vote { .. } => Some(PanelClear {
+        let mut line = lines(&asked.why).skip(1).collect::<Vec<_>>().join("\n");
+        let mut press = None;
+        let declines = match &asked.target {
+            Subject::Decision(d) => {
+                let title = crate::decisions::title(ctx, *n).unwrap_or_default();
+                line = format!("{title}\n\n{}", crate::decisions::words(d));
+                let answer = |answer| abi::encode(&Op::AnswerDecision { n: *n, answer });
+                press = d.quick().map(|p| PanelPress {
+                    says: p.side(p.recommends_yes).says.clone(),
+                    op: answer(DecisionAnswer::single(p.recommends_yes)),
+                });
+                Some(PanelClear {
+                    leaves_it: Unanswered::Cleared,
+                    op: answer(DecisionAnswer::Cleared),
+                })
+            }
+            Subject::Op { .. } | Subject::Ops(_) | Subject::Vote { .. } => Some(PanelClear {
                 leaves_it: Unanswered::Declined,
                 op: abi::encode(&Op::Decline { n: *n }),
             }),
-            Target::Choice { .. } => None,
+            Subject::Choice { .. } => None,
         };
         rows.push(PanelRow {
             who: Some(asked.asker),
             text: headline(&asked.why).to_owned(),
             mark: PanelMark::Due,
             link: ducklink::path(&ctx.env().program, &[&n.to_string()]),
-            line: Later(why.join("\n")),
+            line: Later(line),
             at: Later(MOVED.get(ctx, n)?),
             more: Later(0),
-            press: Later(None),
+            press: Later(press),
             clears: Later(declines),
         });
     }

@@ -1,6 +1,6 @@
 //! A request that is over by the time the reader's own answer reaches it: answered by another signer
 //! or on another device, or taken back. It shows how it ended and who ended it, never a refusal.
-use approvals::{Answered, Approval};
+use approvals::{Request as Approval, Response as Answered};
 use view::methods::{BulkStep, Bulked, Changes, Haptic, HostHaptic, OpBulk};
 use view::testing::TestAppContext;
 

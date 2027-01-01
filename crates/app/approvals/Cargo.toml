@@ -5,6 +5,10 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+# the exact post, the work it came from and its conversation
+messaging-trait = { path = "../../traits/messaging" }
+resource-trait = { path = "../../traits/resource" }
+rooms-trait = { path = "../../traits/rooms" }
 # whether a yes given ahead would have answered a request
 ahead-trait = { path = "../../traits/ahead" }
 notifier-trait = { path = "../../traits/notifier" }
@@ -38,6 +42,7 @@ validators-role = { path = "../../roles/validators" }
 sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
+crosspond-trait = { path = "../../traits/crosspond" }
 # the programs a request that was agreed to ahead goes through
 access = { path = "../../system/access" }
 halo-role = { path = "../../roles/halo" }

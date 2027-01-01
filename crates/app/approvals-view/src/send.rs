@@ -3,7 +3,7 @@
 //! apart, an op that ran without its record is told as that, and only the record is sent again.
 use abi::bulk::Bulk;
 use approvals_contract::{
-    ALWAYS_APPROVE, APPROVE, Answered, Approval, Called, LinkAction, LinkOp, Op, PageRequest, State,
+    ALWAYS_APPROVE, APPROVE, Called, LinkAction, LinkOp, Op, PageRequest, Request, Response, State,
 };
 use futures::future::join_all;
 use identity_role::Op as Identity;
@@ -93,7 +93,7 @@ pub(crate) struct Stop {
 /// How a request ended before the reader's answer reached it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Over {
-    Answered { by: u64, answered: Answered },
+    Answered { by: u64, answered: Response },
     TakenBack { by: u64 },
     Passed { refused: Option<String> },
 }
@@ -177,7 +177,7 @@ impl Stop {
 
     /// Leaves of those its op needs the ones the request can still be passed on to: none who handed it on
     /// themselves.
-    async fn asks_only_who_may_be(self, host: &Host, request: &Approval) -> Stop {
+    async fn asks_only_who_may_be(self, host: &Host, request: &Request) -> Stop {
         if self.needs.is_empty() {
             return self;
         }
@@ -414,8 +414,14 @@ async fn unless_over(host: &Host, signing: &Signing, stop: Stop) -> Sent {
     if !stop.is_refused() {
         return Err(stop);
     }
-    let asked = approvals_contract::ask::Approval { n: signing.n };
-    let Ok(Some(request)) = host.query(asked).await else {
+    let asked = approvals_contract::ask::Request { n: signing.n };
+    let Some(request) = host
+        .query(asked)
+        .await
+        .ok()
+        .flatten()
+        .and_then(|r| r.read())
+    else {
         return Err(stop);
     };
     match over(&request, signing.reader) {
@@ -424,7 +430,7 @@ async fn unless_over(host: &Host, signing: &Signing, stop: Stop) -> Sent {
     }
 }
 
-fn over(approval: &Approval, reader: u64) -> Option<Over> {
+fn over(approval: &Request, reader: u64) -> Option<Over> {
     let own = approval.answers.iter().find(|answer| answer.by == reader);
     let told = match &approval.state {
         State::Withdrawn => {
@@ -549,6 +555,14 @@ async fn record(host: &Host, records: &[LinkOp]) -> Result<(), Stop> {
         alone(host, send).await.map_err(Stop::unrecorded)?;
     }
     Ok(())
+}
+
+pub(crate) async fn decision(host: &Host, op: Op) -> Sent {
+    let send = LinkOp {
+        program: approvals_contract::PROGRAM.to_owned(),
+        op: abi::encode(&op),
+    };
+    alone(host, &send).await.map(|()| Came::InTime)
 }
 
 async fn alone(host: &Host, send: &LinkOp) -> Result<(), Stop> {

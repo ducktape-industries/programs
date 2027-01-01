@@ -16,11 +16,10 @@ use messaging_trait::{Address, News, Notice, Post, Resource, Said};
 use crate::*;
 
 mod cleared;
+mod decisions;
 mod ends;
 mod kept_open;
 mod kept_to;
-mod one_question;
-mod recommended;
 mod sized;
 mod story;
 mod two_writers;
@@ -28,7 +27,7 @@ mod two_writers;
 const ORTHORY: u64 = 15;
 const TECH: u64 = 21;
 const PAGE: &str = "duck://duckpond-725bcad1/@ducktape-industries/pages/1795920001";
-const PAGE_TALK: &str = "duck://net-725bcad1/@ducktape-industries/conversations/%40ducktape-industries/pages/page/1795920001";
+pub(crate) const PAGE_TALK: &str = "duck://net-725bcad1/@ducktape-industries/conversations/%40ducktape-industries/pages/page/1795920001";
 const BLOCK_TALK: &str = "duck://net-725bcad1/@ducktape-industries/conversations/%40ducktape-industries/pages/page/1795920001/block%3A5";
 const BLOCK: &str = "duck://net-725bcad1/@ducktape-industries/pages/1795920001/5/comments";
 const ROOM: &str = "duck://net-725bcad1/@ducktape-industries/chat/general";
@@ -2104,11 +2103,11 @@ fn each_of_a_tasks_waits_ends_by_itself_and_the_last_one_makes_it_active() {
     let host = host_numbered_from(1104);
     let id = open_linking(&host, CHANGE);
     await_on(&host, id, CHANGE, None).unwrap();
-    await_also(&host, id, MESSAGE, Some(ORTHORY));
+    await_also(&host, id, MESSAGE, Some(REVIEWER));
     let standing = |link: &str| (link.to_owned(), WaitState::Waiting);
     assert_eq!(waited_on(&host, id), [standing(CHANGE), standing(MESSAGE)]);
     let awaiting = || Query::AwaitedBy {
-        account: ORTHORY,
+        account: REVIEWER,
         page: page(),
     };
     assert_eq!(ids(ask(&host, awaiting())), [id]);
@@ -2128,7 +2127,7 @@ fn each_of_a_tasks_waits_ends_by_itself_and_the_last_one_makes_it_active() {
     send(&host, TECH, unlink).unwrap();
     assert_eq!(waited_on(&host, id), [standing(OTHER_CHANGE)]);
     assert!(ids(ask(&host, awaiting())).is_empty());
-    await_on(&host, id, MESSAGE, Some(ORTHORY)).unwrap();
+    await_on(&host, id, MESSAGE, Some(REVIEWER)).unwrap();
     assert_eq!(waited_on(&host, id), [standing(MESSAGE)]);
     let active = Op::SetStatus {
         task: id,
@@ -2144,7 +2143,7 @@ fn a_wait_nobody_could_be_told_of_stands_last_and_goes_as_another_is_made() {
     let host = host_numbered_from(1104);
     let id = open_linking(&host, CHANGE);
     await_on(&host, id, CHANGE, None).unwrap();
-    await_also(&host, id, MESSAGE, Some(ORTHORY));
+    await_also(&host, id, MESSAGE, Some(REVIEWER));
     suspends_the_owner(&host);
     announce(&host, merged(REVIEWER)).unwrap();
     let unwoken = (CHANGE.to_owned(), WaitState::Unwoken);
@@ -2156,12 +2155,12 @@ fn a_wait_nobody_could_be_told_of_stands_last_and_goes_as_another_is_made() {
 }
 
 #[test]
-fn a_wait_on_a_persons_reply_is_listed_for_them_and_their_own_post_there_tells_the_owner() {
+fn a_wait_on_an_agents_reply_is_listed_for_them_and_their_own_post_there_tells_the_owner() {
     let host = host_numbered_from(1104);
     let id = open_linking(&host, MESSAGE);
-    await_on(&host, id, MESSAGE, Some(ORTHORY)).unwrap();
+    await_on(&host, id, MESSAGE, Some(REVIEWER)).unwrap();
     let awaiting = || Query::AwaitedBy {
-        account: ORTHORY,
+        account: REVIEWER,
         page: page(),
     };
     assert_eq!(ids(ask(&host, awaiting())), [id]);
@@ -2169,12 +2168,12 @@ fn a_wait_on_a_persons_reply_is_listed_for_them_and_their_own_post_there_tells_t
     announce(&host, posted(general(), Some(3), 18)).unwrap();
     assert_eq!(task(&host, id).status, Status::Waiting);
     assert!(quiet(&host), "someone else's post ends no wait");
-    announce(&host, posted(general(), Some(3), ORTHORY)).unwrap();
+    announce(&host, posted(general(), Some(3), REVIEWER)).unwrap();
     assert_eq!(woke(&host).0, [TECH]);
     assert_eq!(wait_state(&host, id), None);
     assert_eq!(task(&host, id).status, Status::Active);
     host.take_emitted();
-    announce(&host, posted(general(), Some(3), ORTHORY)).unwrap();
+    announce(&host, posted(general(), Some(3), REVIEWER)).unwrap();
     assert!(quiet(&host), "a post nothing waits on tells no one");
     assert!(ids(ask(&host, awaiting())).is_empty());
 }
@@ -2194,7 +2193,7 @@ fn a_question_asked_inside_a_task_is_answered_by_a_post_anywhere_in_its_conversa
             await_on(&host, id, &link, None).is_err(),
             "{link} names no one"
         );
-        await_on(&host, id, &link, Some(ORTHORY)).unwrap();
+        await_on(&host, id, &link, Some(REVIEWER)).unwrap();
         assert_eq!(
             linked(&host, id),
             [CHANGE],
@@ -2203,14 +2202,14 @@ fn a_question_asked_inside_a_task_is_answered_by_a_post_anywhere_in_its_conversa
         host.take_emitted();
         let elsewhere = [
             posted(resource(id), Some(5), 18),
-            posted(general(), None, ORTHORY),
+            posted(general(), None, REVIEWER),
         ];
         for post in elsewhere {
             announce(&host, post).unwrap();
             assert_eq!(wait_state(&host, id), Some(WaitState::Waiting), "{link}");
         }
         host.take_emitted();
-        announce(&host, posted(resource(id), Some(5), ORTHORY)).unwrap();
+        announce(&host, posted(resource(id), Some(5), REVIEWER)).unwrap();
         assert_eq!(woke(&host).0, [TECH], "{link}");
         assert_eq!(wait_state(&host, id), None, "{link}");
         assert_eq!(task(&host, id).status, Status::Active);
@@ -2221,13 +2220,13 @@ fn a_question_asked_inside_a_task_is_answered_by_a_post_anywhere_in_its_conversa
 fn a_question_a_message_elsewhere_asks_is_answered_in_the_task_too_and_no_other_wait_is() {
     let host = host_numbered_from(1104);
     let id = open_linking(&host, CHANGE);
-    await_on(&host, id, CHANGE, Some(ORTHORY)).unwrap();
-    await_also(&host, id, BLOCK_TALK, Some(ORTHORY));
-    await_also(&host, id, MESSAGE, Some(ORTHORY));
+    await_on(&host, id, CHANGE, Some(REVIEWER)).unwrap();
+    await_also(&host, id, BLOCK_TALK, Some(REVIEWER));
+    await_also(&host, id, MESSAGE, Some(REVIEWER));
     let hold = Op::Hold {
         task: id,
         link: NEXT_MESSAGE.into(),
-        until: ORTHORY,
+        until: REVIEWER,
     };
     send(&host, TECH, hold).unwrap();
     let standing = |link: &str| (link.to_owned(), WaitState::Waiting);
@@ -2236,7 +2235,7 @@ fn a_question_a_message_elsewhere_asks_is_answered_in_the_task_too_and_no_other_
     announce(&host, posted(resource(id), None, 18)).unwrap();
     assert!(quiet(&host), "someone else's word answers nothing");
     assert_eq!(waited_on(&host, id).len(), 4);
-    announce(&host, posted(resource(id), None, ORTHORY)).unwrap();
+    announce(&host, posted(resource(id), None, REVIEWER)).unwrap();
     let told = told_in_words(&host);
     let which = format!("(the question at {MESSAGE}); it still waits on {CHANGE}");
     assert!(told.contains(&which), "{told}");
@@ -2396,7 +2395,7 @@ fn the_waits_of_many_tasks_are_read_at_once_in_the_order_asked() {
     let on_nothing = open_linking(&host, CHANGE);
     let on_a_reply = open_linking(&host, MESSAGE);
     await_on(&host, on_a_change, CHANGE, None).unwrap();
-    await_on(&host, on_a_reply, MESSAGE, Some(ORTHORY)).unwrap();
+    await_on(&host, on_a_reply, MESSAGE, Some(REVIEWER)).unwrap();
     let asked = Query::Waits {
         tasks: vec![on_a_reply, on_nothing, on_a_change],
         page: page(),
@@ -2408,7 +2407,7 @@ fn the_waits_of_many_tasks_are_read_at_once_in_the_order_asked() {
         .map(|(task, wait)| (*task, wait.link.as_str(), wait.awaited))
         .collect();
     let waits = [
-        (on_a_reply, MESSAGE, Some(ORTHORY)),
+        (on_a_reply, MESSAGE, Some(REVIEWER)),
         (on_a_change, CHANGE, None),
     ];
     assert_eq!(read, waits);
@@ -3258,7 +3257,7 @@ fn rename_the_rooms_program(host: &MockHost) {
 fn a_wait_on_a_message_ends_on_an_answer_after_a_rename_of_the_rooms_program() {
     let host = host_numbered_from(1104);
     let id = open_linking(&host, MESSAGE);
-    await_on(&host, id, MESSAGE, Some(ORTHORY)).unwrap();
+    await_on(&host, id, MESSAGE, Some(REVIEWER)).unwrap();
     host.take_emitted();
     rename_the_rooms_program(&host);
     while !moves::are_done(&host.exec(env()), crate::upgrade::MOVES).unwrap() {
@@ -3273,7 +3272,7 @@ fn a_wait_on_a_message_ends_on_an_answer_after_a_rename_of_the_rooms_program() {
     };
     assert!(hears(general_renamed()));
     assert!(!hears(general()), "the name it had is let go");
-    announce(&host, posted(general_renamed(), Some(3), ORTHORY)).unwrap();
+    announce(&host, posted(general_renamed(), Some(3), REVIEWER)).unwrap();
     assert_eq!(wait_state(&host, id), None);
 }
 
@@ -3571,7 +3570,7 @@ fn a_waiting_tasks_link_stands_as_its_recorded_wait_until_that_ends() {
         let stood: Option<Standing> = page.items.remove(0).1;
         stood.map(|standing| standing.stage)
     };
-    await_on(&host, id, MESSAGE, Some(ORTHORY)).unwrap();
+    await_on(&host, id, CHANGE, Some(ORTHORY)).unwrap();
     let on_a_person = Stage::Waiting {
         on: On::Account(ORTHORY),
     };
@@ -3776,7 +3775,7 @@ fn an_accounts_own_panel_counts_what_it_has_to_do_and_ends_with_what_it_finished
     let drafts = asked_of(&host, 80, "look at the drafts", 18);
     let invitation = asked_of(&host, 81, "write the invitation", 18);
     let waited = open_linking(&host, MESSAGE);
-    await_on(&host, waited, MESSAGE, Some(18)).unwrap();
+    await_on(&host, waited, CHANGE, Some(18)).unwrap();
     let title = task(&host, waited).title;
     let due = |text: &str| (None, text.to_owned(), PanelMark::Due);
     let asked = (Some(TECH), title, PanelMark::Due);

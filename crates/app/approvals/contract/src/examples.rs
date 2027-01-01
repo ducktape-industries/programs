@@ -234,3 +234,62 @@ pub(crate) fn panels() -> Query {
         rows: 3,
     })
 }
+
+pub fn ask_decision() -> Op {
+    use crate::{Decision, Point, Side, Undo};
+    let point = Point {
+        asks: None,
+        today: "The desk opens at nine. The first ferry arrives at eight.".into(),
+        yes: Side { says: "Open at eight".into(), does: "I'll put the early shift on the rota from Monday. The first passengers can check in at once.".into() },
+        no: Side { says: "Keep nine".into(), does: "The rota stays as it is. Early passengers wait an hour.".into() },
+        costs: Some("One more paid hour each weekday.".into()),
+        undo: Undo::Can { how: "Change next week's rota back before Friday.".into() },
+        recommends_yes: true,
+        why: "Half our passengers come on the first ferry.".into(),
+        pictures: vec![],
+    };
+    Op::AskDecision {
+        asks: "Open the desk an hour earlier on weekdays?".into(),
+        decision: Decision {
+            about: "duck://example-0a1b2c3d/@ducktape-industries/task/7".into(),
+            points: vec![point],
+            instead_of: None,
+        },
+        signers: vec![15],
+        from: "duck://example-0a1b2c3d/@ducktape-industries/chat/minutes/42".into(),
+    }
+}
+
+pub(crate) fn answer_decision() -> Op {
+    Op::AnswerDecision {
+        n: 1,
+        answer: crate::DecisionAnswer::single(true),
+    }
+}
+
+pub(crate) fn answered_at() -> Op {
+    Op::AnsweredAt {
+        n: 1,
+        at: "duck://example-0a1b2c3d/@ducktape-industries/chat/minutes/43".into(),
+    }
+}
+
+pub(crate) fn decision_context() -> Query {
+    Query::DecisionContext { n: 1 }
+}
+
+pub(crate) fn request() -> Query {
+    Query::Request { n: 1 }
+}
+pub(crate) fn answers() -> Query {
+    Query::Answers {
+        signer: 15,
+        page: PageRequest::default(),
+    }
+}
+pub(crate) fn sent_by() -> Query {
+    Query::SentBy {
+        by: 21,
+        page: PageRequest::default(),
+    }
+}

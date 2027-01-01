@@ -1,5 +1,4 @@
-//! What is recommended answering to a question a task waits on, and the words it is answered with. The
-//! one asked signs those words, so what a screen shows them and what it posts come from here alone.
+//! Kept to read earlier calls and replies. Decisions are asked and answered in approvals.
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
 use crate::Stamp;
@@ -27,21 +26,4 @@ pub struct Recommendation {
     pub link: String,
     pub recommended: Recommended,
     pub at: Stamp,
-}
-
-const TAKEN: &str = "✓";
-const LEFT_OUT: &str = "✗";
-
-impl Recommended {
-    /// The lines the one asked posts: the answer, then every part with whether they took it.
-    pub fn answered(&self, takes: impl Fn(&AnswerPart) -> bool) -> Vec<String> {
-        let parts = self.parts.iter().map(|part| {
-            let mark = match takes(part) {
-                true => TAKEN,
-                false => LEFT_OUT,
-            };
-            format!("{mark} {}", part.name)
-        });
-        std::iter::once(self.answer.clone()).chain(parts).collect()
-    }
 }

@@ -3,11 +3,11 @@
 //! conversations, and the notice it posts there for each step that is no post, to the agents involved.
 use std::collections::BTreeSet;
 
-use ::program::{AccountNumber, Error, ExecCtx, Principal, QueryCtx, wrong_state};
+use ::program::{AccountNumber, Error, ExecCtx, Principal, QueryCtx};
 pub(crate) use task_contract::{TASK, linked as link, resource};
 
 use identity_role::{Kind, Reference, Standing, ask};
-use messaging_trait::{Address, Block, News, Notice, Post, Said, Status};
+use messaging_trait::{Address, News, Notice, Post, Said, Status};
 use resource_trait::{
     Access, Described, Hearing, Label, Level, Posting, Readers, Resource, To, What as Asked,
 };
@@ -207,29 +207,6 @@ pub(crate) fn agent(ctx: &QueryCtx, account: AccountNumber) -> Result<Option<Sta
 
 pub(crate) fn is_agent(ctx: &QueryCtx, account: AccountNumber) -> Result<bool, Error> {
     Ok(agent(ctx, account)?.is_some())
-}
-
-/// Posts `lines` as `account` in a task's conversation, once for a question asked at height `asked`.
-pub(crate) fn answer(
-    ctx: &ExecCtx,
-    task: TaskId,
-    account: AccountNumber,
-    asked: u64,
-    lines: Vec<String>,
-) -> Result<(), Error> {
-    if messaging_trait::seated(ctx).is_none() {
-        return Err(wrong_state(
-            "this network keeps no conversations to answer in",
-        ));
-    }
-    let post = Post {
-        at: Address::of(resource(task)),
-        message_id: format!("task-{task}-answer-{account}-{asked}"),
-        said: Said::Blocks(lines.into_iter().map(Block::paragraph).collect()),
-        author: Some(Principal::Account(account)),
-    };
-    messaging_trait::post(ctx, post);
-    Ok(())
 }
 
 fn notice_id(task: TaskId, step: u32) -> String {

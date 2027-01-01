@@ -1,7 +1,7 @@
 //! The lines that say who, whoever asked or what they ask is about: nothing of one is seen until its
 //! names are read, whoever asked is read as the lists are, before the tab that shows it is pressed, and
 //! a name that can't be read is a number.
-use approvals::Answered;
+use approvals::Response as Answered;
 use identity_role::{Kind, Known, Profile, Reference};
 use view::methods::HostRoute;
 use view::testing::TestAppContext;

@@ -98,6 +98,14 @@ pub(crate) const MOVES: &[Move] = &[
         Ok(moves::clear(ctx, &["shelved"], after, 200))
     })
     .out_of(&["shelved"]),
+    Move::new("old recommendations let go", |ctx, after| {
+        Ok(moves::clear(ctx, &["wr/"], after, 200))
+    })
+    .out_of(&["wr/"]),
+    Move::new(
+        "people decide in approvals, tasks wait for the decision",
+        |ctx, after| crate::waits::retire_questions(ctx, &PageRequest::resume(after, TASKS_A_PAGE)),
+    ),
 ];
 
 pub(crate) fn upgraded(ctx: &ExecCtx) -> Result<(), Error> {

@@ -8,8 +8,8 @@ use store::{Item, Map, Renamed, Set};
 
 use crate::said::Place;
 use crate::{
-    AccountNumber, BriefRow, KeptOpen, Recommendation, Sizing, Stages, Stamp, Status, Step, TaskId,
-    TaskRow, Wait, WaitState,
+    AccountNumber, BriefRow, KeptOpen, Sizing, Stages, Stamp, Status, Step, TaskId, TaskRow, Wait,
+    WaitState,
 };
 
 pub const TASKS: Map<TaskId, TaskRow> = Map::new("t/");
@@ -34,7 +34,6 @@ pub const MORE_WAITS: Map<(TaskId, u64), WaitRow> = Map::new("wm/");
 pub const AWAITED: Set<(AccountNumber, TaskId)> = Set::new("wa/");
 pub const THREADS: Item<bool> = Item::new("threads");
 pub const SHELVES: Set<(AccountNumber, u8, u64, TaskId)> = Set::new("sh/");
-pub const RECOMMENDED: Map<(TaskId, String), Recommendation> = Map::new("wr/");
 pub const CLEARED: Set<(TaskId, String, AccountNumber)> = Set::new("wc/");
 pub const KEPT_OPEN: Map<TaskId, KeptOpen> = Map::new("ko/");
 pub const STAGES: Map<TaskId, Stages> = Map::new("sg/");
@@ -112,7 +111,6 @@ pub(crate) const TABLES: &[::program::schema::Table] = &[
     MORE_WAITS.table(),
     AWAITED.table(),
     THREADS.table(),
-    RECOMMENDED.table(),
     CLEARED.table(),
     KEPT_OPEN.table(),
     SHELVES.table(),

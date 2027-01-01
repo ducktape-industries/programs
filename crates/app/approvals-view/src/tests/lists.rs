@@ -1,6 +1,6 @@
 //! The reader's lists: what waits and what they answered, a row opening its request and Back
 //! returning, and the lists read again as approvals moves.
-use approvals::{Answered, Approval, Query};
+use approvals::{Query, Request as Approval, Response as Answered};
 use view::methods::{
     ChainFacts, ChainHeads, Changes, FactsPage, Head, HostNavigate, HostReturn, HostRoute,
     KeyState, Navigation, OpBulk, WatchKey,

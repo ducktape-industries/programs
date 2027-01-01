@@ -131,6 +131,7 @@ impl Asks {
             unread => unread.clone(),
         };
         Rc::new(match &**self {
+            Asks::Decision(_) => return self.clone(),
             Asks::One(one) => Asks::One(said(one)),
             Asks::Several { ops, groups } => Asks::Several {
                 ops: ops.iter().map(said).collect(),

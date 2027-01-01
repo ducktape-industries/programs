@@ -1,9 +1,9 @@
-//! The `approvals` program: an account suggests one exact op, or several kept all or none, for
-//! named people to run themselves, or a program asks a choice of two of its own ops and settles
-//! it; each request keeps who answered it.
+//! An account asks for a decision or a signature. Only a signature or a program’s own choice
+//! can run an op. Each request keeps its words and who answered.
 mod ahead;
 mod announced;
 mod by_trait;
+mod decisions;
 mod panels;
 mod program;
 mod reads;
@@ -50,6 +50,32 @@ pub fn describe(op: &Op) -> describe::Description {
             fields.push(field("from", Value::text(from)));
             (title, fields)
         }
+        Op::AskDecision {
+            asks,
+            decision,
+            signers,
+            from,
+        } => (
+            asks.clone(),
+            vec![
+                field("about", Value::text(&decision.about)),
+                field("from", Value::text(from)),
+                field("points", Value::text(decisions::words(decision))),
+                field(
+                    "asked",
+                    Value::List(signers.iter().copied().map(Value::Account).collect()),
+                ),
+            ],
+        ),
+        Op::AnswerDecision { n, answer } => (
+            format!("Answer decision {n}"),
+            vec![field("answer", Value::text(answer.describe()))],
+        ),
+        Op::AnsweredAt { n, at } => (
+            format!("Record the reply to decision {n}"),
+            vec![field("at", Value::text(at))],
+        ),
+        Op::TellEarlier { n } => (format!("Tell those waiting on decision {n}"), Vec::new()),
         Op::Decline { n } => (format!("Decline request {n}"), Vec::new()),
         Op::Withdraw { n } => (format!("Withdraw request {n}"), Vec::new()),
         Op::Ran { n } => (format!("Mark request {n} as completed"), Vec::new()),

@@ -6,8 +6,8 @@ use std::rc::Rc;
 
 use abi::open::Later;
 use approvals_contract::{
-    Answered, AnsweredRequest, LinkAction, LinkStatus, OpenRequest, PageRequest, State, Suggestion,
-    Target, Tone,
+    LinkAction, LinkStatus, OpenRequest, PageRequest, PastAnswer, Response, State, Subject,
+    Suggestion, Tone,
 };
 use futures::future::{join_all, try_join_all};
 use identity_role::Ground;
@@ -52,7 +52,11 @@ pub(crate) struct Waiting {
 
 impl Waiting {
     pub(crate) fn takes_ticks(&self) -> bool {
-        self.asked.len() > 1
+        self.asked
+            .iter()
+            .filter(|a| a.asks.decision().is_none())
+            .nth(1)
+            .is_some()
     }
 }
 
@@ -61,7 +65,7 @@ pub(crate) struct Given {
     pub(crate) asked: Asked,
     pub(crate) height: u64,
     pub(crate) at: Option<u64>,
-    pub(crate) answered: Answered,
+    pub(crate) answered: Response,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -82,24 +86,29 @@ pub(crate) struct Shown {
     pub(crate) answers: Vec<Reply>,
     /// Whose requests go through unasked now, since a press on this card.
     pub(crate) agreed_to: Option<u64>,
+    pub(crate) edition: crate::decision::Edition,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Reply {
     pub(crate) by: u64,
-    pub(crate) answered: Answered,
+    pub(crate) answered: Response,
     pub(crate) at: Option<u64>,
 }
 
 impl Shown {
     pub(crate) fn by_its_row(asked: Asked, answers: Vec<Reply>) -> Shown {
-        let waits = answers.is_empty();
+        let waits = answers.is_empty() && asked.asks.decision().is_none();
         let ended = answers.last().filter(|_| !asked.is_a_vote());
         let status = ended.and_then(|reply| {
             let tone = match reply.answered {
-                Answered::Ran | Answered::Approved | Answered::Applied { .. } => Tone::Good,
-                Answered::Declined | Answered::Failed { .. } => Tone::Danger,
-                Answered::Sent => return None,
+                Response::Ran | Response::Approved | Response::Applied { .. } => Tone::Good,
+                Response::Declined | Response::Failed { .. } => Tone::Danger,
+                Response::Sent
+                | Response::Decided { .. }
+                | Response::Said { .. }
+                | Response::Wrote { .. }
+                | Response::Cleared => return None,
             };
             let (word, _) = words::answered(&reply.answered);
             Some(LinkStatus {
@@ -125,6 +134,7 @@ impl Shown {
             refused: None,
             answers,
             agreed_to: None,
+            edition: Default::default(),
         }
     }
 
@@ -138,7 +148,7 @@ impl Shown {
     pub(crate) fn declined(&self) -> Option<&Reply> {
         let ended = self.status.is_some() && !self.asked.is_a_vote();
         let last = self.answers.last().filter(|_| ended)?;
-        (last.answered == Answered::Declined).then_some(last)
+        (last.answered == Response::Declined).then_some(last)
     }
 
     pub(crate) fn signed(&self, reader: Option<u64>) -> Option<&Reply> {
@@ -246,7 +256,7 @@ impl Source {
         Some(time)
     }
 
-    async fn asks(&self, n: u64, target: &Target) -> Rc<Asks> {
+    async fn asks(&self, n: u64, target: &Subject) -> Rc<Asks> {
         let held = self.held.borrow().asks.get(&n).cloned();
         if let Some(asks) = held {
             return asks;
@@ -374,12 +384,13 @@ impl Source {
         after: Option<Vec<u8>>,
     ) -> Result<(Vec<Given>, Option<Vec<u8>>), Error> {
         let page = PageRequest { after, limit: None };
-        let asked = approvals_contract::ask::History { signer, page };
+        let asked = approvals_contract::ask::Answers { signer, page };
         let found = self.host.query(asked).await?;
-        let rows = found.items.iter();
+        let items: Vec<_> = found.items.into_iter().filter_map(|r| r.read()).collect();
+        let rows = items.iter();
         let rows = rows.map(|row| (row.n, words::went_through(&row.answered)));
         let suggested = self.suggested(rows).await?;
-        let each = found.items.into_iter().map(|row| {
+        let each = items.into_iter().map(|row| {
             let suggestion = suggested.get(&row.n).cloned();
             self.given(row, suggestion.unwrap_or_else(Suggested::gone))
         });
@@ -397,7 +408,7 @@ impl Source {
         }
     }
 
-    async fn given(&self, row: AnsweredRequest, suggested: Suggested) -> Given {
+    async fn given(&self, row: PastAnswer, suggested: Suggested) -> Given {
         let asked = Asked {
             n: row.n,
             asker: row.asker,
@@ -422,8 +433,9 @@ impl Source {
     ) -> Result<Option<Shown>, Error> {
         let Some(approval) = self
             .host
-            .query(approvals_contract::ask::Approval { n })
+            .query(approvals_contract::ask::Request { n })
             .await?
+            .and_then(|r| r.read())
         else {
             return Ok(None);
         };
@@ -465,11 +477,37 @@ impl Source {
             let agreed = source.host.query(agreed).await.ok()?;
             agreed.contains(&reader).then_some(by)
         };
-        let (status, actions, (suggested, answers), agreed_to) =
-            futures::join!(status, actions, suggested_and_then_answers, agreed_to);
+        let edition = async {
+            let Subject::Decision(d) = &approval.target else {
+                return Ok::<_, Error>((None, Default::default()));
+            };
+            let (at, edition) = futures::join!(
+                source.time(approval.height),
+                crate::decision::Edition::read(&source.host, n, d, &approval.state)
+            );
+            Ok((at, edition?))
+        };
+        let (status, actions, (suggested, answers), agreed_to, edition) = futures::join!(
+            status,
+            actions,
+            suggested_and_then_answers,
+            agreed_to,
+            edition
+        );
+        let (at, edition) = edition?;
         let actions = actions?;
         let suggested = suggested?;
-        let answers_it = |action: &LinkAction| action.label == approvals_contract::DECLINE;
+        let waits = match &approval.target {
+            Subject::Decision(_) => {
+                reader.is_some_and(|who| waits_on.contains(&who)) && edition.next.is_none()
+            }
+            _ => {
+                is_open
+                    && actions
+                        .iter()
+                        .any(|a| a.label == approvals_contract::DECLINE)
+            }
+        };
         let refused = match approval.state {
             State::Decided { refused } => refused,
             _ => None,
@@ -480,10 +518,11 @@ impl Source {
                 asker: approval.asker,
                 why: approval.why,
                 from: suggested.from,
-                at: None,
+                at,
                 asks: suggested.asks,
             },
-            waits: is_open && actions.iter().any(answers_it),
+            edition,
+            waits,
             waits_on,
             passed_on: suggested.passed_on,
             status: status?,

@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::hash::Hash;
 
-use approvals_contract::Answered;
+use approvals_contract::Response;
 use serde_json::Value as Json;
 use view::accounts::Names;
 
@@ -90,7 +90,7 @@ fn act_and_origin(asked: &Asked) -> Option<(u64, Option<&str>, Act<'_>)> {
     Some((asked.asker, asked.from.as_deref(), Act::of(told)))
 }
 
-fn same_kind(one: &Answered, other: &Answered) -> bool {
+fn same_kind(one: &Response, other: &Response) -> bool {
     std::mem::discriminant(one) == std::mem::discriminant(other)
 }
 

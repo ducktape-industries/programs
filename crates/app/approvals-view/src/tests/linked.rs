@@ -1,6 +1,6 @@
 //! A request opened from its link: beside the lists where both fit, on a page that names them where
 //! they do not, and the card alone where another view draws it.
-use approvals::{Answered, Query};
+use approvals::{Query, Response as Answered};
 use view::Given;
 use view::methods::{
     AnswerItem, FrameLayout, Framing, FramingGiven, HostBefore, HostNavigate, HostReturn,
@@ -20,7 +20,7 @@ const NARROW: f32 = 480.;
 fn book() -> Book {
     let limit = asked(1, "Raise the upload limit", one(rename("uploads", "large")));
     let door = asked(6, "Close the old door", one(rename("door", "shut")));
-    let of_eddy = approvals::Approval {
+    let of_eddy = approvals::Request {
         signers: vec![EDDY],
         ..door
     };
@@ -62,7 +62,7 @@ fn in_a_pane(n: u64, width: f32) -> TestAppContext {
 
 fn reads_a_list(cx: &TestAppContext) -> bool {
     let asked = cx.host().requests::<Asks<approvals::Approvals>>();
-    let lists = |query: &Query| matches!(query, Query::WaitingFor { .. } | Query::History { .. });
+    let lists = |query: &Query| matches!(query, Query::WaitingFor { .. } | Query::Answers { .. });
     asked.iter().any(lists)
 }
 

@@ -27,29 +27,30 @@ use crate::state::{
     WITHOUT_GUARD,
 };
 use crate::{
-    ALWAYS_APPROVE, APPROVE, AccountNumber, Answer, Answered, AnsweredRequest, Approval, Called,
-    DECLINE, LinkAction, LinkOp, LinkStatus, Moved, OBJECT, Op, OpenRequest, PageRequest,
-    PageResponse, PassedOn, Preview, ProgramId, ProgramOp, State, Suggestion, Target, Tone,
-    VoteCame, WITHDRAW, as_one, ended, headline,
+    ALWAYS_APPROVE, APPROVE, AccountNumber, Answer, Called, DECLINE, LinkAction, LinkOp,
+    LinkStatus, Moved, OBJECT, Op, OpenRequest, PageRequest, PageResponse, PassedOn, PastAnswer,
+    Preview, ProgramId, ProgramOp, Request, Response, State, Subject, Suggestion, Tone, VoteCame,
+    WITHDRAW, as_one, ended, headline,
 };
+use crate::{DecisionAnswer, decisions};
 
 pub(crate) fn ask(
     ctx: &ExecCtx,
-    target: Target,
+    target: crate::Target,
     why: String,
     signers: Vec<AccountNumber>,
 ) -> Result<u64, Error> {
-    if !matches!(target, Target::Choice { .. }) {
+    if !matches!(target, crate::Target::Choice { .. }) {
         return Err(invalid(
             "ask takes a program's own choice alone: ask this with ask_from, whose from is the duck:// link of the message, task or page it came from",
         ));
     }
-    open(ctx, target, why, signers)
+    open(ctx, target.into(), why, signers, None)
 }
 
 pub(crate) fn ask_from(
     ctx: &ExecCtx,
-    target: Target,
+    target: crate::Target,
     why: String,
     signers: Vec<AccountNumber>,
     from: String,
@@ -66,7 +67,7 @@ pub(crate) fn ask_from(
 /// link to the program alone opens.
 pub(crate) fn ask_from_anywhere(
     ctx: &ExecCtx,
-    target: Target,
+    target: crate::Target,
     why: String,
     signers: Vec<AccountNumber>,
     from: String,
@@ -75,11 +76,10 @@ pub(crate) fn ask_from_anywhere(
     in_person(ctx)?;
     came_from_link(&from)?;
     ops_read(ctx, &target)?;
+    let target = Subject::from(target);
     each_casts_a_vote(ctx, &target, &signers)?;
     somebody_signs(ctx, &target, &signers)?;
-    let n = open(ctx, target, why, signers)?;
-    FROM.put(ctx, &n, &from);
-    Ok(n)
+    open(ctx, target, why, signers, Some(from))
 }
 
 fn came_from_link(from: &str) -> Result<ducklink::Link, Error> {
@@ -90,25 +90,26 @@ fn came_from_link(from: &str) -> Result<ducklink::Link, Error> {
     })
 }
 
-fn open(
+pub(crate) fn open(
     ctx: &ExecCtx,
-    target: Target,
+    target: Subject,
     why: String,
     mut signers: Vec<AccountNumber>,
+    from: Option<String>,
 ) -> Result<u64, Error> {
     let asker = ctx.sender_account()?;
     let names_approvals_itself = match &target {
-        Target::Op { program, .. } => *program == ctx.env().program,
-        Target::Vote { .. } => false,
-        Target::Choice { program, .. } => *program == ctx.env().program,
-        Target::Ops(ops) => ops.iter().any(|op| op.program == ctx.env().program),
+        Subject::Op { program, .. } => *program == ctx.env().program,
+        Subject::Vote { .. } | Subject::Decision(_) => false,
+        Subject::Choice { program, .. } => *program == ctx.env().program,
+        Subject::Ops(ops) => ops.iter().any(|op| op.program == ctx.env().program),
     };
     if names_approvals_itself {
         return Err(invalid(
             "a request suggests an op of another program: approvals takes only its signers' answers",
         ));
     }
-    if matches!(&target, Target::Ops(ops) if ops.is_empty()) {
+    if matches!(&target, Subject::Ops(ops) if ops.is_empty()) {
         return Err(invalid("a request of several ops names at least one"));
     }
     signers.sort_unstable();
@@ -119,7 +120,16 @@ fn open(
     let choice = choice_key(ctx, &target)?;
     let n = NEXT.get(ctx)?.unwrap_or(1);
     NEXT.put(ctx, &(n + 1));
-    let approval = Approval {
+    if let Subject::Decision(decision) = &target {
+        let origin = from
+            .as_deref()
+            .ok_or_else(|| invalid("give from, the exact original post"))?;
+        decisions::register(ctx, n, origin, decision, &signers)?;
+    }
+    if let Some(from) = from {
+        FROM.put(ctx, &n, &from);
+    }
+    let approval = Request {
         n,
         asker,
         target,
@@ -140,7 +150,7 @@ fn open(
     wait_for_the_vote(ctx, &approval)?;
     keep(ctx, &approval, asker, Told::Itself)?;
     ctx.set_return_data(abi::encode(&n));
-    ctx.ending(Ending::later(&n, address(ctx, n)))?;
+    ctx.ending(Ending::later(&decisions::first(ctx, n)?, address(ctx, n)))?;
     have_it_done(ctx, &approval, ahead)?;
     Ok(n)
 }
@@ -153,10 +163,10 @@ fn address(ctx: &QueryCtx, n: u64) -> Option<String> {
 /// all the same: of every signer where it was to be done once.
 pub(crate) fn ask_again(
     ctx: &ExecCtx,
-    approval: &Approval,
+    approval: &Request,
     account: AccountNumber,
 ) -> Result<(), Error> {
-    let each_answers = matches!(approval.target, Target::Vote { .. });
+    let each_answers = matches!(approval.target, Subject::Vote { .. });
     let asked = |signer: &&AccountNumber| !each_answers || **signer == account;
     for signer in approval.signers.iter().filter(asked) {
         WAITING.insert(ctx, &(*signer, approval.n));
@@ -164,14 +174,21 @@ pub(crate) fn ask_again(
     keep(ctx, approval, approval.asker, Told::Itself)
 }
 
-fn not_done(answer: &Answer) -> bool {
+fn not_done(answer: &Answer<Response>) -> bool {
     match answer.answered {
-        Answered::Declined | Answered::Failed { .. } => true,
-        Answered::Sent | Answered::Applied { .. } | Answered::Ran | Answered::Approved => false,
+        Response::Declined | Response::Failed { .. } => true,
+        Response::Sent
+        | Response::Applied { .. }
+        | Response::Ran
+        | Response::Approved
+        | Response::Decided { .. }
+        | Response::Said { .. }
+        | Response::Wrote { .. }
+        | Response::Cleared => false,
     }
 }
 
-fn end(ctx: &ExecCtx, approval: &Approval, actor: AccountNumber) -> Result<(), Error> {
+fn end(ctx: &ExecCtx, approval: &Request, actor: AccountNumber) -> Result<(), Error> {
     let came = outcome_of(approval);
     let outcome = match &approval.state {
         State::Open | State::Withdrawn => WorkEnd::withdrawn("the request was withdrawn"),
@@ -181,25 +198,27 @@ fn end(ctx: &ExecCtx, approval: &Approval, actor: AccountNumber) -> Result<(), E
         }
         State::Decided { refused: None } | State::Closed => WorkEnd::done(came.unwrap_or_default()),
     };
-    let told = match ctx.awaited(&approval.n)? {
+    let work = decisions::first(ctx, approval.n)?;
+    let told = match ctx.awaited(&work)? {
         true => Told::ItsCall,
         false => Told::Itself,
     };
-    ctx.end(&approval.n, outcome.at(address(ctx, approval.n)))?;
+    ctx.end(&work, outcome.at(address(ctx, approval.n)))?;
+    decisions::earlier(ctx, approval)?;
     keep(ctx, approval, actor, told)
 }
 
 pub(crate) fn ran(ctx: &ExecCtx, n: u64, called: Vec<Called>) -> Result<(), Error> {
-    let (mut approval, signer) = open_to_answer(ctx, n, &Answered::Ran)?;
+    let (mut approval, signer) = open_to_answer(ctx, n, &Response::Ran)?;
     let came_before_the_op = approval.state == State::Open && !CALLED.has(ctx, &n);
     if came_before_the_op && !called.is_empty() {
         CALLED.put(ctx, &n, &called);
     }
-    answer(ctx, &mut approval, signer, Answered::Ran)
+    answer(ctx, &mut approval, signer, Response::Ran)
 }
 
 pub(crate) fn pass_on(ctx: &ExecCtx, n: u64, mut to: Vec<AccountNumber>) -> Result<(), Error> {
-    let (mut approval, signer) = open_to_answer(ctx, n, &Answered::Declined)?;
+    let (mut approval, signer) = open_to_answer(ctx, n, &Response::Declined)?;
     if !approval.target.may_be_passed_on() {
         return Err(invalid(format!(
             "request {n} asks each of its signers for an answer of their own, which nobody gives for another: decline it"
@@ -258,8 +277,8 @@ pub(crate) fn decline(ctx: &ExecCtx, n: u64) -> Result<(), Error> {
     if declined_already(&found(ctx, n)?, ctx.sender_account()?) {
         return Ok(());
     }
-    let (mut approval, signer) = open_to_answer(ctx, n, &Answered::Declined)?;
-    answer(ctx, &mut approval, signer, Answered::Declined)
+    let (mut approval, signer) = open_to_answer(ctx, n, &Response::Declined)?;
+    answer(ctx, &mut approval, signer, Response::Declined)
 }
 
 pub(crate) fn withdraw(ctx: &ExecCtx, n: u64) -> Result<(), Error> {
@@ -298,8 +317,8 @@ pub(crate) fn settle(
         return Err(takes_no_answer_of(ctx, &approval, by)?);
     }
     let answered = match approved {
-        true => Answered::Approved,
-        false => Answered::Declined,
+        true => Response::Approved,
+        false => Response::Declined,
     };
     answer(ctx, &mut approval, by, answered)
 }
@@ -331,7 +350,7 @@ pub(crate) fn voted(ctx: &ExecCtx, role: String, op: Vec<u8>, came: VoteCame) ->
         VoteCame::GoesOn(call) => came_of(
             ctx,
             ctx.sender_account()?,
-            Target::Vote { role, op },
+            Subject::Vote { role, op },
             None,
             Some(call),
         ),
@@ -349,7 +368,7 @@ pub(crate) fn decided(
     came_of(
         ctx,
         ctx.sender_account()?,
-        Target::Vote { role, op },
+        Subject::Vote { role, op },
         refused,
         None,
     )
@@ -357,6 +376,9 @@ pub(crate) fn decided(
 
 /// What came of a vote, as the program at the validators role announces it.
 pub(crate) fn heard(ctx: &ExecCtx, activity: &Announcement) -> Result<(), Error> {
+    if activity.kind == messaging_trait::POSTED_KIND {
+        return decisions::heard(ctx, activity);
+    }
     let validators = ctx.env().role(abi::role::VALIDATORS)?.clone();
     let from_the_vote = match activity.program() {
         Some(program) => ctx.same_program(&program, &validators)?,
@@ -367,7 +389,7 @@ pub(crate) fn heard(ctx: &ExecCtx, activity: &Announcement) -> Result<(), Error>
     }
     let VoteEnd { role, op, came } =
         abi::decode(&activity.event).map_err(|unread| invalid(unread.to_string()))?;
-    let target = |role, op| Target::Vote { role, op };
+    let target = |role, op| Subject::Vote { role, op };
     let actor = || match account_of(ctx, &validators)? {
         Some(account) => Ok(account),
         None => Err(not_found(format!("{validators} has no account"))),
@@ -403,7 +425,7 @@ fn dropped(
     why: String,
     after: Option<Vec<u8>>,
 ) -> Result<(), Error> {
-    let target = Target::Vote { role, op };
+    let target = Subject::Vote { role, op };
     let page = PageRequest { after, limit: None };
     let asked = VOTES.range_of(ctx, &vote_key(ctx, &target), &page)?;
     for (_, n) in &asked.items {
@@ -413,7 +435,7 @@ fn dropped(
         }
     }
     match (asked.next, target) {
-        (Some(after), Target::Vote { role, op }) => {
+        (Some(after), Subject::Vote { role, op }) => {
             let after = Some(after);
             let came = VoteCame::Dropped { why, after };
             again_next_block(ctx, &Op::Voted { role, op, came })
@@ -425,7 +447,7 @@ fn dropped(
 fn came_of(
     ctx: &ExecCtx,
     actor: AccountNumber,
-    target: Target,
+    target: Subject,
     refused: Option<String>,
     goes_on: Option<awaits_role::AwaitedCall>,
 ) -> Result<(), Error> {
@@ -450,7 +472,7 @@ fn came_of(
         }
     }
     match (open.next, target) {
-        (Some(_), Target::Vote { role, op }) => {
+        (Some(_), Subject::Vote { role, op }) => {
             let rest = match goes_on {
                 Some(call) => Op::Voted {
                     role,
@@ -465,26 +487,26 @@ fn came_of(
     }
 }
 
-fn vote_key(ctx: &QueryCtx, target: &Target) -> Vec<u8> {
+fn vote_key(ctx: &QueryCtx, target: &Subject) -> Vec<u8> {
     ctx.sha256(abi::encode(target)).to_vec()
 }
 
-fn wait_for_the_vote(ctx: &ExecCtx, approval: &Approval) -> Result<(), Error> {
-    if let Target::Vote { .. } = &approval.target {
+fn wait_for_the_vote(ctx: &ExecCtx, approval: &Request) -> Result<(), Error> {
+    if let Subject::Vote { .. } = &approval.target {
         VOTES.insert(ctx, &(vote_key(ctx, &approval.target), approval.n));
         hear_the_votes(ctx)?;
     }
     Ok(())
 }
 
-fn forget_the_vote(ctx: &ExecCtx, approval: &Approval) {
-    if let Target::Vote { .. } = &approval.target {
+fn forget_the_vote(ctx: &ExecCtx, approval: &Request) {
+    if let Subject::Vote { .. } = &approval.target {
         VOTES.remove(ctx, &(vote_key(ctx, &approval.target), approval.n));
     }
 }
 
-fn as_now(ctx: &QueryCtx, mut approval: Approval) -> Result<Approval, Error> {
-    if let Target::Choice { program, .. } = &mut approval.target {
+fn as_now(ctx: &QueryCtx, mut approval: Request) -> Result<Request, Error> {
+    if let Subject::Choice { program, .. } = &mut approval.target {
         *program = NAMES.now(ctx, program)?;
     }
     Ok(approval)
@@ -506,7 +528,7 @@ pub(crate) fn index_history_page(
     Ok(walked.next)
 }
 
-pub(crate) fn approval(ctx: &QueryCtx, n: u64) -> Result<Option<Approval>, Error> {
+pub(crate) fn approval(ctx: &QueryCtx, n: u64) -> Result<Option<Request>, Error> {
     let kept = APPROVALS.get(ctx, &n)?;
     kept.map(|kept| as_now(ctx, kept)).transpose()
 }
@@ -515,7 +537,7 @@ pub(crate) fn waiting(
     ctx: &QueryCtx,
     signer: AccountNumber,
     page: &PageRequest,
-) -> Result<PageResponse<Approval>, Error> {
+) -> Result<PageResponse<Request>, Error> {
     let keys = WAITING.range_of(ctx, &signer, page)?;
     rows(ctx, keys)
 }
@@ -596,7 +618,7 @@ pub(crate) fn asked(
     ctx: &QueryCtx,
     by: AccountNumber,
     page: &PageRequest,
-) -> Result<PageResponse<Approval>, Error> {
+) -> Result<PageResponse<Request>, Error> {
     let keys = ASKED.range_of(ctx, &by, page)?;
     rows(ctx, keys)
 }
@@ -605,7 +627,7 @@ pub(crate) fn history(
     ctx: &QueryCtx,
     signer: AccountNumber,
     page: &PageRequest,
-) -> Result<PageResponse<AnsweredRequest>, Error> {
+) -> Result<PageResponse<PastAnswer>, Error> {
     ANSWERED
         .range_of(ctx, &signer, page)?
         .try_map(|listed| answered_request(ctx, listed))
@@ -618,8 +640,13 @@ pub(crate) fn label(ctx: &QueryCtx, path: &[String]) -> Result<Option<String>, E
     Ok(Some(titled(&approval)))
 }
 
-fn titled(approval: &Approval) -> String {
-    format!("Approval {}: {}", approval.n, headline(&approval.why))
+fn titled(approval: &Request) -> String {
+    let kind = if matches!(approval.target, Subject::Decision(_)) {
+        "Decision"
+    } else {
+        "Approval"
+    };
+    format!("{kind} {}: {}", approval.n, headline(&approval.why))
 }
 
 pub(crate) fn came_from(ctx: &QueryCtx, path: &[String]) -> Result<Option<String>, Error> {
@@ -634,7 +661,8 @@ pub(crate) fn preview(ctx: &QueryCtx, path: &[String]) -> Result<Option<Preview>
         return Ok(None);
     };
     let body = match &approval.target {
-        Target::Ops(ops) => PreviewBody::Words(several(ops)),
+        Subject::Decision(d) => PreviewBody::Words(decisions::words(d)),
+        Subject::Ops(ops) => PreviewBody::Words(several(ops)),
         one => {
             let (program, payload) = sent_op(ctx, one, approval.height)?;
             PreviewBody::Op { program, payload }
@@ -651,12 +679,19 @@ pub(crate) fn preview(ctx: &QueryCtx, path: &[String]) -> Result<Option<Preview>
     }))
 }
 
+fn following(ctx: &QueryCtx, path: &[String]) -> Result<Option<Request>, Error> {
+    let Some(n) = numbered(path) else {
+        return Ok(None);
+    };
+    approval(ctx, decisions::current(ctx, n)?)
+}
+
 pub(crate) fn status(ctx: &QueryCtx, path: &[String]) -> Result<Option<LinkStatus>, Error> {
-    Ok(linked(ctx, path)?.as_ref().and_then(ended_as))
+    Ok(following(ctx, path)?.as_ref().and_then(ended_as))
 }
 
 pub(crate) fn stands(ctx: &QueryCtx, path: &[String]) -> Result<Option<Standing>, Error> {
-    let Some(approval) = linked(ctx, path)? else {
+    let Some(approval) = following(ctx, path)? else {
         return Ok(None);
     };
     let Some(since) = MOVED.get(ctx, &approval.n)? else {
@@ -675,7 +710,7 @@ pub(crate) fn stands(ctx: &QueryCtx, path: &[String]) -> Result<Option<Standing>
     Ok(Some(Standing { stage, since }))
 }
 
-fn ended_as(approval: &Approval) -> Option<LinkStatus> {
+fn ended_as(approval: &Request) -> Option<LinkStatus> {
     let status = |word: &str, tone| {
         Some(LinkStatus {
             word: word.to_owned(),
@@ -688,15 +723,25 @@ fn ended_as(approval: &Approval) -> Option<LinkStatus> {
         (State::Withdrawn, _, _) => status(ended::WITHDRAWN, Tone::Quiet),
         (State::Decided { refused: None }, _, _) => status(ended::APPROVED, Tone::Good),
         (State::Decided { refused: Some(_) }, _, _) => status(ended::REFUSED, Tone::Danger),
-        (State::Closed, Target::Vote { .. }, _) => status(ended::ANSWERED, Tone::Quiet),
-        (State::Closed, _, Some(Answered::Declined)) => status(ended::DECLINED, Tone::Danger),
-        (State::Closed, _, Some(Answered::Failed { .. })) => status(ended::REFUSED, Tone::Danger),
-        (State::Closed, _, Some(Answered::Applied { .. })) => status(ended::DONE, Tone::Good),
+        (State::Closed, Subject::Decision(d), answer) => {
+            let word = d.status(answer);
+            let tone = if matches!(answer,Some(Response::Decided{yes}) if yes.len()==d.points.len())
+            {
+                Tone::Good
+            } else {
+                Tone::Quiet
+            };
+            status(&word, tone)
+        }
+        (State::Closed, Subject::Vote { .. }, _) => status(ended::ANSWERED, Tone::Quiet),
+        (State::Closed, _, Some(Response::Declined)) => status(ended::DECLINED, Tone::Danger),
+        (State::Closed, _, Some(Response::Failed { .. })) => status(ended::REFUSED, Tone::Danger),
+        (State::Closed, _, Some(Response::Applied { .. })) => status(ended::DONE, Tone::Good),
         (State::Closed, _, _) => status(ended::APPROVED, Tone::Good),
     }
 }
 
-fn still_to_answer(ctx: &QueryCtx, approval: &Approval) -> Vec<AccountNumber> {
+fn still_to_answer(ctx: &QueryCtx, approval: &Request) -> Vec<AccountNumber> {
     let signers = approval.signers.iter().copied();
     signers
         .filter(|signer| WAITING.has(ctx, &(*signer, approval.n)))
@@ -753,16 +798,29 @@ fn own(ctx: &QueryCtx, op: &Op) -> ProgramOp {
 /// the yes to this one: it goes first, so that one refused or taken back leaves the request as it was.
 fn answers(
     ctx: &QueryCtx,
-    approval: &Approval,
+    approval: &Request,
     reader: AccountNumber,
 ) -> Result<Vec<LinkAction>, Error> {
     let n = approval.n;
     let declined = own(ctx, &Op::Decline { n });
     let (approves, declines) = match &approval.target {
-        Target::Choice { program, .. } if ctx.root(program.clone()).is_none() => {
+        Subject::Decision(d) => {
+            let Some(point) = d.quick() else {
+                return Ok(Vec::new());
+            };
+            let pick = |yes| {
+                let op = Op::AnswerDecision {
+                    n,
+                    answer: DecisionAnswer::single(yes),
+                };
+                action(&point.side(yes).says, vec![sent(own(ctx, &op))])
+            };
+            return Ok(vec![pick(true), pick(false)]);
+        }
+        Subject::Choice { program, .. } if ctx.root(program.clone()).is_none() => {
             return Ok(vec![action(DECLINE, vec![sent(declined)])]);
         }
-        Target::Choice {
+        Subject::Choice {
             program,
             approve,
             decline,
@@ -774,7 +832,7 @@ fn answers(
             };
             (vec![theirs(approve)], theirs(decline))
         }
-        Target::Ops(ops) => {
+        Subject::Ops(ops) => {
             let ran = own(ctx, &Op::Ran { n });
             (ops.iter().cloned().chain([ran]).collect(), declined)
         }
@@ -785,7 +843,7 @@ fn answers(
         }
     };
     let sends = |ops: Vec<ProgramOp>| match &approval.target {
-        Target::Ops(_) => {
+        Subject::Ops(_) => {
             let (program, op) = as_one(ops);
             vec![LinkOp { program, op }]
         }
@@ -803,11 +861,11 @@ fn answers(
     Ok(answers)
 }
 
-pub(crate) fn found(ctx: &QueryCtx, n: u64) -> Result<Approval, Error> {
+pub(crate) fn found(ctx: &QueryCtx, n: u64) -> Result<Request, Error> {
     approval(ctx, n)?.ok_or_else(|| not_found(format!("no approval request {n}")))
 }
 
-fn linked(ctx: &QueryCtx, path: &[String]) -> Result<Option<Approval>, Error> {
+fn linked(ctx: &QueryCtx, path: &[String]) -> Result<Option<Request>, Error> {
     match numbered(path) {
         Some(n) => approval(ctx, n),
         None => Ok(None),
@@ -816,7 +874,7 @@ fn linked(ctx: &QueryCtx, path: &[String]) -> Result<Option<Approval>, Error> {
 
 pub(crate) fn ends(ctx: &QueryCtx, path: &[String]) -> Result<Option<WaitEnd>, Error> {
     let spelled_as_announced = numbered(path).is_some_and(|n| [n.to_string()] == *path);
-    let Some(approval) = linked(ctx, path)?.filter(|_| spelled_as_announced) else {
+    let Some(approval) = following(ctx, path)?.filter(|_| spelled_as_announced) else {
         return Ok(None);
     };
     Ok(Some(match approval.state {
@@ -827,8 +885,12 @@ pub(crate) fn ends(ctx: &QueryCtx, path: &[String]) -> Result<Option<WaitEnd>, E
     }))
 }
 
-pub(crate) fn how_it_stands(approval: &Approval) -> String {
-    format!("request {} is {}", approval.n, standing(approval))
+pub(crate) fn how_it_stands(approval: &Request) -> String {
+    let ordinary = || format!("request {} is {}", approval.n, standing(approval));
+    match approval.target {
+        Subject::Decision(_) => outcome_of(approval).unwrap_or_else(ordinary),
+        _ => ordinary(),
+    }
 }
 
 fn numbered(path: &[String]) -> Option<u64> {
@@ -838,7 +900,7 @@ fn numbered(path: &[String]) -> Option<u64> {
     number.parse().ok()
 }
 
-fn may_answer(ctx: &QueryCtx, approval: &Approval, account: AccountNumber) -> bool {
+fn may_answer(ctx: &QueryCtx, approval: &Request, account: AccountNumber) -> bool {
     let asked = approval.signers.contains(&account);
     let answered = approval.answers.iter().any(|answer| answer.by == account);
     match approval.state {
@@ -848,32 +910,32 @@ fn may_answer(ctx: &QueryCtx, approval: &Approval, account: AccountNumber) -> bo
 }
 
 /// What a request that was asked of nobody and isn't over refuses.
-fn being_done(approval: &Approval) -> Error {
+fn being_done(approval: &Request) -> Error {
     wrong_state(format!(
         "request {} waits for nobody's answer: its signer agreed ahead to what account {} asks, and it is being done",
         approval.n, approval.asker
     ))
 }
 
-fn still_takes(state: &State, answered: &Answered) -> bool {
+fn still_takes(state: &State, answered: &Response) -> bool {
     match state {
         State::Open => true,
-        State::Decided { .. } => *answered == Answered::Ran,
+        State::Decided { .. } => *answered == Response::Ran,
         State::Closed | State::Withdrawn => false,
     }
 }
 
-fn declined_already(approval: &Approval, signer: AccountNumber) -> bool {
-    let each_answers = matches!(approval.target, Target::Vote { .. });
+fn declined_already(approval: &Request, signer: AccountNumber) -> bool {
+    let each_answers = matches!(approval.target, Subject::Vote { .. });
     let mut declined = approval
         .answers
         .iter()
-        .filter(|answer| answer.answered == Answered::Declined);
+        .filter(|answer| answer.answered == Response::Declined);
     let counts = declined.any(|answer| !each_answers || answer.by == signer);
     counts && approval.signers.contains(&signer)
 }
 
-fn over(approval: &Approval) -> Error {
+fn over(approval: &Request) -> Error {
     let how = match (&approval.state, approval.answers.last()) {
         (State::Withdrawn, _) => format!("account {}, who asked it, took it back", approval.asker),
         (State::Closed, Some(last)) => {
@@ -886,7 +948,7 @@ fn over(approval: &Approval) -> Error {
 
 fn takes_no_answer_of(
     ctx: &QueryCtx,
-    approval: &Approval,
+    approval: &Request,
     account: AccountNumber,
 ) -> Result<Error, Error> {
     let n = approval.n;
@@ -902,7 +964,7 @@ fn takes_no_answer_of(
         (None, Some(pass)) => wrong_state(passed_it_on(n, pass)),
         (None, None) if approval.signers.contains(&account) => being_done(approval),
         (None, None) => unauthorized(format!(
-            "account {account} is no signer of request {n}: Approval names whose answer it takes"
+            "account {account} is no signer of request {n}: Request names whose answer it takes"
         )),
     })
 }
@@ -910,9 +972,14 @@ fn takes_no_answer_of(
 fn open_to_answer(
     ctx: &ExecCtx,
     n: u64,
-    answered: &Answered,
-) -> Result<(Approval, AccountNumber), Error> {
+    answered: &Response,
+) -> Result<(Request, AccountNumber), Error> {
     let approval = found(ctx, n)?;
+    if matches!(approval.target, Subject::Decision(_)) {
+        return Err(invalid(format!(
+            "answer decision {n} with answer_decision, not an approval, decline or handover"
+        )));
+    }
     let signer = ctx.sender_account()?;
     if !still_takes(&approval.state, answered) {
         return Err(over(&approval));
@@ -930,21 +997,21 @@ fn open_to_answer(
 
 fn settled_by<'a>(
     ctx: &QueryCtx,
-    target: &'a Target,
-    answered: &Answered,
+    target: &'a Subject,
+    answered: &Response,
 ) -> Option<&'a ProgramId> {
-    let Target::Choice { program, .. } = target else {
+    let Subject::Choice { program, .. } = target else {
         return None;
     };
     let nobody_settles_it = ctx.root(program.clone()).is_none();
     match (answered, nobody_settles_it) {
-        (Answered::Declined, true) => None,
+        (Response::Declined, true) => None,
         _ => Some(program),
     }
 }
 
-fn choice_key(ctx: &ExecCtx, target: &Target) -> Result<Option<(ProgramId, String)>, Error> {
-    let Target::Choice { program, key, .. } = target else {
+fn choice_key(ctx: &ExecCtx, target: &Subject) -> Result<Option<(ProgramId, String)>, Error> {
+    let Subject::Choice { program, key, .. } = target else {
         return Ok(None);
     };
     let asked_by_it = matches!(&ctx.env().origin, Origin::Program(sender) if sender == program);
@@ -962,7 +1029,7 @@ fn choice_key(ctx: &ExecCtx, target: &Target) -> Result<Option<(ProgramId, Strin
     Ok(Some(held))
 }
 
-fn open_choice(ctx: &ExecCtx, key: String) -> Result<Option<Approval>, Error> {
+fn open_choice(ctx: &ExecCtx, key: String) -> Result<Option<Request>, Error> {
     let Origin::Program(program) = &ctx.env().origin else {
         return Err(unauthorized(
             "only the program that asked a choice settles it",
@@ -984,12 +1051,14 @@ pub(crate) fn choice(
 
 pub(crate) fn sent_op(
     ctx: &QueryCtx,
-    target: &Target,
+    target: &Subject,
     asked_at: u64,
 ) -> Result<(ProgramId, Vec<u8>), Error> {
-    target.sent(asked_at, || -> Result<ProgramId, Error> {
-        Ok(ctx.env().role(abi::role::VALIDATORS)?.clone())
-    })
+    target
+        .sent(asked_at, || -> Result<ProgramId, Error> {
+            Ok(ctx.env().role(abi::role::VALIDATORS)?.clone())
+        })?
+        .ok_or_else(|| invalid("a decision sends no op"))
 }
 
 fn several(ops: &[ProgramOp]) -> String {
@@ -1005,9 +1074,9 @@ fn several(ops: &[ProgramOp]) -> String {
 
 pub(crate) fn answer(
     ctx: &ExecCtx,
-    approval: &mut Approval,
+    approval: &mut Request,
     by: AccountNumber,
-    answered: Answered,
+    answered: Response,
 ) -> Result<(), Error> {
     let height = ctx.env().height;
     approval.answers.push(Answer {
@@ -1019,13 +1088,13 @@ pub(crate) fn answer(
     let every_signer_answered = approval.answers.len() == approval.signers.len();
     let closes = match (&approval.state, &approval.target) {
         (State::Decided { .. }, _) => false,
-        (_, Target::Op { .. }) => true,
-        (_, Target::Ops(_)) => true,
-        (_, Target::Choice { .. }) => true,
-        (_, Target::Vote { .. }) => every_signer_answered,
+        (_, Subject::Op { .. }) => true,
+        (_, Subject::Ops(_)) => true,
+        (_, Subject::Choice { .. } | Subject::Decision(_)) => true,
+        (_, Subject::Vote { .. }) => every_signer_answered,
     };
     let waits_for_the_vote = match approval.target {
-        Target::Vote { .. } => !approval.answers.iter().any(not_done),
+        Subject::Vote { .. } => !approval.answers.iter().any(not_done),
         _ => false,
     };
     match closes {
@@ -1048,7 +1117,7 @@ fn newest_answer_first(by: AccountNumber, height: u64, n: u64) -> (AccountNumber
 fn answered_request(
     ctx: &QueryCtx,
     listed: (AccountNumber, u64, u64),
-) -> Result<AnsweredRequest, Error> {
+) -> Result<PastAnswer, Error> {
     let (by, newest_answer_first, newest_request_first) = listed;
     let height = u64::MAX - newest_answer_first;
     let n = u64::MAX - newest_request_first;
@@ -1061,7 +1130,7 @@ fn answered_request(
         .into_iter()
         .find(|answer| answer.by == by && answer.height == height)
         .ok_or_else(|| unlisted("lists an answer its request does not hold"))?;
-    Ok(AnsweredRequest {
+    Ok(PastAnswer {
         n,
         asker: approval.asker,
         why: approval.why,
@@ -1070,11 +1139,12 @@ fn answered_request(
     })
 }
 
-fn stop_waiting(ctx: &ExecCtx, approval: &Approval) -> Result<(), Error> {
+pub(crate) fn stop_waiting(ctx: &ExecCtx, approval: &Request) -> Result<(), Error> {
+    decisions::forget(ctx, approval)?;
     for signer in &approval.signers {
         WAITING.remove(ctx, &(*signer, approval.n));
     }
-    if let Target::Choice { program, key, .. } = &approval.target {
+    if let Subject::Choice { program, key, .. } = &approval.target {
         CHOICES.remove(ctx, &(NAMES.stored(ctx, program)?, key.clone()));
     }
     Ok(())
@@ -1089,7 +1159,7 @@ enum Told {
     Itself,
 }
 
-fn keep(ctx: &ExecCtx, approval: &Approval, actor: AccountNumber, told: Told) -> Result<(), Error> {
+fn keep(ctx: &ExecCtx, approval: &Request, actor: AccountNumber, told: Told) -> Result<(), Error> {
     let before = APPROVALS.get(ctx, &approval.n)?;
     APPROVALS.put(ctx, &approval.n, approval);
     MOVED.put(ctx, &approval.n, &ctx.env().time);
@@ -1120,14 +1190,14 @@ fn keep(ctx: &ExecCtx, approval: &Approval, actor: AccountNumber, told: Told) ->
 }
 
 /// A relation that stands is told once: an outcome that changed is withdrawn first, then told.
-fn told_another_outcome(before: Option<&Approval>, now: &Approval) -> bool {
+fn told_another_outcome(before: Option<&Request>, now: &Request) -> bool {
     match (before.and_then(outcome_of), outcome_of(now)) {
         (Some(told), Some(outcome)) => told != outcome,
         _ => false,
     }
 }
 
-fn relations(ctx: &QueryCtx, approval: &Approval) -> Vec<Relation> {
+fn relations(ctx: &QueryCtx, approval: &Request) -> Vec<Relation> {
     let relation = |recipient, reason| Relation {
         recipient,
         reason,
@@ -1135,6 +1205,7 @@ fn relations(ctx: &QueryCtx, approval: &Approval) -> Vec<Relation> {
     };
     let still_to_answer = still_to_answer(ctx, approval)
         .into_iter()
+        .filter(|_| !matches!(approval.target, Subject::Decision(_)))
         .map(|signer| relation(signer, Reason::Mention));
     let outcome = outcome_of(approval).map(|outcome| Relation {
         recipient: approval.asker,
@@ -1172,8 +1243,8 @@ pub(crate) fn words(ctx: &QueryCtx, change: &Change) -> Result<Option<Words>, Er
         (Reason::Result, _, Some(last)) => {
             let by = ctx.called(last.by)?;
             match &last.answered {
-                Answered::Applied { .. } => (format!("What you asked {by} for is done"), ask),
-                Answered::Failed { why } => {
+                Response::Applied { .. } => (format!("What you asked {by} for is done"), ask),
+                Response::Failed { why } => {
                     (format!("What you asked {by} for was refused"), why.clone())
                 }
                 answered => (
@@ -1197,17 +1268,27 @@ pub(crate) fn words(ctx: &QueryCtx, change: &Change) -> Result<Option<Words>, Er
 const NOTHING_LEFT_TO_SEND: &str = ": they sent the op themselves and recorded that it applied, so it is done and there is nothing left for you to send";
 const DONE_ALREADY: &str = ": it was done as them, so there is nothing left for you to send";
 
-fn outcome_of(approval: &Approval) -> Option<String> {
-    let is_vote = matches!(approval.target, Target::Vote { .. });
+fn outcome_of(approval: &Request) -> Option<String> {
+    if let Subject::Decision(d) = &approval.target {
+        let answer = approval.answers.last()?;
+        return Some(format!(
+            "decision {} ({}), account {}: {}",
+            approval.n,
+            approval.why,
+            answer.by,
+            d.outcome(&answer.answered)
+        ));
+    }
+    let is_vote = matches!(approval.target, Subject::Vote { .. });
     let each = || {
         let answers = approval.answers.iter();
         let each = answers.map(|given| {
             let by = given.by;
             let said = format!("{} by {by}", outcome_word(&given.answered));
             match &given.answered {
-                Answered::Ran if !is_vote => format!("{said}{NOTHING_LEFT_TO_SEND}"),
-                Answered::Applied { .. } if !is_vote => format!("{said}{DONE_ALREADY}"),
-                Answered::Failed { why } => format!("{said}: {why}"),
+                Response::Ran if !is_vote => format!("{said}{NOTHING_LEFT_TO_SEND}"),
+                Response::Applied { .. } if !is_vote => format!("{said}{DONE_ALREADY}"),
+                Response::Failed { why } => format!("{said}: {why}"),
                 _ => said,
             }
         });
@@ -1227,19 +1308,22 @@ fn passed(refused: &Option<String>) -> String {
     }
 }
 
-fn outcome_word(answered: &Answered) -> String {
+fn outcome_word(answered: &Response) -> String {
     match answered {
-        Answered::Sent => "sent",
-        Answered::Applied { .. } => "agreed to ahead",
-        Answered::Failed { .. } => "agreed to ahead, and refused as it was sent,",
-        Answered::Declined => "declined",
-        Answered::Ran => "ran",
-        Answered::Approved => "approved",
+        Response::Sent => "sent",
+        Response::Applied { .. } => "agreed to ahead",
+        Response::Failed { .. } => "agreed to ahead, and refused as it was sent,",
+        Response::Declined => "declined",
+        Response::Ran => "ran",
+        Response::Approved => "approved",
+        Response::Decided { .. } => "decided",
+        Response::Wrote { .. } | Response::Said { .. } => "answered",
+        Response::Cleared => "cleared",
     }
     .to_owned()
 }
 
-fn standing(approval: &Approval) -> String {
+fn standing(approval: &Request) -> String {
     let last = approval.answers.last();
     match (&approval.state, last) {
         (State::Withdrawn, _) => "withdrawn".to_owned(),
@@ -1247,19 +1331,23 @@ fn standing(approval: &Approval) -> String {
         (State::Decided { refused }, _) => passed(refused),
         (State::Closed, None) => "closed".to_owned(),
         (State::Closed, Some(answer)) => match &answer.answered {
-            Answered::Sent => format!("approved by account {}, its op not yet answered", answer.by),
-            Answered::Applied { .. } => {
+            Response::Sent => format!("approved by account {}, its op not yet answered", answer.by),
+            Response::Applied { .. } => {
                 format!("done as account {}, who agreed to it ahead", answer.by)
             }
-            Answered::Failed { why } => {
+            Response::Failed { why } => {
                 format!(
                     "agreed to ahead by account {}, and refused: {why}",
                     answer.by
                 )
             }
-            Answered::Declined => format!("declined by account {}", answer.by),
-            Answered::Ran => format!("run by account {}", answer.by),
-            Answered::Approved => format!("approved by account {}", answer.by),
+            Response::Declined => format!("declined by account {}", answer.by),
+            Response::Ran => format!("run by account {}", answer.by),
+            Response::Approved => format!("approved by account {}", answer.by),
+            Response::Decided { .. }
+            | Response::Said { .. }
+            | Response::Wrote { .. }
+            | Response::Cleared => outcome_of(approval).unwrap_or_default(),
         },
     }
 }
@@ -1267,7 +1355,7 @@ fn standing(approval: &Approval) -> String {
 fn rows(
     ctx: &QueryCtx,
     keys: PageResponse<(AccountNumber, u64)>,
-) -> Result<PageResponse<Approval>, Error> {
+) -> Result<PageResponse<Request>, Error> {
     let mut items = Vec::with_capacity(keys.items.len());
     for (_, n) in &keys.items {
         items.extend(approval(ctx, *n)?);

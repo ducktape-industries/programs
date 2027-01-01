@@ -7644,10 +7644,6 @@
                 "bool"
               ],
               [
-                "wr/",
-                "Recommendation"
-              ],
-              [
                 "wc/",
                 "()"
               ],
@@ -8839,6 +8835,14 @@
               ],
               [
                 "how far the first shelving came let go",
+                "()"
+              ],
+              [
+                "old recommendations let go",
+                "()"
+              ],
+              [
+                "people decide in approvals, tasks wait for the decision",
                 "()"
               ]
             ]

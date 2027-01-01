@@ -643,7 +643,7 @@ fn a_glance_counts_what_waits_on_whoever_reads_it_and_not_what_is_kept_from_them
         send(&host, ORTHORY, open(ORTHORY, ORTHORY)).unwrap();
         let waits = Op::Await {
             task,
-            link: crate::tests::MESSAGE.into(),
+            link: crate::tests::PAGE_TALK.into(),
             awaited: Some(TECH),
         };
         let env = MockHost::env(PROGRAM).signed(key(ORTHORY), Some(ORTHORY));
@@ -662,7 +662,8 @@ fn a_glance_counts_what_waits_on_whoever_reads_it_and_not_what_is_kept_from_them
 }
 
 #[test]
-fn an_answer_recommended_on_a_kept_task_is_written_and_read_by_its_owner_alone() {
+#[allow(deprecated)]
+fn a_kept_task_cannot_turn_a_message_into_a_decision_either() {
     let host = host_that_links();
     send(&host, ORTHORY, open(ORTHORY, ORTHORY)).unwrap();
     let as_one_that_links = |account: u64, op: Op| {
@@ -675,7 +676,7 @@ fn an_answer_recommended_on_a_kept_task_is_written_and_read_by_its_owner_alone()
         link: link.into(),
         awaited: Some(ORTHORY),
     };
-    as_one_that_links(ORTHORY, waits).unwrap();
+    assert!(as_one_that_links(ORTHORY, waits).is_err());
     let recommend = || Op::Recommend {
         task: 1,
         link: link.into(),
@@ -687,7 +688,7 @@ fn an_answer_recommended_on_a_kept_task_is_written_and_read_by_its_owner_alone()
         over: None,
     };
     assert!(as_one_that_links(TECH, recommend()).is_err());
-    as_one_that_links(ORTHORY, recommend()).unwrap();
+    assert!(as_one_that_links(ORTHORY, recommend()).is_err());
     let told = |account: u64| {
         let asked = Query::Recommendations {
             tasks: vec![1],
@@ -698,7 +699,7 @@ fn an_answer_recommended_on_a_kept_task_is_written_and_read_by_its_owner_alone()
         };
         listed.items.len()
     };
-    assert_eq!((told(ORTHORY), told(TECH)), (1, 0));
+    assert_eq!((told(ORTHORY), told(TECH)), (0, 0));
 }
 
 #[test]

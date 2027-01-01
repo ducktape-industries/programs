@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::rc::Rc;
 
-use approvals_contract::{Answered, headline};
+use approvals_contract::{Response, headline};
 use view::accesskit::AriaCurrent;
 use view::accounts::Names;
 use view::design::{Ladder, Nav, Page, Presses, Rows, Stand, Tone, space};
@@ -444,6 +444,7 @@ fn waiting_list(
             },
         );
         let row = Presses::of(n.to_string());
+        let ticks = ticks && waiting.asked[group.first()].asks.decision().is_none();
         let row = match (ticks, view.answering.is_sending()) {
             (false, _) => row,
             (true, true) => row.idle(),
@@ -501,7 +502,7 @@ fn waiting_row(
     let first = &waiting.asked[group.first()];
     let numbers = numbers_of(waiting, group);
     let n = first.n;
-    let tick = waiting.takes_ticks().then(|| {
+    let tick = (first.asks.decision().is_none() && waiting.takes_ticks()).then(|| {
         let on = numbers.iter().all(|n| view.answering.is_ticked(*n));
         let label = words::tick(numbers.len(), headline(&group.why));
         let id = format!("approval-tick-{n}");
@@ -613,6 +614,7 @@ fn two_lines(words: Div, ladder: &Ladder) -> Div {
 
 fn acts(names: &Names, asks: &Asks, but: Option<usize>) -> String {
     match asks {
+        Asks::Decision(_) => say!(decision).to_owned(),
         Asks::One(said) => words::said_line(names, said, but),
         Asks::Several { ops, .. } => words::operations(ops.len()),
     }
@@ -659,6 +661,12 @@ impl Does {
 fn does(names: &Names, waiting: &Waiting, group: &Group) -> Vec<Does> {
     let first = &waiting.asked[group.first()];
     match (&*first.asks, group.varies) {
+        (Asks::Decision(d), _) => d
+            .points
+            .first()
+            .map(|p| Does::of(None, p.today.clone()))
+            .into_iter()
+            .collect(),
         (Asks::One(said), None) => {
             let vote = said.vote().map(|_| (ui::VOTE, say!(your_vote).to_owned()));
             vec![Does::of(vote, words::said_line(names, said, None))]
@@ -697,7 +705,7 @@ const OPS_IN_A_ROW: usize = 2;
 fn value(names: &Names, asks: &Asks, varies: usize) -> String {
     match asks {
         Asks::One(said) => ui::varying_words(names, said, varies),
-        Asks::Several { .. } => String::new(),
+        Asks::Decision(_) | Asks::Several { .. } => String::new(),
     }
 }
 
@@ -805,6 +813,7 @@ fn answered_row(
     let answer_id = format!("approval-answer-{n}-at-{height}");
     let answer = design::status(answer_id, word.clone(), tone, theme).text_type(ladder.secondary);
     let does = match (&*first.asked.asks, group.varies) {
+        (Asks::Decision(d), _) => crate::decision::outcome(d, &first.answered),
         (Asks::One(_), Some(varies)) => {
             let each = group
                 .members
@@ -816,7 +825,7 @@ fn answered_row(
     };
     let when = words::answered_when(&first.answered, first.at.map(design::clock).as_deref());
     let does = match &first.answered {
-        Answered::Failed { why } => format!("{does} · {why}"),
+        Response::Failed { why } => format!("{does} · {why}"),
         _ => does,
     };
     let open = view.screen.request();

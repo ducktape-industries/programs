@@ -8,6 +8,17 @@
       }
     ],
     [
+      "(Address, Option<u64>)",
+      {
+        "tuple": {
+          "elements": [
+            "Address",
+            "Option<u64>"
+          ]
+        }
+      }
+    ],
+    [
       "(Vec<String>, Option<Open<Glance>>)",
       {
         "tuple": {
@@ -63,7 +74,26 @@
       }
     ],
     [
-      "Answer",
+      "Address",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "resource",
+                "Resource"
+              ],
+              [
+                "anchor",
+                "Vec<Part>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Answer<Answered>",
       {
         "struct": {
           "fields": {
@@ -79,6 +109,29 @@
               [
                 "answered",
                 "Answered"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Answer<Response>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "answered",
+                "Response"
               ]
             ]
           }
@@ -126,7 +179,7 @@
       }
     ],
     [
-      "AnsweredRequest",
+      "AnsweredRequest<Answered>",
       {
         "struct": {
           "fields": {
@@ -150,6 +203,37 @@
               [
                 "answered",
                 "Answered"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "AnsweredRequest<Response>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "asker",
+                "u64"
+              ],
+              [
+                "why",
+                "String"
+              ],
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "answered",
+                "Response"
               ]
             ]
           }
@@ -219,7 +303,50 @@
       }
     ],
     [
-      "Approval",
+      "Approval<Subject, Response>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "asker",
+                "u64"
+              ],
+              [
+                "target",
+                "Subject"
+              ],
+              [
+                "why",
+                "String"
+              ],
+              [
+                "signers",
+                "Vec<u64>"
+              ],
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "state",
+                "State"
+              ],
+              [
+                "answers",
+                "Vec<Answer<Response>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Approval<Target, Answered>",
       {
         "struct": {
           "fields": {
@@ -254,7 +381,7 @@
               ],
               [
                 "answers",
-                "Vec<Answer>"
+                "Vec<Answer<Answered>>"
               ]
             ]
           }
@@ -341,6 +468,111 @@
               [
                 "name",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Decision",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "about",
+                "String"
+              ],
+              [
+                "points",
+                "Vec<Point>"
+              ],
+              [
+                "instead_of",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "DecisionAnswer",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Points",
+              "DecisionAnswer__Points"
+            ],
+            [
+              1,
+              "Words",
+              "DecisionAnswer__Words"
+            ],
+            [
+              2,
+              "Cleared",
+              "DecisionAnswer__Cleared"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "DecisionAnswer__Cleared",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "DecisionAnswer__Points",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "yes",
+                "Vec<u32>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "DecisionAnswer__Words",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "text",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "DecisionContext",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "next",
+                "Option<u64>"
+              ],
+              [
+                "work",
+                "Option<String>"
               ]
             ]
           }
@@ -1518,11 +1750,69 @@
               "Op__RanAs"
             ],
             [
+              14,
+              "AskDecision",
+              "Op__AskDecision"
+            ],
+            [
+              15,
+              "AnswerDecision",
+              "Op__AnswerDecision"
+            ],
+            [
+              16,
+              "AnsweredAt",
+              "Op__AnsweredAt"
+            ],
+            [
+              17,
+              "TellEarlier",
+              "Op__TellEarlier"
+            ],
+            [
               255,
               "ByTrait",
               "TraitsByName"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Op__AnswerDecision",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "answer",
+                "DecisionAnswer"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__AnsweredAt",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "at",
+                "String"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -1543,6 +1833,33 @@
               [
                 "signers",
                 "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__AskDecision",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "asks",
+                "String"
+              ],
+              [
+                "decision",
+                "Decision"
+              ],
+              [
+                "signers",
+                "Vec<u64>"
+              ],
+              [
+                "from",
+                "String"
               ]
             ]
           }
@@ -1699,6 +2016,21 @@
       }
     ],
     [
+      "Op__TellEarlier",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "n",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Voted",
       {
         "struct": {
@@ -1748,6 +2080,32 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Open<AnsweredRequest<Response>>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Approval<Subject, Response>>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
         }
       }
     ],
@@ -1870,7 +2228,7 @@
       }
     ],
     [
-      "Option<Approval>",
+      "Option<Approval<Target, Answered>>",
       {
         "enum": {
           "tag_width": 1,
@@ -1883,7 +2241,7 @@
             [
               1,
               "Some",
-              "Approval"
+              "Approval<Target, Answered>"
             ]
           ]
         }
@@ -1964,6 +2322,26 @@
               1,
               "Some",
               "NoticeWords"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Open<Approval<Subject, Response>>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<Approval<Subject, Response>>"
             ]
           ]
         }
@@ -2361,7 +2739,7 @@
       }
     ],
     [
-      "PageResponse<AnsweredRequest>",
+      "PageResponse<AnsweredRequest<Answered>>",
       {
         "struct": {
           "fields": {
@@ -2372,7 +2750,7 @@
               ],
               [
                 "items",
-                "Vec<AnsweredRequest>"
+                "Vec<AnsweredRequest<Answered>>"
               ],
               [
                 "next",
@@ -2384,7 +2762,7 @@
       }
     ],
     [
-      "PageResponse<Approval>",
+      "PageResponse<Approval<Target, Answered>>",
       {
         "struct": {
           "fields": {
@@ -2395,7 +2773,45 @@
               ],
               [
                 "items",
-                "Vec<Approval>"
+                "Vec<Approval<Target, Answered>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageRows<Open<AnsweredRequest<Response>>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<Open<AnsweredRequest<Response>>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageRows<Open<Approval<Subject, Response>>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<Open<Approval<Subject, Response>>>"
               ],
               [
                 "next",
@@ -3726,6 +4142,25 @@
       }
     ],
     [
+      "Part",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "id",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PassedOn",
       {
         "struct": {
@@ -3742,6 +4177,76 @@
               [
                 "to",
                 "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Picture",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "String"
+              ],
+              [
+                "snapshot",
+                "[u8; 32]"
+              ],
+              [
+                "alt",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Point",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "asks",
+                "Option<String>"
+              ],
+              [
+                "today",
+                "String"
+              ],
+              [
+                "yes",
+                "Side"
+              ],
+              [
+                "no",
+                "Side"
+              ],
+              [
+                "costs",
+                "Option<String>"
+              ],
+              [
+                "undo",
+                "Undo"
+              ],
+              [
+                "recommends_yes",
+                "bool"
+              ],
+              [
+                "why",
+                "String"
+              ],
+              [
+                "pictures",
+                "Vec<Picture>"
               ]
             ]
           }
@@ -4018,8 +4523,47 @@
               17,
               "LinkEnds",
               "Query__LinkEnds"
+            ],
+            [
+              18,
+              "DecisionContext",
+              "Query__DecisionContext"
+            ],
+            [
+              19,
+              "Request",
+              "Query__Request"
+            ],
+            [
+              20,
+              "Answers",
+              "Query__Answers"
+            ],
+            [
+              21,
+              "SentBy",
+              "Query__SentBy"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Query__Answers",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "signer",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -4082,6 +4626,21 @@
               [
                 "key",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__DecisionContext",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "n",
+                "u64"
               ]
             ]
           }
@@ -4252,6 +4811,40 @@
       }
     ],
     [
+      "Query__Request",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "n",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__SentBy",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__Waiting",
       {
         "struct": {
@@ -4394,8 +4987,40 @@
               16,
               "LinkEnds",
               "Reply__LinkEnds"
+            ],
+            [
+              17,
+              "Context",
+              "Reply__Context"
+            ],
+            [
+              18,
+              "Request",
+              "Reply__Request"
+            ],
+            [
+              19,
+              "Answers",
+              "Reply__Answers"
+            ],
+            [
+              20,
+              "SentBy",
+              "Reply__SentBy"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Reply__Answers",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<Open<AnsweredRequest<Response>>>"
+            ]
+          }
         }
       }
     ],
@@ -4405,7 +5030,7 @@
         "struct": {
           "fields": {
             "unnamed_fields": [
-              "Option<Approval>"
+              "Option<Approval<Target, Answered>>"
             ]
           }
         }
@@ -4417,7 +5042,7 @@
         "struct": {
           "fields": {
             "unnamed_fields": [
-              "PageResponse<Approval>"
+              "PageResponse<Approval<Target, Answered>>"
             ]
           }
         }
@@ -4448,12 +5073,24 @@
       }
     ],
     [
+      "Reply__Context",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "DecisionContext"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__History",
       {
         "struct": {
           "fields": {
             "unnamed_fields": [
-              "PageResponse<AnsweredRequest>"
+              "PageResponse<AnsweredRequest<Answered>>"
             ]
           }
         }
@@ -4568,12 +5205,36 @@
       }
     ],
     [
+      "Reply__Request",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Open<Approval<Subject, Response>>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Requests",
       {
         "struct": {
           "fields": {
             "unnamed_fields": [
               "PageRows<OpenRequest>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__SentBy",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<Open<Approval<Subject, Response>>>"
             ]
           }
         }
@@ -4604,6 +5265,204 @@
       }
     ],
     [
+      "Resource",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "kind",
+                "String"
+              ],
+              [
+                "id",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Response",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Sent",
+              "Response__Sent"
+            ],
+            [
+              1,
+              "Applied",
+              "Response__Applied"
+            ],
+            [
+              2,
+              "Failed",
+              "Response__Failed"
+            ],
+            [
+              3,
+              "Declined",
+              "Response__Declined"
+            ],
+            [
+              4,
+              "Ran",
+              "Response__Ran"
+            ],
+            [
+              5,
+              "Approved",
+              "Response__Approved"
+            ],
+            [
+              6,
+              "Decided",
+              "Response__Decided"
+            ],
+            [
+              7,
+              "Said",
+              "Response__Said"
+            ],
+            [
+              8,
+              "Wrote",
+              "Response__Wrote"
+            ],
+            [
+              9,
+              "Cleared",
+              "Response__Cleared"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Response__Applied",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Response__Approved",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Response__Cleared",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Response__Decided",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "yes",
+                "Vec<u32>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Response__Declined",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Response__Failed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "why",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Response__Ran",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Response__Said",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "at",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Response__Sent",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Response__Wrote",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "text",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Returns<Op>",
       {
         "struct": {
@@ -4616,6 +5475,29 @@
               [
                 "AskFrom",
                 "u64"
+              ],
+              [
+                "AskDecision",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Side",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "says",
+                "String"
+              ],
+              [
+                "does",
+                "String"
               ]
             ]
           }
@@ -4850,6 +5732,130 @@
       }
     ],
     [
+      "Subject",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Op",
+              "Subject__Op"
+            ],
+            [
+              1,
+              "Vote",
+              "Subject__Vote"
+            ],
+            [
+              2,
+              "Choice",
+              "Subject__Choice"
+            ],
+            [
+              3,
+              "Ops",
+              "Subject__Ops"
+            ],
+            [
+              4,
+              "Decision",
+              "Subject__Decision"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Subject__Choice",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "key",
+                "String"
+              ],
+              [
+                "approve",
+                "Vec<u8>"
+              ],
+              [
+                "decline",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Subject__Decision",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Decision"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Subject__Op",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "payload",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Subject__Ops",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<ProgramOp>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Subject__Vote",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "role",
+                "String"
+              ],
+              [
+                "op",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Suggestion",
       {
         "struct": {
@@ -4861,7 +5867,7 @@
               ],
               [
                 "target",
-                "Target"
+                "Subject"
               ],
               [
                 "from",
@@ -4912,7 +5918,7 @@
               ],
               [
                 "approval/",
-                "Approval"
+                "Approval<Subject, Response>"
               ],
               [
                 "next",
@@ -4965,6 +5971,30 @@
               [
                 "without-guard/",
                 "()"
+              ],
+              [
+                "about/",
+                "u64"
+              ],
+              [
+                "hears/",
+                "()"
+              ],
+              [
+                "places/",
+                "Vec<(Address, Option<u64>)>"
+              ],
+              [
+                "again/",
+                "u64"
+              ],
+              [
+                "first/",
+                "u64"
+              ],
+              [
+                "latest/",
+                "u64"
               ]
             ]
           }
@@ -5147,6 +6177,21 @@
           "tag_width": 8,
           "variants": [
             [
+              652191733204241863,
+              "ahead",
+              "()"
+            ],
+            [
+              8199680312772977528,
+              "ahead/query/InPerson",
+              "()"
+            ],
+            [
+              7734946135381678358,
+              "ahead/query/AskedFor",
+              "()"
+            ],
+            [
               4742470301257429799,
               "approvals",
               "()"
@@ -5275,6 +6320,69 @@
       }
     ],
     [
+      "Undo",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Can",
+              "Undo__Can"
+            ],
+            [
+              1,
+              "Cannot",
+              "Undo__Cannot"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Undo__Can",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "how",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Undo__Cannot",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "why",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Vec<(Address, Option<u64>)>",
+      {
+        "sequence": {
+          "elements": "(Address, Option<u64>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<(Vec<String>, Option<Open<Glance>>)>",
       {
         "sequence": {
@@ -5327,10 +6435,10 @@
       }
     ],
     [
-      "Vec<Answer>",
+      "Vec<Answer<Answered>>",
       {
         "sequence": {
-          "elements": "Answer",
+          "elements": "Answer<Answered>",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -5340,10 +6448,10 @@
       }
     ],
     [
-      "Vec<AnsweredRequest>",
+      "Vec<Answer<Response>>",
       {
         "sequence": {
-          "elements": "AnsweredRequest",
+          "elements": "Answer<Response>",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -5353,10 +6461,23 @@
       }
     ],
     [
-      "Vec<Approval>",
+      "Vec<AnsweredRequest<Answered>>",
       {
         "sequence": {
-          "elements": "Approval",
+          "elements": "AnsweredRequest<Answered>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Approval<Target, Answered>>",
+      {
+        "sequence": {
+          "elements": "Approval<Target, Answered>",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -5409,6 +6530,32 @@
       {
         "sequence": {
           "elements": "LinkOp",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<AnsweredRequest<Response>>>",
+      {
+        "sequence": {
+          "elements": "Open<AnsweredRequest<Response>>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<Approval<Subject, Response>>>",
+      {
+        "sequence": {
+          "elements": "Open<Approval<Subject, Response>>",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -5509,10 +6656,49 @@
       }
     ],
     [
+      "Vec<Part>",
+      {
+        "sequence": {
+          "elements": "Part",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<PassedOn>",
       {
         "sequence": {
           "elements": "PassedOn",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Picture>",
+      {
+        "sequence": {
+          "elements": "Picture",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Point>",
+      {
+        "sequence": {
+          "elements": "Point",
           "length_range": {
             "end": 4294967295,
             "start": 0

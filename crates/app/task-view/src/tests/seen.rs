@@ -6,9 +6,7 @@ use view::methods::{
 use view::wire::FullBleed;
 use view::wire::gpui::TouchPhase;
 
-use super::answering::{
-    LOCK, LOST, Talk, UNDO, hosting, in_parts, is_ticked, keeps_its_file, seen, shown_with,
-};
+use super::answering::{LOST, Talk, hosting, keeps_its_file, seen, shown_with};
 use super::answers::is_busy;
 use super::parts::a_block_moved_it;
 use super::*;
@@ -16,7 +14,7 @@ use super::*;
 const WHOLE: &str = "gallery/image";
 
 fn hosting_with(names: &'static [&'static str]) -> TestAppContext {
-    let cx = hosting(Some(in_parts(&[(UNDO, true), (LOCK, true)])));
+    let cx = hosting();
     keeps_its_file(&cx);
     cx.host()
         .handle::<Talk>(move |query| shown_with(names, query));
@@ -91,7 +89,6 @@ fn whichever_way_it_is_closed_the_question_stands_as_it_did() {
     for close in closes {
         for touch in [false, true] {
             let mut cx = seen(hosting_with(&["undo.png"]), touch);
-            press(&mut cx, "asks-part-1");
             let stood = on_the_card(&cx, 0);
             press_picture(&mut cx, 0);
             has_its_room(&mut cx);
@@ -99,7 +96,7 @@ fn whichever_way_it_is_closed_the_question_stands_as_it_did() {
             cx.run_until_parked();
             assert!(cx.find("gallery").is_none());
             assert_eq!(on_the_card(&cx, 0), stood);
-            assert_eq!([0, 1].map(|part| is_ticked(&cx, part)), [true, false]);
+            assert!(cx.find("asks-answer").is_some());
             assert!(went_nowhere(&cx));
         }
     }

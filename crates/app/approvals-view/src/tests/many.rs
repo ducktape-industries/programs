@@ -1,6 +1,6 @@
 //! Many requests answered at once: which stand as one row, what the gathering writes out above its
 //! verbs, what each press sends, and what stays when one is refused.
-use approvals::{Answered, Approval, Target};
+use approvals::{Request as Approval, Response as Answered, Subject as Target};
 use view::host::Error;
 use view::methods::{
     BulkStep, Bulked, ChainHeads, ChainTx, Changes, Haptic, Head, HostHaptic, HostSession, Located,

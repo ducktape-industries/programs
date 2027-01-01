@@ -27,6 +27,28 @@ fn heads(talk: &Talk, program: &str) -> Vec<(Resource, u64)> {
 }
 
 #[test]
+fn a_reply_still_reaches_a_subscription_at_the_threads_stored_address() {
+    let mut talk = Talk::with_room(Posting::Anyone);
+    talk.announcing = true;
+    talk.post(&ADA, "first", "hello", None);
+    let original = announced(&talk.store, crate::POSTED_KIND).remove(0);
+    assert!(original.related.is_empty());
+    let path = |program| {
+        let segments = crate::link::path(&Address::of(general(program)), Some(1));
+        let names: Vec<_> = segments.iter().map(String::as_str).collect();
+        ducklink::path(crate::PROGRAM, &names).unwrap()
+    };
+    for (i, (from, to)) in [(ROOMS, RENAMED), (RENAMED, AGAIN)].into_iter().enumerate() {
+        talk.store.sibling::<Rooms>(to, &talk.rooms);
+        renamed(&mut talk, from, to);
+        talk.post(&BO, &format!("reply-{i}"), "hi", Some(1));
+        let post = announced(&talk.store, crate::POSTED_KIND).remove(0);
+        assert_eq!(post.addresses, [path(to)]);
+        assert_eq!(post.related, [path(ROOMS)]);
+    }
+}
+
+#[test]
 fn a_renamed_program_keeps_its_conversations_and_replies_name_it_as_it_is_now() {
     let mut talk = Talk::with_room(Posting::Anyone);
     talk.post(&ADA, "first", "hello", None);

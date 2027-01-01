@@ -9,8 +9,8 @@ use std::collections::BTreeSet;
 use ::program::{Error, ExecCtx, QueryCtx};
 use abi::open::{Later, Open};
 use notifier_trait::{
-    Panel, PanelAbout, PanelClear, PanelMark, PanelPress, PanelRoom, PanelRow, PanelTongue,
-    PanelsFor, Unanswered,
+    Panel, PanelAbout, PanelClear, PanelMark, PanelRoom, PanelRow, PanelTongue, PanelsFor,
+    Unanswered,
 };
 use sentence::say;
 use store::PageRequest;
@@ -238,7 +238,6 @@ fn asking(
             row.line = Later(context);
         }
     }
-    row.press = Later(press(ctx, task.id, wait)?);
     Ok(row)
 }
 
@@ -298,22 +297,6 @@ fn counted(seen: usize, more: bool) -> String {
         true => format!("{seen}+"),
         false => seen.to_string(),
     }
-}
-
-/// The answer recommended, where one press can give it: an answer in parts is ticked first and one nobody can take
-/// back is slid, on the card that asks.
-fn press(ctx: &QueryCtx, task: TaskId, wait: &WaitRow) -> Result<Option<PanelPress>, Error> {
-    let recommended = crate::recommended::answerable_here(ctx, task, &wait.link)?;
-    let at_once = recommended.filter(|answer| answer.can_be_undone && answer.parts.is_empty());
-    Ok(at_once.map(|recommended| PanelPress {
-        says: recommended.answer.clone(),
-        op: abi::encode(&crate::Op::Answer {
-            task,
-            link: wait.link.clone(),
-            recommended,
-            takes: Vec::new(),
-        }),
-    }))
 }
 
 fn on(ctx: &QueryCtx, account: AccountNumber, shelf: u8) -> Result<(Vec<TaskRow>, bool), Error> {

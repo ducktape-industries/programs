@@ -77,7 +77,7 @@ fn said(chain: &MockChain) -> Vec<(String, AccountNumber)> {
     read.collect()
 }
 
-fn end(chain: &MockChain, path: &str) -> Option<WaitEnd> {
+pub(super) fn end(chain: &MockChain, path: &str) -> Option<WaitEnd> {
     let asked = Query::LinkEnds(LinkEnds {
         paths: vec![vec![path.to_owned()]],
         page: PageRequest::default(),

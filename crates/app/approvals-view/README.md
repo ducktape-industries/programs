@@ -7,6 +7,19 @@ request with the lists beside it, or one press away where both do not fit. Drawn
 page's embed or a chat message and chat's link preview in place of the link, it is that request's
 card and nothing else.
 
+## A decision
+
+A decision opens alone. Its card in a thread and its own screen use `decision::show`. The original
+post opens beside the asker, even after answering. `DecisionContext` gives the work's current title
+and the next number if replaced. Pictures are read at the given snapshots. Each point shows today,
+both outcomes, the cost if any, what can be undone and why the asker prefers one answer.
+
+A single point has two answers. For several, each starts at the recommendation except an irreversible
+yes, which the reader must choose. Sending any irreversible yes takes a slide. The reader can instead
+write an answer or clear the question without a yes. These send only `AnswerDecision` for the number
+shown. Decisions never join a bulk signature. A replaced question links to the next and offers no
+answer. History shows each answer against its own words.
+
 ## What the reader can sign from a summary
 
 A signer can approve **one request**, including all its ops, from the summary in a link card.
@@ -50,7 +63,7 @@ The view draws two tabs for the account the host's session names:
 - **Waiting**, shown first: approvals' `WaitingFor { signer }`, the open requests the reader has not
   answered, oldest first. A row is the first line of the request's why, its op in short, who sent it and
   what it came from, and a tick.
-- **History**: approvals' `History { signer }`, the reader's own answers, newest first, each with
+- **History**: approvals' `Answers { signer }`, the reader's own answers, newest first, each with
   what it was: Approved, Declined, Done or Refused for what the reader agreed to ahead and so was
   not asked (`Applied`, `Failed`), or Sent for an answer the retired self-sending code kept. A request
   holding two answers by the reader is two rows.
@@ -291,7 +304,7 @@ sentence of a refusal that is a contract) is not tried again, as it would end th
 place stands Ask, with the names of those accounts, which passes the request on to them (`PassOn`), and
 Decline beside it. Where the request cannot be passed on, a vote, or nobody is named, Decline stands
 alone. Approve is offered again once the reader opened something else and came back, since they may have
-been let in meanwhile. Before it says so the view reads the request again (`Approval`): one that is
+been let in meanwhile. Before it says so the view reads the request again (`Request`): one that is
 over by then, answered by another signer or by the reader on another device, taken back or passed,
 is told as it stands, by the card alone or in the batch it was sent with, and never as a refusal. An
 op that ran without its record is told either way. Every other decision is made by a refusal's code, and
