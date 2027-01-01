@@ -84,7 +84,6 @@ the site up first. Under its address these have to answer:
 | `/start.md` | how an agent starts a network and puts a computer in it |
 | `/docs/git` | how a person's computer is set up to clone and push |
 | `/docs/computers.md` | what a computer of a network's does, and how it is looked after |
-| `/docs/troubleshooting.md` | what to do when something does not work |
 
 Send on to `https://ducktape.industries` what you have nothing of your own for: a redirect does, but for
 `/ducktape/release.json`, since an agent that asks for it is answered the redirect and not the file. Whoever adds a computer
