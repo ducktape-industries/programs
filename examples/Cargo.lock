@@ -5,7 +5,7 @@ version = 4
 [[package]]
 name = "abi"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=fde85cf239fc5e3b33bfa273965f42e6bd093f74#fde85cf239fc5e3b33bfa273965f42e6bd093f74"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=4d3f3b1db3596326ff877e33b4e7b7fe7c023b8c#4d3f3b1db3596326ff877e33b4e7b7fe7c023b8c"
 dependencies = [
  "borsh",
  "sha2",
@@ -52,7 +52,7 @@ checksum = "f2032f911046de80f0a198e0901378627c33f59ea0ac00e363d481118bd70a53"
 [[package]]
 name = "blob"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=fde85cf239fc5e3b33bfa273965f42e6bd093f74#fde85cf239fc5e3b33bfa273965f42e6bd093f74"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=4d3f3b1db3596326ff877e33b4e7b7fe7c023b8c#4d3f3b1db3596326ff877e33b4e7b7fe7c023b8c"
 dependencies = [
  "abi",
  "borsh",
@@ -97,7 +97,7 @@ dependencies = [
 [[package]]
 name = "borsh-json"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=fde85cf239fc5e3b33bfa273965f42e6bd093f74#fde85cf239fc5e3b33bfa273965f42e6bd093f74"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=4d3f3b1db3596326ff877e33b4e7b7fe7c023b8c#4d3f3b1db3596326ff877e33b4e7b7fe7c023b8c"
 dependencies = [
  "abi",
  "borsh",
@@ -247,7 +247,7 @@ dependencies = [
 [[package]]
 name = "ducklink"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=fde85cf239fc5e3b33bfa273965f42e6bd093f74#fde85cf239fc5e3b33bfa273965f42e6bd093f74"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=4d3f3b1db3596326ff877e33b4e7b7fe7c023b8c#4d3f3b1db3596326ff877e33b4e7b7fe7c023b8c"
 dependencies = [
  "abi",
  "borsh",
@@ -708,7 +708,7 @@ dependencies = [
 [[package]]
 name = "node-wire"
 version = "0.1.0"
-source = "git+duck://duckpond-725bcad1/forge/core?rev=fde85cf239fc5e3b33bfa273965f42e6bd093f74#fde85cf239fc5e3b33bfa273965f42e6bd093f74"
+source = "git+duck://duckpond-725bcad1/forge/core?rev=4d3f3b1db3596326ff877e33b4e7b7fe7c023b8c#4d3f3b1db3596326ff877e33b4e7b7fe7c023b8c"
 dependencies = [
  "abi",
  "borsh",
