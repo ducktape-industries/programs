@@ -211,6 +211,8 @@ If you make a program, include every power and target it still needs in `Program
 
 Halo hears changes from the programs role through subscriptions. On a notice and before accepting a placement, a permission change or a command approval, it reads the landings since its last one, even those whose notices never arrived. It checks **each readable version**: a later version can't undo a withdrawal. A rename carries the same decisions forward, not the decisions of a previous user of the new name. Removal ends the slots and their permissions, even if a program by that name is back by the time halo hears.
 
+For the version still running under the name, halo asks the programs role for `ducktape.requires` (`Carries`). Programs keeps that declaration, including its absence, so hearing an ordinary update reads no code. Only a version already replaced (including the one before an omission) or a role without the `sections` feature needs a read of the code itself. An unreadable declaration is not an omission.
+
 **There is a gap until delivery.** A vote can land another version in that gap, and an ordinary reinstall can get ahead of halo if it hears nothing through the whole notice period. Where history is unavailable or contains a change halo cannot read, it also checks the installed code for the names in the notice or op. A version whose code is no longer held proves no withdrawal. Within one catch-up halo compares the readable versions on either side of such a gap. It cannot recover a withdrawal visible only in missing history or unreadable code.
 
 ## A node nobody claimed yet

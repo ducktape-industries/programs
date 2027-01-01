@@ -38,6 +38,42 @@ pub(super) fn reset() {
     WAITING.set(None);
 }
 
+const DECLARES: store::Map<[u8; 32], Option<Vec<u8>>> = store::Map::new("declares/");
+
+// Keep what the code says as it comes in. Leave its blob for hearing about older versions.
+pub(super) fn module(chain: &MockChain, bytes: Vec<u8>, stated: Option<Vec<u8>>) -> [u8; 32] {
+    let BlobId::Sha256(code) = chain.put_blob("program", bytes).unwrap() else {
+        panic!("expected program code by sha256")
+    };
+    let roster = abi::role::PROGRAMS;
+    let ctx = chain.host(roster).exec(chain.env(roster));
+    DECLARES.put(&ctx, &code, &stated);
+    code
+}
+
+pub(super) fn carries(
+    ctx: &::program::QueryCtx,
+    programs: Vec<String>,
+    sections: Vec<String>,
+) -> Result<programs_role::Reply, Error> {
+    use programs_role::Section;
+    if matches!(RECORDS.get(), Records::NoHistory) {
+        return Err(Error::new(code::UNSUPPORTED, "no sections"));
+    }
+    assert_eq!(sections, [::program::requires::SECTION]);
+    Ok(programs_role::mock::carries(programs, |program| {
+        let BlobId::Sha256(code) = super::roster_entry(program)?.code else {
+            unreachable!()
+        };
+        let stated = match DECLARES.get(ctx, &code).unwrap() {
+            Some(Some(bytes)) => Section::Read(bytes),
+            Some(None) => Section::Absent,
+            None => Section::Unread("code unavailable".into()),
+        };
+        Some(vec![stated])
+    }))
+}
+
 pub(super) fn scheduled(height: u64) -> Result<programs_role::Reply, Error> {
     if !matches!(RECORDS.get(), Records::OlderSchedule) {
         return Err(Error::new(code::UNSUPPORTED, "no schedule"));
@@ -208,6 +244,36 @@ fn kept(chain: &MockChain, name: &str) {
     assert_eq!(optional(chain, name), [Workdir]);
     assert_eq!(said(chain), [(name.to_owned(), both)]);
     assert_eq!(placed_on(chain, name, 20), Some(0));
+}
+
+#[test]
+fn hearing_a_landing_takes_back_the_powers_no_longer_named_without_reading_a_blob() {
+    let chain = building();
+    set(&chain, 10, less());
+    chain.at(11, 0);
+    let reads = || {
+        [PROGRAM, abi::role::PROGRAMS].map(|name| {
+            let work = chain.host(name).borrow().work;
+            (work.blob_stats, work.blob_gets, work.blob_reads)
+        })
+    };
+    let before = reads();
+    heard(&chain, 10);
+    assert_eq!(reads(), before);
+    kept(&chain, COMPUTE);
+}
+
+#[test]
+fn an_unreadable_declaration_of_the_running_code_is_not_an_omission() {
+    let chain = building();
+    let grants = grants_of(&chain, COMPUTE);
+    let allowed = said(&chain);
+    install(10, [8; 32]);
+    chain.at(11, 0);
+    heard(&chain, 10);
+    assert_eq!(grants_of(&chain, COMPUTE), grants);
+    assert_eq!(optional(&chain, COMPUTE), [Http]);
+    assert_eq!(said(&chain), allowed);
 }
 
 #[test]
@@ -482,11 +548,7 @@ fn a_change_from_a_newer_roster_does_not_hide_a_withdrawal_on_another_page() {
 }
 
 fn without_section(chain: &MockChain) -> [u8; 32] {
-    let blob = chain.put_blob("program", MODULE.to_vec()).unwrap();
-    match blob {
-        BlobId::Sha256(code) => code,
-        other => panic!("expected program code, got {other:?}"),
-    }
+    module(chain, MODULE.to_vec(), None)
 }
 
 #[test]

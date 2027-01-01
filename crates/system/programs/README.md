@@ -1622,10 +1622,10 @@ View-only entries remain separate in `Query::Roster`.
 `Query::Carries { programs, sections, page }` answers the sections themselves, those named out of the code
 of each of `programs`, or of all that run a page at a time where it names none. Each is read by its own bytes alone, so a reader that
 wants what a program is for (`ducktape.tools`), its shapes (`ducktape.schema`) or its guide loads
-no code: connect's MCP door answers `network_schema` from them. The shapes read no code at all: they
-are kept from the block the code lands in, since programs ask each other by them from inside blocks
-(`ctx.schema_of`), where a read of a code would hold up everybody for as long as the disk takes. A
-network is founded with those of all it runs. After an update of this program they are kept anew, one
+no code: connect's MCP door answers `network_schema` from them. The shapes, tool descriptions, tool files
+(`ducktape.tool-files`) and operation endings (`ducktape.ends`) are kept from the block the code lands
+in. So neither a program asking another by its shapes (`ctx.schema_of`) nor the first agent run after
+an update holds a block up to read the code. A network is founded with those of all it runs. After an update of this program they are kept anew, one
 program a run of `Op::Fold`, which asks the scheduler role for the next as its turn comes
 (`When::InTurn`) until all are, so no block reads more than one code for it. Until its turn a program's
 are read out of its code. Where no scheduler takes the run, that goes on until the next `Fold`, which

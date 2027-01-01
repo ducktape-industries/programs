@@ -2,7 +2,7 @@
 //! crosspond's contract links them and nothing of the light client.
 use std::collections::{BTreeMap, BTreeSet};
 
-use ::program::{Error, ProgramId, QueryCtx, invalid, unexpected_reply, wrong_state};
+use ::program::{Error, ProgramId, QueryCtx, invalid, not_found, wrong_state};
 
 use crate::connect::answers;
 use crate::rules::carriage::open_to;
@@ -50,16 +50,32 @@ pub(crate) fn section_of_role(
 }
 
 fn section_of(ctx: &QueryCtx, program: ProgramId, name: &str) -> Result<Option<Vec<u8>>, Error> {
-    use programs_role::{Query, Reply};
-    let programs = ctx.env().role(abi::role::PROGRAMS)?.clone();
-    let code = match ctx.query::<Query, Reply>(&programs, &Query::Program(program))? {
-        Reply::Program {
-            entry: Some(entry), ..
-        } => entry.code,
-        Reply::Program { entry: None, .. } => return Ok(None),
-        other => return Err(unexpected_reply(&programs, "Program", &other)),
+    use programs_role::{PageRequest, Section, ask};
+
+    let asked = ask::Carries {
+        programs: vec![program.clone()],
+        sections: vec![name.to_owned()],
+        page: PageRequest::first(1),
     };
-    ::program::section::read(ctx, code, name)
+    let page = match ctx.ask_role(asked) {
+        // A programs role may leave out `sections`.
+        Err(err) if err.code == ::program::code::UNSUPPORTED => {
+            let Some(code) = ctx.code_of(&program)? else {
+                return Ok(None);
+            };
+            return ::program::section::read(ctx, code, name);
+        }
+        answer => answer?,
+    };
+    let Some(carried) = page.items.into_iter().next() else {
+        return Ok(None); // nothing runs under that name
+    };
+    match carried.sections.into_iter().next() {
+        Some(Section::Read(bytes)) => Ok(Some(bytes)),
+        Some(Section::Absent) => Ok(None),
+        Some(Section::Unread(why)) => Err(not_found(why)),
+        None => Err(not_found(format!("no answer for {program}'s {name}"))),
+    }
 }
 
 pub(crate) fn speaking(ctx: &QueryCtx, role: &str) -> Result<Option<Vec<Version>>, Error> {

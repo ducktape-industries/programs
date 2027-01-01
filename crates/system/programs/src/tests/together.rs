@@ -104,8 +104,9 @@ fn one_op_that_changes_every_program_reads_each_new_code_once_and_a_block_only_t
     let [walk, scheduled, landed] = code_reads(1);
     let what_it_asks_and_what_it_speaks = 2;
     assert_eq!(scheduled, walk + what_it_asks_and_what_it_speaks);
-    let its_interface = 1;
-    assert_eq!(landed, walk + its_interface);
+    // Its build carries a schema and what it tells of its ops; it names no tool files and no endings.
+    let its_schema_and_tools = 2;
+    assert_eq!(landed, walk + its_schema_and_tools);
     let programs = PROGRAMS_OF_A_NETWORK as u64;
     let [_, all_scheduled, all_landed] = code_reads(PROGRAMS_OF_A_NETWORK);
     assert_eq!(all_scheduled, programs * scheduled);

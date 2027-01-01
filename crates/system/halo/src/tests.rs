@@ -93,6 +93,23 @@ thread_local! {
     static COMPUTE_CODE: Cell<[u8; 32]> = const { Cell::new([9; 32]) };
 }
 
+fn roster_entry(program: &str) -> Option<programs_role::Entry> {
+    let program = RENAMED.with_borrow(|renamed| {
+        let moved = renamed.iter().find(|(from, _)| from == program);
+        moved.map_or_else(|| program.to_owned(), |(_, to)| to.clone())
+    });
+    let digest = match program.as_str() {
+        "compute" => COMPUTE_CODE.get(),
+        UNROSTERED => return None,
+        _ => [5; 32],
+    };
+    Some(programs_role::Entry {
+        program,
+        code: abi::BlobId::Sha256(digest),
+        params: Vec::new(),
+    })
+}
+
 struct Roster;
 
 impl ::program::Program for Roster {
@@ -118,22 +135,14 @@ impl ::program::Program for Roster {
                 page,
             } => surplus::history(page),
             programs_role::Query::Names { names, .. } => Ok(programs_role::mock::held(names, None)),
+            programs_role::Query::Carries {
+                programs, sections, ..
+            } => surplus::carries(ctx, programs, sections),
             programs_role::Query::Program(program) => {
-                let program = RENAMED.with_borrow(|renamed| {
-                    let moved = renamed.iter().find(|(from, _)| *from == program);
-                    moved.map_or(program.clone(), |(_, to)| to.clone())
-                });
-                ROSTER_ASKED.with_borrow_mut(|asked| asked.push(program.clone()));
-                let digest = match program.as_str() {
-                    "compute" => Some(COMPUTE_CODE.get()),
-                    UNROSTERED => None,
-                    _ => Some([5; 32]),
-                };
-                let entry = digest.map(|digest| programs_role::Entry {
-                    program,
-                    code: abi::BlobId::Sha256(digest),
-                    params: Vec::new(),
-                });
+                let entry = roster_entry(&program);
+                if let Some(entry) = &entry {
+                    ROSTER_ASKED.with_borrow_mut(|asked| asked.push(entry.program.clone()));
+                }
                 let height = ctx.env().height;
                 Ok(programs_role::Reply::Program { height, entry })
             }

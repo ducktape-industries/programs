@@ -1,8 +1,6 @@
-//! Where a program's interface schema comes from: the `ducktape.schema` custom section of the code
-//! the programs role runs it from, read out of the code's blob a section header at a time, and
-//! what its `ducktape.tools` section tells of its ops and queries. A walk to a section costs a frame
-//! more than reading it, and a round of updates has every program's code read anew, so one walk
-//! keeps all that harness reads of a code.
+//! The programs role keeps the interface of every program it runs. Keep what the agent reads by
+//! the code it was read from, so each run need not ask again for every program's tools. A request
+//! pinned to another version still has to read that code.
 #[cfg(test)]
 pub(crate) mod tests;
 
@@ -95,14 +93,15 @@ pub(crate) fn kept_section(
         return Ok(row.section);
     }
     let Some(ctx) = ctx.writes() else {
-        return section::read(ctx.query_ctx(), code, section.name());
+        let name = section.name();
+        return Ok(sections(ctx.query_ctx(), program, code, &[name])?.remove(name));
     };
-    let mut walked = section::read_each(ctx, code, &Section::ALL.map(Section::name))?;
+    let mut found = sections(ctx, program, code, &Section::ALL.map(Section::name))?;
     let mut asked = None;
     for each in Section::ALL {
         let row = SectionRow {
             code,
-            section: walked.remove(each.name()),
+            section: found.remove(each.name()),
         };
         SECTIONS.put(ctx, &key(each), &row);
         if each == section {
@@ -110,6 +109,50 @@ pub(crate) fn kept_section(
         }
     }
     Ok(asked)
+}
+
+// Carries follows renames and answers for what runs now, not necessarily what a queued
+// ListProgram named. Never stamp today's interface with yesterday's code.
+fn sections(
+    ctx: &QueryCtx,
+    program: &str,
+    code: BlobId,
+    names: &[&'static str],
+) -> Result<BTreeMap<&'static str, Vec<u8>>, Error> {
+    if ctx.code_of(program)? != Some(code) {
+        return section::read_each(ctx, code, names);
+    }
+    let asked = role::ask::Carries {
+        programs: vec![program.to_owned()],
+        sections: names.iter().map(|name| name.to_string()).collect(),
+        page: role::PageRequest::first(1),
+    };
+    let page = match ctx.ask_role(asked) {
+        // The programs role need not provide the sections feature.
+        Err(err) if err.code == code::UNSUPPORTED => return section::read_each(ctx, code, names),
+        answer => answer?,
+    };
+    let Some(one) = page
+        .items
+        .into_iter()
+        .next()
+        .filter(|one| one.sections.len() == names.len())
+    else {
+        return Err(::program::not_found(format!(
+            "no complete interface answer for {program}"
+        )));
+    };
+    let mut found = BTreeMap::new();
+    for (&name, said) in names.iter().zip(one.sections) {
+        match said {
+            role::Section::Read(bytes) => {
+                found.insert(name, bytes);
+            }
+            role::Section::Absent => {}
+            role::Section::Unread(why) => return Err(::program::not_found(why)),
+        }
+    }
+    Ok(found)
 }
 
 pub(crate) fn guide_in(ctx: &QueryCtx, code: BlobId) -> Result<Option<Vec<u8>>, Error> {

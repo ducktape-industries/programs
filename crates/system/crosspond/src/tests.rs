@@ -251,33 +251,56 @@ impl Awaiting for Silent {
     }
 }
 
-/// The roster of a network whose programs all run one code.
+/// The roster of a network whose programs all run one code, which carries one section.
 struct Roster;
 
-const CODE: Item<abi::BlobId> = Item::new("code");
+const CARRIED: Item<(abi::BlobId, String, Vec<u8>)> = Item::new("carried");
 
 impl Program for Roster {
     const NAME: &'static str = role::PROGRAMS;
-    type Op = abi::BlobId;
+    type Op = (abi::BlobId, String, Vec<u8>);
     type Query = programs_role::Query;
     type Reply = programs_role::Reply;
 
-    fn execute(ctx: &ExecCtx, code: abi::BlobId) -> Result<(), Error> {
-        CODE.put(ctx, &code);
+    fn execute(ctx: &ExecCtx, carried: Self::Op) -> Result<(), Error> {
+        CARRIED.put(ctx, &carried);
         Ok(())
     }
 
     fn query(ctx: &QueryCtx, asked: Self::Query) -> Result<Self::Reply, Error> {
-        let programs_role::Query::Program(program) = asked else {
-            let why = "this roster says what a program runs and nothing else";
-            return Err(Error::new(code::UNSUPPORTED, why));
-        };
-        let entry = CODE.get(ctx)?.map(|code| programs_role::Entry {
-            program,
-            code,
-            params: Vec::new(),
-        });
-        Ok(Self::Reply::Program { height: 0, entry })
+        use programs_role::Section;
+        let carried = CARRIED.get(ctx)?;
+        match asked {
+            programs_role::Query::Program(program) => {
+                let entry = carried.map(|(code, ..)| programs_role::Entry {
+                    program,
+                    code,
+                    params: Vec::new(),
+                });
+                Ok(Self::Reply::Program { height: 0, entry })
+            }
+            programs_role::Query::Carries {
+                programs, sections, ..
+            } => {
+                let Some((_, name, bytes)) = carried else {
+                    return Ok(programs_role::mock::carries(programs, |_| None));
+                };
+                let read = |section: &String| {
+                    if section == &name {
+                        Section::Read(bytes.clone())
+                    } else {
+                        Section::Absent
+                    }
+                };
+                Ok(programs_role::mock::carries(programs, |_| {
+                    Some(sections.iter().map(read).collect())
+                }))
+            }
+            _ => {
+                let why = "this roster says what a program runs and carries";
+                Err(Error::new(code::UNSUPPORTED, why))
+            }
+        }
     }
 }
 
@@ -293,8 +316,9 @@ pub(super) fn every_program_carries(chain: &mut MockChain, section: &str, said: 
     let code = chain.put_blob("program", code).unwrap();
     let roster = MockHost::role(role::PROGRAMS);
     chain.seat::<Roster>(&roster);
+    let carried = (code, section.to_owned(), said.to_vec());
     chain
-        .submit(Origin::Signed(USER.to_vec()), &roster, &code)
+        .submit(Origin::Signed(USER.to_vec()), &roster, &carried)
         .unwrap();
 }
 

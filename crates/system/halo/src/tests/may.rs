@@ -378,10 +378,7 @@ pub(super) fn with_declaration(chain: &MockChain, halo: Option<requires::StatedH
     let section = [&[name.len() as u8], name, &states].concat();
     assert!(section.len() < 128, "its length is one byte");
     let module = [MODULE, &[CUSTOM, section.len() as u8], &section].concat();
-    match chain.put_blob("program", module).unwrap() {
-        abi::BlobId::Sha256(digest) => digest,
-        other => panic!("code is put by its sha256, not {other:?}"),
-    }
+    super::surplus::module(chain, module, Some(states))
 }
 
 fn walks_for_the_counts(ctx: &ExecCtx) {

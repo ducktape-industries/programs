@@ -8,7 +8,8 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::{
-    BlobId, Error, ExecCtx, ProgramId, QueryCtx, crosspond, not_found, requires, schema, section,
+    BlobId, Error, ExecCtx, ProgramId, QueryCtx, crosspond, ends, not_found, requires, schema,
+    section, tools,
 };
 use programs_contract::tables::PROGRAMS;
 use store::{Item, Map};
@@ -28,7 +29,18 @@ pub(crate) const ALL_DECLARED: Item<bool> = Item::new("all-declared");
 pub(crate) const INTERFACES_TO: Item<Option<ProgramId>> = Item::new("interfaces-to");
 // The sections that a block judges changes by: what a program asks for and what it speaks.
 const JUDGED_BY: [&str; 2] = [requires::SECTION, crosspond::SECTION];
-const KEPT: [&str; 3] = [requires::SECTION, crosspond::SECTION, schema::SECTION];
+// A program asks another by its schema. The first agent run after a change reads the interface
+// too, including the tools the program brings and when an operation ends.
+const INTERFACE: [&str; 4] = [
+    schema::SECTION,
+    tools::SECTION,
+    tools::FILES_SECTION,
+    ends::SECTION,
+];
+
+fn kept_sections() -> impl Iterator<Item = &'static str> {
+    JUDGED_BY.into_iter().chain(INTERFACE)
+}
 
 pub(crate) fn what_runs(ctx: &ExecCtx) -> Result<(), Error> {
     let all_kept = ALL_LAID.get(ctx)?.is_some()
@@ -45,7 +57,7 @@ pub(crate) fn founded(ctx: &ExecCtx) -> Result<(), Error> {
     let codes = Codes::of(ctx);
     judged_by(ctx, &codes)?;
     for (program, entry) in PROGRAMS.all(ctx)? {
-        keeps(ctx, &codes, &program, entry.code, schema::SECTION);
+        keep_interface(ctx, &codes, &program, entry.code);
     }
     INTERFACES_TO.put(ctx, &None);
     Ok(())
@@ -72,7 +84,7 @@ pub(crate) fn one_more_interface(ctx: &ExecCtx) -> Result<bool, Error> {
         .rows
         .pop();
     if let Some((program, entry)) = &next {
-        keeps(ctx, &Codes::of(ctx), program, entry.code, schema::SECTION);
+        keep_interface(ctx, &Codes::of(ctx), program, entry.code);
     }
     let kept_one = next.is_some();
     INTERFACES_TO.put(ctx, &next.map(|(program, _)| program));
@@ -114,7 +126,7 @@ pub(crate) fn landed(
         let ran = before.programs.get(name).map(|ran| ran.code);
         if ran != Some(entry.code) {
             keep(ctx, codes, entry)?;
-            keeps(ctx, codes, name, entry.code, schema::SECTION);
+            keep_interface(ctx, codes, name, entry.code);
         }
     }
     let gone = (before.programs.keys()).filter(|name| !after.programs.contains_key(*name));
@@ -132,6 +144,12 @@ pub(crate) fn landed(
 /// it.
 pub(crate) fn declares(ctx: &ExecCtx, codes: &Codes, program: &str, code: BlobId) {
     for section in JUDGED_BY {
+        keeps(ctx, codes, program, code, section);
+    }
+}
+
+fn keep_interface(ctx: &ExecCtx, codes: &Codes, program: &str, code: BlobId) {
+    for section in INTERFACE {
         keeps(ctx, codes, program, code, section);
     }
 }
@@ -154,7 +172,7 @@ pub(crate) fn forget(ctx: &ExecCtx, codes: Vec<BlobId>) -> Result<(), Error> {
         if runs.contains(&code) || is_brought(ctx, &code)? {
             continue;
         }
-        for section in KEPT {
+        for section in kept_sections() {
             DECLARES.remove(ctx, &declared(code, section));
         }
     }
@@ -228,7 +246,7 @@ impl<'a> Codes<'a> {
         code: BlobId,
         name: &str,
     ) -> Result<Section, Error> {
-        let kept = KEPT.into_iter().find(|kept| *kept == name);
+        let kept = kept_sections().find(|kept| *kept == name);
         let said = kept.map(|kept| self.known(code, kept)).transpose()?;
         match said.flatten() {
             Some(said) => Ok(said.map_or(Section::Absent, Section::Read)),

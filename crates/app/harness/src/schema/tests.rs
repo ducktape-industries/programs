@@ -225,17 +225,35 @@ fn a_kept_interface_is_read_again_from_new_code() {
 }
 
 #[test]
-fn a_query_reads_the_code_and_keeps_nothing() {
-    let chain = chain();
+fn the_first_query_and_program_listing_read_no_code_even_on_a_cold_cache() {
+    let mut chain = MockChain::default();
+    chain.seat::<Programs>(programs::PROGRAM);
+    chain.seat::<crate::Harness>(crate::PROGRAM);
+    let packed = described_code(
+        &interface::<chat::Chat>(),
+        &<chat::Chat as Program>::tools(),
+    );
+    listed(&chain, &[("chat", packed)]);
     let host = chain.host(crate::PROGRAM);
     let ctx = host.query(chain.env(crate::PROGRAM));
-    schema_of(&ctx, "chat").unwrap();
-    let read = host.borrow().work.blob_reads;
-    schema_of(&ctx, "chat").unwrap();
-    assert!(
-        host.borrow().work.blob_reads > read,
-        "a query kept what it read"
+    let code = code_of(&ctx, "chat").unwrap();
+    let reads = || {
+        [crate::PROGRAM, programs::PROGRAM].map(|id| {
+            let work = chain.host(id).borrow().work;
+            (work.blob_gets, work.blob_stats, work.blob_reads)
+        })
+    };
+    let before = reads();
+    assert_eq!(
+        schema_of(&ctx, "chat").unwrap().schema,
+        carried::<chat::Chat>()
     );
+    assert!(SECTIONS.all(&ctx).unwrap().is_empty());
+    let ctx = host.exec(chain.env(crate::PROGRAM));
+    crate::network_list::read(&ctx, "chat".into(), code).unwrap();
+    assert!(!named_in(&ctx, "chat", code).unwrap().ops.is_empty());
+    assert_eq!(SECTIONS.all(&ctx).unwrap().len(), Section::ALL.len());
+    assert_eq!(reads(), before);
 }
 
 #[test]
@@ -314,6 +332,7 @@ impl ::program::Program for Renamed {
                 let entry = entries.into_iter().find(|entry| entry.program == named);
                 Ok(programs::Reply::Program { height: 1, entry })
             }
+            programs::Query::Carries { .. } => Err(Error::new(code::UNSUPPORTED, "no sections")),
             _ => Err(Error::new(code::UNKNOWN_PROGRAM, programs::PROGRAM)),
         }
     }

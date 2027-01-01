@@ -76,6 +76,22 @@ fn through_the_role(seq: u64) -> Packet {
 }
 
 #[test]
+fn a_change_of_what_the_role_speaks_reads_neither_declaration_out_of_the_code() {
+    let mut chain = unlinked();
+    let reads = |chain: &MockChain| {
+        let work = chain.host(PROGRAM).borrow().work;
+        (work.blob_stats, work.blob_gets, work.blob_reads)
+    };
+    let before = reads(&chain);
+    runs(&mut chain, taken_from_every_link());
+    assert_eq!(reads(&chain), before);
+    assert!(EVERY_LINK.has(
+        &chain.host(PROGRAM).query(chain.env(PROGRAM)),
+        &PROTOCOL.to_owned()
+    ));
+}
+
+#[test]
 fn a_role_taken_from_every_link_opens_with_no_port_and_its_program_is_told_once() {
     let mut chain = unlinked();
     open(&chain, &[1, 2, 3, 4]);

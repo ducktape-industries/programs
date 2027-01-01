@@ -265,8 +265,42 @@ pub(crate) fn stated(ctx: &QueryCtx, program: &str) -> Result<Option<Stated>, Er
     let Some(code) = rostered(ctx, program)? else {
         return Ok(None);
     };
-    let stated = section::read(ctx, code, SECTION).ok().flatten();
-    Ok(stated.and_then(|stated| requires::read(&stated).ok()))
+    Ok(stated_now(ctx, program, code).ok().flatten())
+}
+
+/// `code` is what `rostered` answered in this run. Only the programs role knows what
+/// runs under a name. Its optional `sections` feature keeps even the absence of a declaration.
+pub(crate) fn stated_now(
+    ctx: &QueryCtx,
+    program: &str,
+    code: BlobId,
+) -> Result<Option<Stated>, Error> {
+    use programs_role::{PageRequest, Section, ask};
+
+    let asked = ask::Carries {
+        programs: vec![program.to_owned()],
+        sections: vec![SECTION.to_owned()],
+        page: PageRequest::first(1),
+    };
+    let page = match ctx.ask_role(asked) {
+        Err(err) if err.code == ::program::code::UNSUPPORTED => return stated_in(ctx, code),
+        answer => answer?,
+    };
+    let carried = page.items.into_iter().next();
+    match carried.and_then(|row| row.sections.into_iter().next()) {
+        Some(Section::Read(bytes)) => requires::read(&bytes).map(Some),
+        Some(Section::Absent) => Ok(None),
+        Some(Section::Unread(why)) => Err(not_found(why)),
+        None => Err(not_found(format!("no answer for {program}'s {SECTION}"))),
+    }
+}
+
+/// Codes that ran before this one, and networks whose programs role has no `sections`.
+pub(crate) fn stated_in(ctx: &QueryCtx, code: BlobId) -> Result<Option<Stated>, Error> {
+    section::read(ctx, code, SECTION)?
+        .as_deref()
+        .map(requires::read)
+        .transpose()
 }
 
 pub(crate) fn admitted(ctx: &QueryCtx, program: &str) -> Result<Grants, Error> {

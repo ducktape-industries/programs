@@ -843,9 +843,10 @@ Each program's line is read in a run of its own and kept (`network-line/`) by th
 harness's, so a Set has one line read again. The first question after it books those runs, a page of
 them where many moved, and asks once they ran (`Step::List`, `### What one run does`): what a question
 costs does not grow with how many programs run, and a program too much to read has a line that says so
-instead of leaving every agent silent. What a line takes to read stays small all the same: harness walks
-the code once for the four sections it keeps of it (`code-section/`), and reads only names out of its
-tools section, whose descriptions, examples and shapes are most of its bytes (`schema::named_in`).
+instead of leaving every agent silent. Harness asks the programs role for the interface it kept when
+the code landed: the schema, tools, tool files and operation endings. It keeps the answer by program
+and code (`code-section/`) and reads only names out of the tools (`schema::named_in`). Only a request
+for a different version or a programs role without `Carries` needs a walk of the code.
 
 A program brings its own agent tools with its code (`Program::TOOL_FILES`, its
 `ducktape.tool-files` section): harness offers them to every agent while that program runs, so

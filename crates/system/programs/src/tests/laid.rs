@@ -79,7 +79,7 @@ fn what_a_programs_code_carries_is_answered_with_no_walk_of_it_from_the_block_it
     fold_to(&store, 7);
     assert_eq!(sections(&store, 7), (vec![lies("o/new", &[TOOLS])], 0));
     let tools = Section::Read(b"its tools".to_vec());
-    assert_eq!(carried(&store, 7, "o/new", TOOLS), (tools, 1));
+    assert_eq!(carried(&store, 7, "o/new", TOOLS), (tools, 0));
 
     let renamed = Change::Rename {
         from: "o/new".into(),
@@ -163,7 +163,12 @@ fn what_ran_and_waited_under_a_build_that_kept_nothing_is_kept_by_the_next() {
     let all = || {
         let ctx = store.query(env(5, Origin::Root));
         let mut rows = DECLARES.all(&ctx).unwrap();
-        rows.retain(|((_, section), _)| section != INTERFACE);
+        rows.retain(|((_, section), _)| {
+            matches!(
+                section.as_str(),
+                ::program::requires::SECTION | ::program::crosspond::SECTION
+            )
+        });
         rows
     };
     let kept = all();
@@ -210,6 +215,19 @@ fn a_programs_interface_is_answered_with_no_read_of_its_code_from_the_block_it_l
     assert_eq!(interface(&store, 7, "o/newer"), says(b"second"));
     lands(&store, 8, Change::Set(entry("o/newer", silent)));
     assert_eq!(interface(&store, 8, "o/newer"), (Section::Absent, 0));
+}
+
+#[test]
+fn the_files_and_operation_endings_an_agent_reads_are_kept_at_landing_too() {
+    let (store, blobs) = founded_with_blobs();
+    for (height, name) in (5..).zip([::program::tools::FILES_SECTION, ::program::ends::SECTION]) {
+        let code = readable(&store, &blobs, &module(name, b"payload"));
+        lands(&store, height, Change::Set(entry("o/new", code)));
+        assert_eq!(
+            carried(&store, height, "o/new", name),
+            (Section::Read(b"payload".to_vec()), 0)
+        );
+    }
 }
 
 #[test]

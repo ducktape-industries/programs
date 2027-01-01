@@ -3,9 +3,9 @@
 //! that record, not the delivery order of the announcements, before accepting any new permission.
 //! Subscriptions tells halo of them, and is asked to again at the next op where it could not hear yet: a
 //! network may be founded with halo ahead of it.
-use ::program::requires::{self, StatedHalo};
+use ::program::requires::StatedHalo;
 use ::program::within::wanted_of;
-use ::program::{Error, ExecCtx, Outcome, QueryCtx, code, section};
+use ::program::{Error, ExecCtx, Outcome, QueryCtx, code};
 use abi::BlobId;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use programs_role::{Came, Change, Course, PageRequest, Which, ask};
@@ -271,11 +271,22 @@ fn landed(
         Came::Landed { before, .. } => gaps.remove(&name).or(before),
         _ => return Ok(()),
     };
-    match declaration(ctx, entry.code) {
+    // A later landing may already have replaced this code. Asking by name then
+    // would miss a power that disappeared for just one version.
+    let running = rostered(ctx, &name)?;
+    let declaration = |code| {
+        let stated = if running == Some(code) {
+            placements::stated_now(ctx, &name, code)
+        } else {
+            placements::stated_in(ctx, code)
+        };
+        stated.map(|stated| stated.and_then(|s| s.halo))
+    };
+    match declaration(entry.code) {
         Ok(Some(asks)) => narrow(ctx, &name, entry.code, asks),
         Ok(None) => {
             // Code predating declarations keeps its grants. Dropping a declaration gives them up.
-            if before.is_some_and(|code| matches!(declaration(ctx, code), Ok(Some(_)))) {
+            if before.is_some_and(|code| matches!(declaration(code), Ok(Some(_)))) {
                 UNNAMED.remove(ctx, &name);
                 placements::within(ctx, &name, &ASKS_FOR_NOTHING)?;
             }
@@ -290,11 +301,8 @@ fn landed(
     }
 }
 
-fn declaration(ctx: &QueryCtx, code: BlobId) -> Result<Option<StatedHalo>, Error> {
-    let Some(bytes) = section::read(ctx, code, requires::SECTION)? else {
-        return Ok(None);
-    };
-    Ok(requires::read(&bytes)?.halo)
+fn asks_now(ctx: &QueryCtx, name: &str, code: BlobId) -> Option<StatedHalo> {
+    placements::stated_now(ctx, name, code).ok()??.halo
 }
 
 fn narrow(ctx: &ExecCtx, name: &String, code: BlobId, asks: StatedHalo) -> Result<(), Error> {
@@ -330,7 +338,7 @@ pub(crate) fn reads_its_rows(ctx: &ExecCtx, node: &[u8]) -> Result<(), Error> {
         let Some(code) = rostered(ctx, &slot.program)? else {
             continue;
         };
-        let Ok(Some(asks)) = declaration(ctx, code) else {
+        let Some(asks) = asks_now(ctx, &slot.program, code) else {
             continue;
         };
         let asks = with_unnamed(ctx, &slot.program, code, asks)?;
@@ -425,7 +433,7 @@ fn older<V: Row>(
 /// A vote may also be waiting for the first installation of a program.
 fn current(ctx: &ExecCtx, name: &String) -> Result<(), Error> {
     if let Some(code) = rostered(ctx, name)? {
-        if let Ok(Some(asks)) = declaration(ctx, code) {
+        if let Some(asks) = asks_now(ctx, name, code) {
             narrow(ctx, name, code, asks)?;
         }
         return Ok(());

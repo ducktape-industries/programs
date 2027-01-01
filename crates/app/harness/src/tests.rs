@@ -474,6 +474,10 @@ impl ::program::Program for Roster {
         let height = ctx.env().height;
         match query {
             programs_role::Query::Changes { .. } => Ok(programs_role::mock::no_changes()),
+            programs_role::Query::Carries { .. } => Err(::program::Error::new(
+                ::program::code::UNSUPPORTED,
+                "no sections",
+            )),
             programs_role::Query::Program(program) => {
                 let entry = runs_under(program);
                 Ok(programs_role::Reply::Program { height, entry })
