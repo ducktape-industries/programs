@@ -98,6 +98,7 @@ fn chief_manages_every_member_and_itself_with_the_numbers_the_bulk_answers() {
             _ => None,
         })
         .collect();
+    // Itself last: an agent handed to it by somebody who doesn't manage it is not wanted yet (identity).
     assert_eq!(
         handed,
         [(CHIEF + 2, CHIEF), (CHIEF + 1, CHIEF), (CHIEF, CHIEF)]

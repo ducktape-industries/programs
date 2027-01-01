@@ -6775,6 +6775,25 @@
       }
     ],
     [
+      "Managed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "agents",
+                "Vec<(u64, String)>"
+              ],
+              [
+                "more",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Mark",
       {
         "struct": {
@@ -21889,6 +21908,10 @@
               [
                 "prepared-context/",
                 "ContextStands"
+              ],
+              [
+                "prepared-managed/",
+                "Managed"
               ],
               [
                 "asked-with/",

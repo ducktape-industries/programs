@@ -12,6 +12,7 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use harness_contract::rooms::{named_in_rows, named_now};
 use identity_role::{
     AccountNumber, Category, Kind, Known, Profile, Refusal, Standing, Which, ask, name_and_number,
+    under,
 };
 use messaging_trait::foreign::is_foreign;
 use messaging_trait::message::Status;
@@ -105,6 +106,40 @@ pub(crate) fn harnessed_named(
         .into_iter()
         .filter(|known| known.kind().is_some_and(|kind| calls(&kind, me)));
     Ok((here.filter_map(known_agent).collect(), next))
+}
+
+/// The agents an agent manages that act for it, by number and name in number order, and whether it manages
+/// more accounts than the page these were read from. Its manual gives it these, so that what it hands one
+/// of them waits for no look.
+#[derive(Clone, Debug, Default, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub(crate) struct Managed {
+    pub agents: Vec<(AccountNumber, String)>,
+    pub more: bool,
+}
+
+/// Anyone may hand an agent they made to another account (`SetManager`), and identity lists it as managed
+/// from then on. Until that account takes it on it acts for nobody but itself, and isn't told here: its
+/// name and number would be a stranger's words in this agent's prompt.
+pub(crate) fn managed_by(ctx: &QueryCtx, agent: AccountNumber) -> Result<Managed, Error> {
+    let (found, next) = found(ctx, Which::ManagedBy(agent), PageRequest::default())?;
+    let mut agents = Vec::new();
+    for known in found {
+        let is_agent = matches!(
+            known.kind(),
+            Some(Kind::Program {
+                category: Category::Agent,
+                ..
+            })
+        );
+        let may_act = is_agent & (known.standing == Standing::Active) & (known.number != agent);
+        if may_act && !under(ctx, &[agent], known.number)?.is_empty() {
+            agents.push((known.number, known.name));
+        }
+    }
+    Ok(Managed {
+        agents,
+        more: next.is_some(),
+    })
 }
 
 fn known_agent(known: Known) -> Option<(Agent, Standing)> {

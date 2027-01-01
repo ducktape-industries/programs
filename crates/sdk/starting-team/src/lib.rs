@@ -357,7 +357,9 @@ fn relinked(path: &str, policy: u64) -> ownership::Op {
 
 impl Plan {
     /// The bulk's steps, over what was put of [`chunks`] and of [`pictures`]. chief says `words` while
-    /// whoever makes it still manages it, and manages itself from there on.
+    /// whoever makes it still manages it, and manages itself from there on. It is given the others before
+    /// that: then whoever gives them speaks for chief too, so identity takes them as wanted, they act for
+    /// chief, and harness tells chief their numbers.
     pub fn steps(
         &self,
         chunks: Vec<BlobId>,

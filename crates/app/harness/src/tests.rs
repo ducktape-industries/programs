@@ -55,6 +55,7 @@ mod kept;
 mod light;
 mod line_slices;
 mod listen;
+mod managed;
 mod manager_reports;
 mod model_change;
 mod model_program;

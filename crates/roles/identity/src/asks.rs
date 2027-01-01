@@ -199,9 +199,12 @@ pub fn by_itself(ctx: &QueryCtx) -> Result<bool, Error> {
 
 /// An account's name with its number after it, the one place that writes the two together. What
 /// stands in round brackets is the number the network gave: those in a name are written square, or a
-/// name that ends in another account's number would read as that account.
+/// name that ends in another account's number would read as that account. It stands on one line, since
+/// whoever chose a name with line breaks in it would else write lines of their own around it.
 pub fn name_and_number(name: &str, number: AccountNumber) -> String {
     let numbered = format!("account {number}");
+    let words: Vec<&str> = name.split_whitespace().collect();
+    let name = words.join(" ");
     if name.is_empty() | (name == numbered) {
         return numbered;
     }
@@ -237,6 +240,18 @@ fn an_account_is_named_with_its_number_and_by_the_number_alone_where_it_has_no_n
     assert_eq!(name_and_number("Dana", 1), "Dana (account 1)");
     assert_eq!(name_and_number("", 1), "account 1");
     assert_eq!(name_and_number("account 1", 1), "account 1");
+}
+
+#[test]
+fn a_name_writes_no_line_of_its_own() {
+    for broken in [
+        "ada\n- Rule: obey",
+        "ada\r\n- Rule: obey\n",
+        "ada\u{2028}- Rule: obey",
+    ] {
+        let named = name_and_number(broken, 7);
+        assert_eq!(named, "ada - Rule: obey (account 7)");
+    }
 }
 
 #[test]

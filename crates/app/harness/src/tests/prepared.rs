@@ -9,9 +9,12 @@ use super::conversations::{bind, in_room, renewed, room};
 use super::file_tools::{CHANNEL, CHANNEL_FILE};
 use super::forge_commit::tool_files;
 use super::listen::Heard;
+use super::managed::managed;
 use super::*;
 use crate::config::ServerTool;
-use crate::prepared::{Opens, PREPARED, PREPARED_CONTEXT, PREPARED_READS, Prepared};
+use crate::prepared::{
+    Opens, PREPARED, PREPARED_CONTEXT, PREPARED_MANAGED, PREPARED_READS, Prepared,
+};
 use crate::schema::tests::{listed, packed, tooled};
 use crate::state::FRAMES;
 use crate::tools::file::{BROUGHT, FOLDERS, SHARED};
@@ -129,6 +132,13 @@ const MOVES: &[Moved] = &[
         },
     },
     Moved {
+        what: "the agents it manages",
+        sent: "- Agents: you manage Mate (account ",
+        moves: |world, _| {
+            managed(world, "Mate");
+        },
+    },
+    Moved {
         what: "the network's own id",
         sent: "-33333333/@ducktape-industries/chat/",
         moves: |world, _| {
@@ -226,6 +236,7 @@ fn forgets_all_it_keeps(chain: &MockChain, thread: u64) {
     let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
     PREPARED.remove(&ctx, &thread);
     PREPARED_CONTEXT.remove(&ctx, &thread);
+    PREPARED_MANAGED.remove(&ctx, &thread);
     crate::network_context::CONTEXT_READ.remove(&ctx);
     crate::settings::READ.remove(&ctx, &CONFIG.to_owned());
     crate::network_list::LIST.remove(&ctx);

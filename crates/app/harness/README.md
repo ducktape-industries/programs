@@ -135,6 +135,9 @@ is read again. So what has to last goes where its reader looks:
 - **A fact carries where it came from**, in a few words ("Mina in #orders, 3 March"), so that it can be
   checked, and goes once it no longer holds. What changes by itself, such as a version or a count, is
   read when it is needed and never remembered.
+- **The numbers of the agents it manages are told to it by harness**, as they stand, so no file keeps
+  them and an agent that hands out work looks nobody up first. One that somebody handed it unasked is
+  not among them until it takes that one on (identity's `SetManager`, naming itself).
 - **All that a conversation reads is sent again with every answer after it.** Read a heading, a few
   lines or a count rather than the whole, and put a long result in a file and read the part the next
   step needs. An agent that has read too much gets slower, dearer and worse.
@@ -801,10 +804,10 @@ their code, and by value the agent, the conversation's title and places, the net
 asked of the model. The same answers mean the same words, and one that differs has all of it made
 again there and then. Asking is what makes a stale prompt impossible: nothing here waits to be told of
 a change, so no notice can be missed. The making is handed those sources and nothing else, so what a
-later prompt is to say goes in `Sources` first. Two sources have a row of their own instead, since a field
+later prompt is to say goes in `Sources` first. Three sources have a row of their own instead, since a field
 more in `prepared-opening/` is a row that the harness before can't read, so it could not be put back: what the
-provider's models read beside images, which `image_view` is offered with (`prepared-reads/`), and how the
-network's context stands (`prepared-context/`). What was made while one of those files
+provider's models read beside images, which `image_view` is offered with (`prepared-reads/`), how the
+network's context stands (`prepared-context/`), and the agents the agent manages (`prepared-managed/`). What was made while one of those files
 was not read as it now is, by a storage that did not answer or a copy of another version, is sent and
 not kept, and neither is what was made while a change of the system prompt or of the tools still waits for an input to be told
 beside.
@@ -1091,7 +1094,8 @@ file is read. Front-matter and body edits preserve the list, and it stays live w
 conversation keeps its model. A model call then sends each paragraph of the system prompt as its
 own system block, in order,
 then harness's own block, the ducktape resource manual: the agent's account and its
-manager, that a message's `from=` is whom its "me" means, that what a message asks is done by calls
+manager, the agents it manages that act for it with their numbers, as identity answers them at the call, that a
+message's `from=` is whom its "me" means, that what a message asks is done by calls
 and not by a post that promises it, how to warn someone who shared personal records and return the
 result without publishing those records again, the agent's own settings file, how a rule is
 written, how writes, tool calls and chat replies work, and that nothing wakes it later but what it set up. Harness reads the file at the head at each model call. No block reads what a file holds (files' README), so

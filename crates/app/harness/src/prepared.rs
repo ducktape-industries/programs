@@ -8,7 +8,9 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use harness_provider_trait::Reads;
 use store::Map;
 
-use crate::agents::{Agent, Answers, conversation_words, manual, opening_files};
+use crate::agents::{
+    Agent, Answers, Managed, conversation_words, managed_by, manual, opening_files,
+};
 use crate::calls::refusal;
 use crate::config::{Config, Pin, ServerTool};
 use crate::copies::{self, Unread};
@@ -30,6 +32,8 @@ pub(crate) const PREPARED: Map<u64, Prepared> = Map::new("prepared-opening/");
 /// where it says nothing. It stands beside `Prepared` because a harness that is put back reads that row whole.
 pub(crate) const PREPARED_READS: Map<u64, Reads> = Map::new("prepared-reads/");
 pub(crate) const PREPARED_CONTEXT: Map<u64, ContextStands> = Map::new("prepared-context/");
+/// The agents its agent manages, whom the manual names; no row where it manages nobody.
+pub(crate) const PREPARED_MANAGED: Map<u64, Managed> = Map::new("prepared-managed/");
 
 /// The parts, and what they were made of; the row stands while the lines under `header` hold just these.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -95,6 +99,7 @@ struct Made {
     row: Prepared,
     reads: Option<Reads>,
     context: Option<ContextStands>,
+    managed: Managed,
     system: kept_system::Planned,
     tools: kept_tools::Planned,
     read_whole: bool,
@@ -176,13 +181,16 @@ pub(crate) fn opening(
     }
     let context = network_context::stands(ctx, agent)?;
     let reads = crate::model_program::reads(ctx, provider, thread.agent);
+    let managed = managed_by(ctx, agent.number)?;
     let sources = Sources::now(ctx, thread, agent, &pin.opens_with)?;
     let asks = Asks::of(config);
     if let Some(tools_since) = kept_tools::since(ctx, thread)? {
         let kept = PREPARED.get(ctx, &thread.id)?;
         let reads_the_same = PREPARED_READS.get(ctx, &thread.id)? == reads;
         let context_the_same = has_the_context && PREPARED_CONTEXT.get(ctx, &thread.id)? == context;
-        let beside_the_same = reads_the_same && context_the_same;
+        let managed_the_same =
+            PREPARED_MANAGED.get(ctx, &thread.id)?.unwrap_or_default() == managed;
+        let beside_the_same = reads_the_same && context_the_same && managed_the_same;
         let stands =
             |kept: &Prepared| kept.sources == sources && kept.asks == asks && beside_the_same;
         if let Some(kept) = kept.filter(stands) {
@@ -221,7 +229,7 @@ pub(crate) fn opening(
     };
     let system = system(
         ctx,
-        &sources,
+        (&sources, &managed),
         pin,
         person,
         answers,
@@ -265,6 +273,7 @@ pub(crate) fn opening(
             },
             reads,
             context,
+            managed,
             system,
             tools,
             read_whole,
@@ -274,7 +283,7 @@ pub(crate) fn opening(
 
 fn system(
     ctx: &ExecCtx,
-    sources: &Sources,
+    (sources, managed): (&Sources, &Managed),
     pin: &Pin,
     talks_with: Option<AccountNumber>,
     answers: Answers,
@@ -282,7 +291,7 @@ fn system(
 ) -> Vec<String> {
     let (agent, bound) = (&sources.agent, sources.bound.as_ref());
     let (also, network, rooms) = (&sources.also, &sources.network, &sources.rooms);
-    let (manual, conversation) = match (talks_with, pin.light.as_ref()) {
+    let (mut manual, conversation) = match (talks_with, pin.light.as_ref()) {
         (Some(person), Some(light)) => (
             crate::talks::light_manual(agent, light),
             crate::talks::light_conversation_words(person),
@@ -305,6 +314,10 @@ fn system(
             conversation_words(&sources.title, bound, also, rooms, answers),
         ),
     };
+    if let Some(agents) = crate::manual::agents(managed) {
+        manual.push('\n');
+        manual.push_str(&agents);
+    }
     let mut system = opening_files(ctx, &pin.opens_with);
     system.extend(crate::settings::paragraphs(ctx, &sources.agent.path));
     system.push(manual);
@@ -364,6 +377,10 @@ pub(crate) fn delivered(
             Some(context) => PREPARED_CONTEXT.put(ctx, &thread.id, context),
             None => PREPARED_CONTEXT.remove(ctx, &thread.id),
         }
+        match made.managed == Managed::default() {
+            true => PREPARED_MANAGED.remove(ctx, &thread.id),
+            false => PREPARED_MANAGED.put(ctx, &thread.id, &made.managed),
+        }
     }
     Ok(())
 }
@@ -372,5 +389,6 @@ pub(crate) fn let_go(ctx: &ExecCtx, thread: u64) {
     PREPARED.remove(ctx, &thread);
     PREPARED_READS.remove(ctx, &thread);
     PREPARED_CONTEXT.remove(ctx, &thread);
+    PREPARED_MANAGED.remove(ctx, &thread);
     ctx.blob_release_lines(held_on(thread, LINE));
 }

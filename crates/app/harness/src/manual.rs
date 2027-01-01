@@ -1,7 +1,9 @@
 //! What the manual of every conversation says alike, a sealed one's too: how the network's faults are
 //! mended, what its settings and writes are, how its tools answer, and where a rule goes.
+use identity_role::name_and_number;
+
 use crate::Body;
-use crate::agents::Agent;
+use crate::agents::{Agent, Managed};
 
 pub(crate) const FAULTS: &str = "- Faults: when something on this network does not work (a call fails for a reason that is \
      not in what you wrote, an agent is silent, a computer is gone), or someone says so, find the \
@@ -60,6 +62,27 @@ pub(crate) fn writes(agent: &Agent) -> String {
          refused, changes nothing and answers with that request written out, ready to send.",
         number = agent.number,
     )
+}
+
+/// The line that gives an agent the numbers of those it manages, and none where it manages nobody.
+pub(crate) fn agents(managed: &Managed) -> Option<String> {
+    let named = managed.agents.iter();
+    let named = named.map(|(number, name)| name_and_number(name, *number));
+    let listed: Vec<String> = named.collect();
+    let more = match managed.more {
+        true => {
+            " There may be more: identity's Managed lists them all, those somebody handed you unasked \
+             among them."
+        }
+        false => "",
+    };
+    (!listed.is_empty()).then(|| {
+        format!(
+            "- Agents: you manage {}. An op that gives one of them work, or names it, takes its \
+             number, so for these there is nothing to look up first.{more}",
+            listed.join(", ")
+        )
+    })
 }
 
 /// When the model is asked again, where the agent's settings say it.
