@@ -215,10 +215,11 @@ fn list_row(
     ladder: &Ladder,
 ) -> impl IntoElement + use<> {
     let (theme, ladder) = (*theme, *ladder);
+    let turn = chat.laid.came(row);
     let shown = |info: &ChannelInfo| {
         let room = &info.channel.id;
         let has_huddle = chat.holds_huddle(room);
-        (chat.unread_count(info), has_huddle, chat.laid.came(room))
+        (chat.unread_count(info), has_huddle, turn)
     };
     match row {
         Row::Room { info, depth, .. } => {
@@ -226,14 +227,14 @@ fn list_row(
             let id = format!("chat-rooms-channel-{}", info.channel.id);
             let deps = (info.clone(), depth, shown(&info));
             cx.memo(id, deps, move |chat, _, cx| {
-                channel_row(chat, &info, depth, cx, &theme, &ladder)
+                channel_row(chat, &info, depth, turn, cx, &theme, &ladder)
             })
         }
         Row::Folder { folder, .. } => {
             let folder = folder.clone();
             let id = format!("chat-rooms-folder-{}", folder.id);
-            cx.memo(id, folder.clone(), move |_, _, cx| {
-                folder_row(&folder, cx, &theme, &ladder)
+            cx.memo(id, (folder.clone(), turn), move |_, _, cx| {
+                folder_row(&folder, turn, cx, &theme, &ladder)
             })
         }
         Row::Direct { info, peer } => {
@@ -241,7 +242,7 @@ fn list_row(
             let id = format!("chat-rooms-dm-{}", with.key);
             let deps = (info.clone(), with.clone(), shown(&info));
             cx.memo(id, deps, move |chat, _, cx| {
-                dm_row(chat, &info, with.clone(), cx, &theme, &ladder)
+                dm_row(chat, &info, with.clone(), turn, cx, &theme, &ladder)
             })
         }
     }
@@ -283,6 +284,7 @@ fn channel_row(
     chat: &Chat,
     info: &ChannelInfo,
     depth: usize,
+    turn: Option<usize>,
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
@@ -307,7 +309,7 @@ fn channel_row(
         .when(chat.unread(info), |tail| tail.child(dot(&id, theme)));
     let name = channel.name.clone();
     let heard = crate::heard::row(chat, info, name.clone());
-    row(chat, &id, heard, &channel.id, cx, theme, ladder)
+    row(turn, &id, heard, &channel.id, cx, theme, ladder)
         .pl(indent(depth))
         .child(design::lead(hash.text_color(theme.muted)))
         .child(goes_on(&channel.id, title(name, theme, ladder)))
@@ -321,6 +323,7 @@ fn indent(depth: usize) -> Rems {
 
 fn folder_row(
     folder: &FolderLine,
+    turn: Option<usize>,
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
@@ -351,7 +354,7 @@ fn folder_row(
     let line = design::row(id.clone(), ladder, theme)
         .motion(design::ripples(
             theme.accent,
-            slides_as(&format!("folder/{}", folder.id), design::reorders()),
+            slides_as(&format!("folder/{}", folder.id), turn, design::reorders()),
         ))
         .pl(indent(0));
     let name = title(folder.name.clone(), theme, ladder);
@@ -371,6 +374,7 @@ fn dm_row(
     chat: &Chat,
     info: &ChannelInfo,
     with: With,
+    turn: Option<usize>,
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
@@ -397,7 +401,7 @@ fn dm_row(
     let face = design::face(with.face, ladder.avatar, theme);
     let face = design::face_goes_on(super::face_key(room), face);
     let heard = crate::heard::row(chat, info, with.spoken);
-    row(chat, &id, heard, room, cx, theme, ladder)
+    row(turn, &id, heard, room, cx, theme, ladder)
         .when(agent, |row| row.aria_description(words::AGENT))
         .child(design::lead(face))
         .child(goes_on(room, title(with.name, theme, ladder)))
@@ -410,7 +414,7 @@ fn goes_on(room: &str, name: Div) -> Div {
 }
 
 fn row(
-    chat: &Chat,
+    turn: Option<usize>,
     id: &str,
     name: String,
     room: &str,
@@ -418,18 +422,14 @@ fn row(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Stateful<Div> {
-    let turn = chat.laid.came(room);
-    let rests = slides_as(&format!("room/{room}"), design::reorders());
+    let rests = slides_as(&format!("room/{room}"), turn, design::reorders());
     let room = room.to_owned();
     let open = cx.listener(move |chat, _: &ClickEvent, _window, cx| {
         cx.notify();
         chat.choose(room.clone(), cx)
     });
     design::row(id.to_owned(), ladder, theme)
-        .motion(design::appears_in_turn(
-            turn,
-            design::ripples(theme.accent, rests),
-        ))
+        .motion(design::ripples(theme.accent, rests))
         .role(Role::Button)
         .aria_label(name)
         .focusable()

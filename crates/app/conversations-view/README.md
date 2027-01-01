@@ -1336,7 +1336,9 @@ first edit's mark or an extra line of words pushes the list up before the box le
 
 Someone else's message carries Report and, while its author is an account the reader has not
 blocked, Block, in its actions on a pointer and on a phone (`trust-view`'s dialogs). A deleted
-message and the reader's own carry neither. Another screen that offers to report an account links to
+message and the reader's own carry neither. In the growing menu the rule above these actions
+appears with the first of them, so it never stands outside the menu. Another screen that offers to
+report an account links to
 `messaging_trait::link::report_account(account)`: the route `report-account/<n>` opens the same dialog for the
 account, and closing it opens the account again.
 

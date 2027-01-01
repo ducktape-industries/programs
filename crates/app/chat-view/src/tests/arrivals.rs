@@ -11,6 +11,12 @@ fn waits(cx: &TestAppContext, row: &str) -> Option<u32> {
     motion.enter.as_ref().map(|enter| enter.timing.delay_ms)
 }
 
+fn settled(cx: &TestAppContext, head: &str) -> u32 {
+    let motion = cx.interactivity(head).motion.as_ref().unwrap();
+    let slide = &motion.moves.as_ref().unwrap().timing;
+    slide.delay_ms + slide.duration_ms
+}
+
 fn read_again(cx: &mut TestAppContext, rooms: Vec<ChannelInfo>) {
     answer(cx, rooms);
     cx.host().stand::<::chat::Chat>().moved();
@@ -36,7 +42,12 @@ fn a_room_that_comes_while_the_list_shows_comes_in_and_the_others_slide() {
         assert_eq!(waits(&cx, head), None, "the head under them slides");
         let mut came = ["infra", "ops"].map(|room| waits(&cx, &row(room)));
         came.sort();
-        assert_eq!(came, [Some(0), Some(view::design::STAGGER_MS)], "in turn");
+        let clear = settled(&cx, head);
+        assert_eq!(
+            came,
+            [Some(clear), Some(clear + view::design::STAGGER_MS)],
+            "in turn"
+        );
         cx.simulate_click(&row("general"));
         cx.run_until_parked();
         assert!(cx.find(&row("infra")).is_none(), "the room is drawn alone");
@@ -46,5 +57,27 @@ fn a_room_that_comes_while_the_list_shows_comes_in_and_the_others_slide() {
         for room in ["general", "infra", "ops", "random"] {
             assert_eq!(waits(&cx, &row(room)), None, "come back to, {room} stands");
         }
+    }
+}
+
+#[test]
+fn the_direct_messages_head_makes_room_for_a_new_folder_and_its_first_channel() {
+    for (touch, list, head) in [
+        (false, "chat-sidebar", "chat-sidebar-dm-header"),
+        (true, "chat-rooms", "chat-rooms-dms-head"),
+    ] {
+        let mut rooms = vec![channel("general", "General", 3), channel("dm-7-8", "dm", 1)];
+        let (mut cx, _view) = desk(rooms.clone());
+        cx.simulate_touch(touch);
+        cx.run_until_parked();
+        super::folders::workspace(&cx);
+        rooms.push(channel("infra", "Infra", 0));
+        read_again(&mut cx, rooms);
+        let clear = settled(&cx, head);
+        assert_eq!(waits(&cx, &format!("{list}-folder-1")), Some(clear));
+        assert_eq!(
+            waits(&cx, &format!("{list}-channel-infra")),
+            Some(clear + view::design::STAGGER_MS)
+        );
     }
 }

@@ -167,7 +167,7 @@ fn rooms(
                 let at = At {
                     index: row,
                     active: row == at,
-                    came: held.room().and_then(|room| chat.laid.came(room)),
+                    came: chat.laid.came(held),
                 };
                 line.pt(design::space::XXS)
                     .child(list_row(chat, held, at, cx, &look))
@@ -349,8 +349,7 @@ struct At {
 
 impl At {
     fn motion(self, row: &str, theme: &Theme) -> Motion {
-        let rests = design::ripples(theme.accent, slides_as(row, design::slides()));
-        design::appears_in_turn(self.came, rests)
+        design::ripples(theme.accent, slides_as(row, self.came, design::slides()))
     }
 }
 

@@ -254,26 +254,23 @@ fn actions(
     let offered = more_items(chat, menu);
     let ruled = rule_at(&offered);
     let count = offered.len();
-    let items = offered.into_iter().enumerate().flat_map(|(index, action)| {
+    let items = offered.into_iter().enumerate().map(|(index, action)| {
         let item = Item {
             role: Role::MenuItem,
             active: index == chat.menu_cursor,
             made_by: made.map(|made| (made.clone(), index)),
             ..action_item(action, chat, menu, theme)
         };
-        let item = div()
+        let rule = (ruled == Some(index)).then(|| div().h(px(RULE)).bg(theme.border).flex_none());
+        div()
             .id(("comes", index))
             .flex_none()
+            .flex()
+            .flex_col()
+            .gap(px(ROW_GAP))
             .motion(design::comes_after(corner.turn(index, count)))
-            .child(item);
-        let rule = (ruled == Some(index)).then(|| {
-            div()
-                .h(px(RULE))
-                .bg(theme.border)
-                .flex_none()
-                .into_any_element()
-        });
-        rule.into_iter().chain([item.into_any_element()])
+            .children(rule)
+            .child(item)
     });
     div()
         .id("chat-menu-actions")

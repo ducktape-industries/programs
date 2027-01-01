@@ -45,7 +45,7 @@ pub(super) fn located(asked: Filing, sits: impl Fn(&str) -> Option<Sits>) -> Fil
 }
 
 // The workspace: tf (1) files infra and lets-go; engineering (2) files ci and stands first.
-fn workspace(cx: &TestAppContext) {
+pub(super) fn workspace(cx: &TestAppContext) {
     workspace_named(cx, "tf");
 }
 

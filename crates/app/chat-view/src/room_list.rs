@@ -16,7 +16,7 @@ pub(crate) use crate::rooms::RoomList;
 use crate::rooms::held;
 
 // A row of the desktop's list the arrows stand on: a room, or a workspace folder.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Spot {
     Room(String),
     Folder(u64),

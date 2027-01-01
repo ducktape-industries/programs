@@ -223,8 +223,16 @@ fn the_items_nearest_the_press_come_first_whether_the_menu_opens_down_or_up() {
             click_count: 1,
             first_mouse: false,
         };
-        cx.simulate_mouse_down("chat-message-m3-row", event);
+        cx.simulate_mouse_down("chat-message-m2-row", event);
         cx.run_until_parked();
+        let actions = cx.node("chat-menu-actions");
+        let report = actions
+            .children()
+            .iter()
+            .find(|part| holds(part, "chat-menu-report"))
+            .expect("Report in another person's menu");
+        assert_eq!(report.children().len(), 2, "the rule and the action");
+        assert_eq!(waits(report).len(), 1, "one entrance for both");
         let waits = waits(cx.node("chat-menu-content"));
         assert!(waits.len() > 2, "{waits:?}");
         let from_the_press: Vec<u32> = match opens_up {

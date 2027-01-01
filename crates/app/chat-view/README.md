@@ -117,9 +117,9 @@ which is English whoever reads.
   in sight (`list`) and keeps a row until what it shows moves (`cx.memo`), so a draw costs the same
   with ten rooms and with two thousand. The same pass lays out the board and the rooms with
   new messages (`Laid::board`) while a room's name drops them. While the inbox hides the list, or a
-  room whose name drops nothing, nothing is asked for it. A room that comes while the list is on
-  screen comes in and what stands below slides to its new place (`Laid::came`,
-  `laid::slides_as`), on the desktop's list and the phone's. A chat that takes over from another, as new
+  room whose name drops nothing, nothing is asked for it. When a folder or room comes while the list is on
+  screen, the rows below slide to their new places first. The new rows then appear in order
+  (`Laid::came`, `laid::slides_as`), on the desktop's list and the phone's. A chat that takes over from another, as new
   code does, or a pane opened again, draws the list that stood in its first picture: its state says that
   a session was told and the list was on screen, so the list is laid out from the answers that came with
   it (the SDK's README, What changed), and holds how many notices each room has unread until the host
