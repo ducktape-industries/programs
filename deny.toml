@@ -6,6 +6,7 @@ yanked = "deny"
 unsound = "all"
 unmaintained = "workspace"
 ignore = [
+    { id = "RUSTSEC-2026-0192", reason = "ttf-parser is unmaintained and has no known hole. canvas-view alone takes it, and reads only its own two Instrument Sans files with it. Cleared when it reads them with skrifa." },
     { id = "RUSTSEC-2026-0330", reason = "libcrux-kem panics on a short seed. Only seal's tests build it, as another HPKE that opens what `recovery` seals. Cleared when hpke-rs takes libcrux-kem 0.0.10." },
     { id = "RUSTSEC-2026-0331", reason = "libcrux-kem panics on a short hybrid key. Only seal's tests build it. Cleared when hpke-rs takes libcrux-kem 0.0.10." },
     { id = "RUSTSEC-2026-0387", reason = "crypto-bigint 0.5 leaks secrets through timing. p256 and k256 verify signatures here, over public values, and our MLS suite is X25519 alone. Cleared when core, openmls and hpke-rs move p256, k256 and p384 to their 0.14 line." },
