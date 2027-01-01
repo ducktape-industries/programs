@@ -383,7 +383,11 @@ the change and the pack fails, as `make wasm-program`'s does. So commit before p
 builds are `--locked`, so none of them writes the Cargo.lock it builds from.
 A program built here that a founder is not offered stands under the catalog's `[[left_out]]` with why,
 and the build refuses one that is in neither place.
-A new network starts with every offer but those held until they are reviewed, which the founding tests
+A name with no owner comes only from a founding. An app so named that no founding starts with any more stays
+offered with `only_where_it_runs`, for the networks that run it: one that follows no other gets new code from
+the pack alone, and there every app that calls that one waits for it. Software offers it nowhere else. The
+build refuses such a name under `[[left_out]]`, and refuses the mark on a name that has an owner.
+Any other offer a new network starts with, but for those held until they are reviewed, which the founding tests
 name (`HELD_UNTIL_REVIEWED`, `crates/sdk/founding/tests/catalog.rs`) and a network adds from Software.
 A standalone view marked `ships` can be packed on its own, but goes into the founding pack only if the
 catalog offers it. For example, the app carries its own

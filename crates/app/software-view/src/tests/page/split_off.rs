@@ -6,6 +6,7 @@ use super::*;
 const CARRIER: &str = "ducktape-industries/carrier";
 const NEW_CARRIER: u8 = 50;
 const START: &str = "apps-update-checked";
+const NEW_BOARD: u8 = 51;
 
 fn splits() -> Network {
     Network {
@@ -100,6 +101,36 @@ fn an_app_split_off_and_taken_off_here_since_is_not_added_again() {
         ..to(CROSSPOND, SPLITS_CARRIER_STILL, 6)
     };
     assert_eq!(asked(&cx), [vote(vec![alone])]);
+}
+
+/// A catalog names what an app split off among the needs of it and of whatever needs it.
+#[test]
+fn a_need_taken_off_here_comes_with_an_update_only_where_the_new_code_requires_it() {
+    let updates_board = |code: u8, taken_off: Vec<&'static str>| {
+        let board = Offered {
+            needs: vec![CARRIER.to_owned()],
+            ..offered(BOARD, "Board", code)
+        };
+        let carrier = Offered {
+            roles: vec![NEW_ROLE.to_owned()],
+            ..offered(CARRIER, "Carrier", NEW_CARRIER)
+        };
+        let mut cx = network(Network {
+            runs: vec![("identity", 5), (CROSSPOND, 6), ("files", 7), (BOARD, 8)],
+            taken_off,
+            offers: vec![board, carrier],
+            ..Network::default()
+        });
+        press(&mut cx, "app-ducktape-industries/board");
+        press(&mut cx, "apps-update");
+        cx
+    };
+    let comes_too = ["Carrier summary, added new", "Ask to update 2 apps"];
+    reads(&updates_board(NEW_BOARD, Vec::new()), &comes_too);
+    reads(&updates_board(REQUIRES_A_ROLE, vec![CARRIER]), &comes_too);
+
+    let cx = updates_board(NEW_BOARD, vec![CARRIER]);
+    assert_eq!(asked(&cx), [vote(vec![to(BOARD, NEW_BOARD, 8)])]);
 }
 
 #[test]

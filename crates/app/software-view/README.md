@@ -100,7 +100,9 @@ on filling it.
   asks for nothing on nodes, they add it by themselves: one `Schedule` for each, one after another.
 - Anywhere else all of it is one vote, with what its code does on a node beside it, because whoever
   approves the app gives it that too.
-- A new name with no namespace has to name its owner, which only a founding can, so its pane says that.
+- A new name with no namespace has to name its owner, which only a founding can. So the page offers no app so
+  named that does not run here (`Pack::drops_what_only_a_founding_adds`): the pack carries the code of one that
+  no founding starts with any more for the networks that run it.
 
 Nothing holds a new name to what it calls, so an app built for newer ones than run
 here would land and answer nothing. The press judges it first as an update is judged ("Whether new code
@@ -256,7 +258,8 @@ the name it was pressed for. Only why an app does not fit stands on its pane whi
 
 The check puts the code of the apps asked for from the node's archive (`op.put`), save what a followed
 network sent, which the network holds already. It then grows the set until nothing joins it: each need the
-catalog names that the network lacks, each app the new code split off that does not run here, each whose
+catalog names that the network lacks (`Judge::needed`: an update leaves off one this network took off, unless
+the new code itself requires it), each app the new code split off that does not run here, each whose
 newer code it has to come after, and each app the new code calls whose live code does not meet what
 that code was built against, where another code is offered for it. Programs call each other both ways, so
 most update only together.

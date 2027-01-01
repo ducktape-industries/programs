@@ -438,8 +438,9 @@ and harness, who acts on an agent's conversations. No rule may live in
 `Program::access` alone: on a network that fills no access role nothing would
 check it.
 
-The founding pack no longer includes `access` (`crates/system/access`). A network that already
-runs it keeps it and can still bind the access role by the validators' vote. The program
+No new network starts with `access` (`crates/system/access`) or can add it. A network that already
+runs it keeps it, gets its new code from the founding pack (`only_where_it_runs` in `catalog.toml`) and
+can still bind the access role by the validators' vote. The program
 keeps who may write each key another program names, and the kernel asks it
 before an op runs, beside the guard after it, so there a write needs both. A program keeps its owners itself:
 the access program asks the program `ProgramCall::Resource(key)` (through

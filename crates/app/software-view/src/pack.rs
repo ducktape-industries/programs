@@ -1026,16 +1026,16 @@ impl Pack {
 
     /// What else has to change with `set`. An app this network made changes alone: what it waits for is
     /// told, and one press for it never brings an update from outside, nor the other way round.
-    fn joining(&self, set: &Set, found: &[Found], unfit: &Unfit) -> BTreeSet<usize> {
+    fn joining(
+        &self,
+        set: &Set,
+        needed: &BTreeSet<String>,
+        found: &[Found],
+        unfit: &Unfit,
+    ) -> BTreeSet<usize> {
         if self.at(set).any(|app| self.is_own(&app.id)) {
             return BTreeSet::new();
         }
-        let needed = |app: &Offered| {
-            self.lacks(app)
-                && set
-                    .iter()
-                    .any(|at| self.offered[*at].needs.contains(&app.id))
-        };
         let called = |app: &Offered| {
             self.differs(app)
                 && found
@@ -1047,9 +1047,28 @@ impl Pack {
             .enumerate()
             .filter(|(at, app)| !set.contains(at) && !unfit.contains_key(&app.id))
             .filter(|(_, app)| !self.is_own(&app.id))
-            .filter(|(_, app)| needed(app) || called(app))
+            .filter(|(_, app)| needed.contains(&app.id) || called(app))
             .map(|(at, _)| at)
             .collect()
+    }
+
+    /// A pack carries the code of an app no founding starts with any more, for the networks that run it.
+    /// Its name has no owner, so this network, which lacks it, cannot add it.
+    async fn drops_what_only_a_founding_adds(
+        &mut self,
+        host: &Host,
+        reader: &Reader,
+    ) -> Result<(), Error> {
+        let lacking = self.offered.iter();
+        let lacking = lacking.filter(|app| !self.runs.contains_key(&app.id));
+        let mut dropped = BTreeSet::new();
+        for app in lacking.filter(|app| namespace(&app.id).is_none()) {
+            if self.whose(host, reader, app).await? == Whose::AtFounding {
+                dropped.insert(app.id.clone());
+            }
+        }
+        self.offered.retain(|app| !dropped.contains(&app.id));
+        Ok(())
     }
 
     /// Who may add `app` by themselves, and for whom the validators have to.
@@ -1321,9 +1340,51 @@ impl<'a> Judge<'a> {
             set.extend(joining);
             let screens_too = !self.leaves_screens_for_later;
             found = judged(&mut self.codes, pack, &set, &self.unfit, screens_too).await;
-            joining = pack.joining(&set, &found, &self.unfit);
+            let needed = self.needed(&set).await?;
+            joining = pack.joining(&set, &needed, &found, &self.unfit);
         }
         Ok(Together { apps: set, found })
+    }
+
+    /// The needs of `set` that this network lacks. Among an app's needs the catalog names what that app or
+    /// one it needs split off, for a page older than `Program::SPLIT_OFF`. So an update leaves off what
+    /// this network took off, unless the new code requires it itself.
+    async fn needed(&mut self, set: &Set) -> Result<BTreeSet<String>, Error> {
+        let pack = self.pack;
+        let (mut needed, mut unless_taken_off) = (BTreeSet::new(), BTreeSet::new());
+        let lacking = pack.offered.iter().filter(|need| pack.lacks(need));
+        for need in lacking.filter(|need| !pack.has(set, &need.id)) {
+            let needing = pack.at(set).filter(|app| app.needs.contains(&need.id));
+            let needing: Vec<&Offered> = needing.collect();
+            if needing.is_empty() {
+                continue;
+            }
+            let mut needing = needing.into_iter();
+            let is_for_a_new_app = needing.any(|app| !pack.runs.contains_key(&app.id));
+            let comes = is_for_a_new_app || self.requires(set, need).await;
+            let needs = if comes {
+                &mut needed
+            } else {
+                &mut unless_taken_off
+            };
+            needs.insert(need.id.clone());
+        }
+        let gone = since_taken_off(self.codes.host, unless_taken_off.clone()).await?;
+        needed.extend(unless_taken_off.difference(&gone).cloned());
+        Ok(needed)
+    }
+
+    /// Whether the code of an app in `set` states `need` or a role it fills in `Program::REQUIRES`.
+    async fn requires(&mut self, set: &Set, need: &Offered) -> bool {
+        let pack = self.pack;
+        for app in pack.at(set) {
+            let stated = self.codes.stated(&app.code).await;
+            let mut roles = need.roles.iter();
+            if stated.programs.contains(&need.id) || roles.any(|role| stated.roles.contains(role)) {
+                return true;
+            }
+        }
+        false
     }
 }
 
@@ -1665,6 +1726,32 @@ fn landing(course: Course) -> Option<Landing> {
     })
 }
 
+/// Those of `names` whose newest change took them off.
+async fn since_taken_off(
+    host: &Host,
+    mut names: BTreeSet<String>,
+) -> Result<BTreeSet<String>, Error> {
+    let (mut gone, mut after) = (BTreeSet::new(), None);
+    while !names.is_empty() {
+        let asked = programs_role::ask::Changes {
+            of: Which::Landed,
+            page: PageRequest::resume(after, schedule_view::PAGE.into()),
+        };
+        let (_, newest_first) = host.query(asked).await?;
+        for landed in newest_first.items.iter().filter_map(|course| course.read()) {
+            match taken_off(&landed.change) {
+                Some(app) => gone.extend(names.take(app)),
+                None => _ = landed.change.lands().and_then(|app| names.take(app)),
+            }
+        }
+        after = newest_first.next;
+        if after.is_none() {
+            break;
+        }
+    }
+    Ok(gone)
+}
+
 pub async fn read(
     host: &Host,
     reader: &Reader,
@@ -1735,6 +1822,7 @@ pub async fn read(
         introduced: BTreeMap::new(),
         unread: None,
     };
+    pack.drops_what_only_a_founding_adds(host, reader).await?;
     for id in pack.goes_back_already() {
         pack.turn_back(&id);
     }

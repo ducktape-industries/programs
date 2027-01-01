@@ -1,5 +1,5 @@
 //! What the shipped catalog offers and what the shipped founding founds agree.
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use program::requires::WorksFor;
 
@@ -8,6 +8,14 @@ use crate::tools::every;
 fn programs() -> Vec<toml::Value> {
     let catalog: toml::Table = founding::offered().unwrap().parse().unwrap();
     catalog["programs"].as_array().unwrap().clone()
+}
+
+fn only_where_they_run() -> BTreeSet<String> {
+    let offers = pack::catalog::offers(founding::CATALOG)
+        .unwrap()
+        .into_iter();
+    let kept = offers.filter(|offer| offer.only_where_it_runs);
+    kept.map(|offer| offer.id).collect()
 }
 
 const MOVED_OUT_THOUGH_NETWORKS_RUN_IT: &str = "ducktape-industries/rank";
@@ -23,6 +31,8 @@ const HELD_UNTIL_REVIEWED: [&str; 4] = [
 #[test]
 fn a_new_network_starts_with_every_offer_but_those_held_until_reviewed() {
     let mut catalog = programs();
+    let only_where_it_runs = only_where_they_run();
+    catalog.retain(|entry| !only_where_it_runs.contains(entry["id"].as_str().unwrap()));
     let offered = catalog.len();
     catalog.retain(|entry| !HELD_UNTIL_REVIEWED.contains(&entry["id"].as_str().unwrap()));
     assert_eq!(catalog.len() + HELD_UNTIL_REVIEWED.len(), offered);
@@ -45,9 +55,9 @@ fn a_new_network_starts_with_every_offer_but_those_held_until_reviewed() {
 
 #[test]
 fn a_new_network_leaves_permissions_to_ownership_and_spotlight_to_the_app() {
+    assert_eq!(only_where_they_run(), ["access".to_owned()].into());
     for entry in programs() {
         let id = entry["id"].as_str().unwrap();
-        assert_ne!(id, "access");
         assert_ne!(id, "ducktape-industries/spotlight");
         let roles = entry.get("roles").and_then(toml::Value::as_array);
         for role in roles.into_iter().flatten() {
@@ -209,6 +219,14 @@ fn the_shipped_catalog_offers_what_an_update_lands_before_a_programs_new_code_or
             assert!(
                 offer.get("params").is_none(),
                 "{id} is added with no params"
+            );
+            let Some(offer) = offered(founding::name(program).unwrap()) else {
+                continue;
+            };
+            let needs = offer["needs"].as_array().unwrap();
+            assert!(
+                needs.iter().any(|need| need.as_str() == Some(id)),
+                "{program} split off {id}: a page older than SPLIT_OFF adds it only as a need"
             );
         }
         for id in &stated.lands_after {

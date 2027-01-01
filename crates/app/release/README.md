@@ -692,6 +692,11 @@ version.
   scheduled, and then goes in by itself. Where the channel brought no release of the new app, it waits for
   one.
 
+A network that takes its updates from the pack by a Software page older than `SPLIT_OFF` brings along what the
+pack's catalog says an app needs, and nothing else. So the catalog names what an app split off among its needs
+(`pack::said`). On a page that knows `SPLIT_OFF` an update leaves off those this network took off, as the changes
+that landed say, unless the new code itself requires them.
+
 `Program::LANDS_AFTER` names programs whose newer code has to be there first though no interface shows why:
 model hears a request from the agent it is for, where older code of harness asked as itself. A version that
 names one its older code did not waits while a release of it is here and not in yet, and goes in after it, or

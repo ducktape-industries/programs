@@ -15,11 +15,14 @@ pub struct Offer {
     pub packed: Option<String>,
     pub params: Option<String>,
     pub runs: Option<String>,
+    /// Whether its code is here for the networks that run it alone: no founding starts with it.
+    pub only_where_it_runs: bool,
 }
 
 /// What a program's code states that a bundle is written with.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Said {
+    /// What it runs beside: the programs it needs and those it split off.
     pub programs: Vec<String>,
     pub roles: Vec<String>,
     pub fills: Vec<String>,
@@ -97,7 +100,15 @@ pub fn unanswered<'a>(
         .iter()
         .filter(|left| !built.contains(&crate_of(&left.id)))
         .map(|left| format!("{} is left out and is no program built here", left.id));
-    Ok(wrong.chain(unknown).collect())
+    // Only a founding gives a name with no owner, so the networks that run one were founded with it. Where
+    // they follow no other network this pack alone has its new code, and every app that calls it waits for
+    // that code.
+    let bare = left_out.iter().filter(|left| !left.id.contains('/'));
+    let bare = bare.map(|left| {
+        let id = &left.id;
+        format!("{id} is left out, though networks were founded with it: offer it with only_where_it_runs")
+    });
+    Ok(wrong.chain(unknown).chain(bare).collect())
 }
 
 fn strings(program: &Table, key: &str, id: &str) -> Result<Vec<String>, String> {
@@ -137,7 +148,13 @@ pub fn offers(catalog: &str) -> Result<Vec<Offer>, String> {
                     .ok_or_else(|| format!("catalog.toml: an entry has no {key}"))
             };
             let optional = |key: &str| program.get(key).and_then(Value::as_str).map(str::to_owned);
+            let only_where_it_runs = program.get("only_where_it_runs").and_then(Value::as_bool);
             let id = text("id")?;
+            if only_where_it_runs == Some(true) && id.contains('/') {
+                return Err(format!(
+                    "catalog.toml: only_where_it_runs is for a name only a founding gives, and {id} has an owner"
+                ));
+            }
             if program.contains_key("roles") {
                 return Err(names_roles("catalog.toml", &id));
             }
@@ -149,6 +166,7 @@ pub fn offers(catalog: &str) -> Result<Vec<Offer>, String> {
                 packed: optional("packed"),
                 params: optional("params"),
                 runs: optional("runs"),
+                only_where_it_runs: only_where_it_runs.unwrap_or_default(),
                 id,
             })
         })
@@ -298,7 +316,10 @@ pub fn written(
         offer.needs.extend(needed);
     }
     for offer in &offers {
-        let offered = |id: &String| offers.iter().any(|other| other.id == *id);
+        let offered = |id: &String| {
+            let mut others = offers.iter();
+            others.any(|other| other.id == *id && !other.only_where_it_runs)
+        };
         if let Some(need) = offer.needs.iter().find(|need| !offered(need)) {
             return Err(format!(
                 "{} needs {need}, which catalog.toml does not offer",
@@ -309,9 +330,8 @@ pub fn written(
     let named =
         |entry: &Table, key: &str| entry.get(key).and_then(Value::as_str).map(str::to_owned);
     let as_program = |id: &str| {
-        offers
-            .iter()
-            .any(|offer| offer.id == id && offer.view.is_none())
+        let mut programs = offers.iter().filter(|offer| offer.view.is_none());
+        programs.any(|offer| offer.id == id && !offer.only_where_it_runs)
     };
     let as_view = |id: &str| {
         offers
@@ -364,6 +384,7 @@ pub fn written(
     }
     let unfounded = offers
         .iter()
+        .filter(|offer| !offer.only_where_it_runs)
         .find(|offer| !offer.id.contains('/') && !founds(&offer.id));
     if let Some(offer) = unfounded {
         return Err(format!(
@@ -566,6 +587,27 @@ mod tests {
     }
 
     #[test]
+    fn a_code_kept_for_the_networks_that_run_it_is_written_and_is_neither_founded_nor_needed() {
+        let bare = CATALOG.replace("o/town", "town");
+        let kept = bare.replace(
+            "title = \"Town\"\n",
+            "title = \"Town\"\nonly_where_it_runs = true\n",
+        );
+        let programs = programs(&written(&kept, FOUNDING, true, all, &filling()).unwrap());
+        assert_eq!(programs[2]["id"].as_str(), Some("town"));
+        assert_eq!(programs[2]["code"].as_str(), Some("town.wasm"));
+        let founding = FOUNDING.replace("\"forge\"", "\"town\"");
+        let refused = written(&kept, &founding, true, all, &filling()).unwrap_err();
+        assert!(refused.contains("founds town"), "{refused}");
+        let refused = written(&kept, FOUNDING, true, all, &needing("forge", "town"));
+        let refused = refused.unwrap_err();
+        assert!(refused.contains("forge needs town"), "{refused}");
+        let owned = kept.replace("\"town\"", "\"o/town\"");
+        let refused = offers(&owned).unwrap_err();
+        assert!(refused.contains("o/town has an owner"), "{refused}");
+    }
+
+    #[test]
     fn a_founded_program_or_view_the_catalog_does_not_offer_or_whose_roles_it_names_is_refused() {
         let unoffered = FOUNDING.replace("\"forge\"", "\"board\"");
         assert!(
@@ -675,6 +717,11 @@ mod tests {
             unanswered(&twice, ["town"].into_iter()).unwrap(),
             ["town is both offered and left out"]
         );
+        let bare = left.replace("o/speech", "speech");
+        let refused =
+            unanswered(&bare, ["programs", "forge", "town", "speech"].into_iter()).unwrap();
+        assert_eq!(refused.len(), 1, "{refused:?}");
+        assert!(refused[0].contains("only_where_it_runs"), "{refused:?}");
         let silent = left.replace("\"its params\"", "\"\"");
         assert!(left_out(&silent).unwrap_err().contains("has no why"));
     }

@@ -731,6 +731,11 @@ fn an_app_is_added_with_what_it_needs_by_one_vote_anyone_with_an_account_starts(
     for votes in [false, true] {
         let (mut cx, chain) = on_chain(Network {
             votes,
+            offers: || {
+                let mut offers = catalog();
+                offers.push(offered("ducktape-industries/lens", &[], &[], true));
+                offers
+            },
             ..Network::default()
         });
         press(&mut cx, "app-ducktape-industries/tour");
@@ -812,7 +817,7 @@ fn a_name_the_reader_holds_or_nobody_does_is_added_by_them_alone() {
 }
 
 #[test]
-fn a_name_another_holds_is_added_by_a_vote_and_a_new_bare_one_only_at_founding() {
+fn a_name_another_holds_is_added_by_a_vote_and_one_only_a_founding_gives_is_not_offered() {
     for holder in [Holder::Key(vec![5; 32]), Holder::Account(99)] {
         let mut cx = opened(Network {
             votes: true,
@@ -825,10 +830,8 @@ fn a_name_another_holds_is_added_by_a_vote_and_a_new_bare_one_only_at_founding()
         assert!(cx.host().requests::<Submit<Programs>>().is_empty());
         assert_eq!(asked(&cx), [rank_with(None).motion().unwrap()]);
     }
-    let mut cx = opened(Network::default());
-    press(&mut cx, "app-events");
-    reads(&cx, &["Nobody now"]);
-    has_none(&cx, &["apps-add"]);
+    let cx = opened(Network::default());
+    has_none(&cx, &["app-events"]);
 }
 
 fn seated(account: Option<u64>) -> Session {

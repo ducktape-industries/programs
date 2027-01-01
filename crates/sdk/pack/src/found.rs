@@ -186,10 +186,13 @@ fn checked(offer: &Offer, code: &[u8]) -> Result<()> {
     Ok(())
 }
 
+// What a program split off it runs beside as much as what it needs, and a network whose Software page is
+// older than `SPLIT_OFF` brings along with an update only what the catalog says the app needs.
 pub fn said(stated: &[(String, Stated)]) -> Vec<(String, Said)> {
     let said = |(id, stated): &(String, Stated)| {
+        let beside = stated.programs.iter().chain(&stated.split_off);
         let said = Said {
-            programs: stated.programs.clone(),
+            programs: beside.cloned().collect(),
             roles: stated.roles.clone(),
             fills: stated.fills.clone(),
         };

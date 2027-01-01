@@ -105,6 +105,8 @@ const SPLITS_CARRIER_STILL: u8 = 47;
 const AFTER_CROSSPOND: u8 = 48;
 const WITH_CHARTS: u8 = 49;
 const READS_TIDES: u8 = 50;
+/// Code that cannot run without an app that fills `NEW_ROLE`.
+const REQUIRES_A_ROLE: u8 = 53;
 const NEW_ROLE: &str = "notifications";
 const RANK: &str = "ducktape-industries/rank";
 const CHAT: &str = "ducktape-industries/chat";
@@ -285,6 +287,7 @@ fn section(
     if name == requires::SECTION {
         let needy = code_asked == code(NEEDS_RANK);
         let takes_on = code_asked == code(TAKES_ON_A_ROLE);
+        let requires_a_role = code_asked == code(REQUIRES_A_ROLE);
         let mut takes = takes_connections.iter();
         let takes = takes.any(|byte| code_asked == code(*byte));
         let is_one_of = |codes: &[u8]| codes.iter().any(|byte| code_asked == code(*byte));
@@ -292,6 +295,10 @@ fn section(
         let lands_after = is_one_of(&[AFTER_CROSSPOND]);
         return Some(requires::write(&Stated {
             programs: needy.then(|| RANK.to_owned()).into_iter().collect(),
+            roles: requires_a_role
+                .then(|| NEW_ROLE.to_owned())
+                .into_iter()
+                .collect(),
             halo: takes.then(|| StatedHalo {
                 grants: does.to_vec(),
                 targets: Vec::new(),
@@ -390,6 +397,8 @@ struct Network {
     refused: Vec<(&'static str, u8, &'static str)>,
     runs: Vec<(&'static str, u8)>,
     ran: Vec<(&'static str, u8, u8)>,
+    /// What ran here until it was taken off.
+    taken_off: Vec<&'static str>,
     renames: Vec<(&'static str, &'static str)>,
     lists_the_old_page: bool,
     /// The screens with no program behind them that it runs, each by its old code.
@@ -472,6 +481,7 @@ impl Default for Network {
             refused: Vec::new(),
             runs: vec![("identity", 5), (CROSSPOND, 6), ("files", 7)],
             ran: Vec::new(),
+            taken_off: Vec::new(),
             renames: Vec::new(),
             lists_the_old_page: false,
             screens: Vec::new(),
@@ -510,6 +520,7 @@ struct Chain {
     views: Vec<programs::View>,
     waiting: Vec<Course>,
     refused: Vec<(&'static str, u8, &'static str)>,
+    taken_off: Vec<&'static str>,
     fills: Vec<(&'static str, &'static str)>,
     serves: Serves,
     rows: Vec<(String, Grants)>,
@@ -870,6 +881,12 @@ fn programs_answer(cx: &TestAppContext, chain: Held) {
                 of: Which::Waiting, ..
             } => courses(&chain, &chain.waiting),
             Query::Changes {
+                of: Which::Landed, ..
+            } => {
+                let landed: Vec<Course> = chain.taken_off.iter().copied().map(taken_off).collect();
+                courses(&chain, &landed)
+            }
+            Query::Changes {
                 of: Which::Unlanded,
                 ..
             } => {
@@ -902,6 +919,21 @@ fn unlanded((program, code, why): (&str, u8, &str)) -> Course {
             why: programs::Why::Refused(abi::Refusal::new(abi::reason::WRONG_STATE, why)),
         },
         ..due(HEIGHT - 1, to(program, code, 5), None)
+    }
+}
+
+fn taken_off(program: &str) -> Course {
+    let gone = Step {
+        change: Change::Remove(program.into()),
+        expected: None,
+        after: Vec::new(),
+    };
+    Course {
+        came: Came::Landed {
+            time: NOW_AT_3_40_PM - 60_000,
+            before: Some(blob(LIVE)),
+        },
+        ..due(HEIGHT - 1, gone, None)
     }
 }
 
@@ -1122,6 +1154,7 @@ fn open_in(network: Network, mut cx: TestAppContext) -> (TestAppContext, Held) {
         views: views.collect(),
         waiting: network.waiting,
         refused: network.refused,
+        taken_off: network.taken_off,
         fills: network.fills,
         serves: network.serves,
         rows: network

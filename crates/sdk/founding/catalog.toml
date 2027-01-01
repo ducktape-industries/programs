@@ -8,7 +8,9 @@
 # offered alone has no code to state it, so `needs` here names what it reads. founding.toml's
 # programs are the default pick, and their params are founding.toml's. A founding founds
 # them, and a later add sets them, in this order: each after what its init calls. An id with no
-# owner (no `/`) is offered only if founding.toml founds it: programs refuses a new one later. A
+# owner (no `/`) is offered only if founding.toml founds it: programs refuses a new one later. Once
+# no founding founds it, `only_where_it_runs` keeps its code here for the networks that run it, which
+# may have no other source of its new code, and every app that calls it waits for that. A
 # program built here and not offered is under [[left_out]], below, with why. `runs` names the crate whose
 # code an app runs, where that isn't the one its id names: one code that several apps run, each under a name
 # of its own.
@@ -57,6 +59,12 @@ summary = "ops run later, when they are due"
 id = "ownership"
 title = "Ownership"
 summary = "owners, policies and groups"
+
+[[programs]]
+id = "access"
+only_where_it_runs = true
+title = "Access"
+summary = "read and write lists, in force once the network approves giving it the access role"
 
 [[programs]]
 id = "ducktape-industries/hierarchy"
@@ -448,10 +456,6 @@ summary = "when people meet, agents work and things are due, with every date the
 # Each program built here that a founder is not offered, and why. The build refuses one that is
 # neither offered nor here. Only a namespaced id can be added after founding (programs' guide,
 # "Build an app of your own").
-
-[[left_out]]
-id = "access"
-why = "Ownership judges writes on a new network. Only networks that already have Access can give it the extra check under this name."
 
 [[left_out]]
 id = "ducktape-industries/acp"
