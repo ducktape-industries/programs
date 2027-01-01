@@ -3354,8 +3354,11 @@ pub(crate) fn name_label(
     };
     let name = named_at(ctx, now, asked)?;
     let is_held = shown.reads(&name) && holder_of(ctx, &name)?.is_some();
-    let without_its_owner = name.rsplit('/').next().unwrap_or(&name);
-    Ok(is_held.then(|| without_its_owner.to_owned()))
+    Ok(is_held.then(|| without_its_owner(&name).to_owned()))
+}
+
+pub(crate) fn without_its_owner(name: &str) -> &str {
+    name.rsplit('/').next().unwrap_or(name)
 }
 
 pub(crate) fn program_at(

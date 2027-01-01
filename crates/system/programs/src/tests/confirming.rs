@@ -3,6 +3,8 @@
 use ::program::source::SECTION as SOURCE;
 use ::program::view::{MANIFEST_SECTION, NAME_LINE, SAYS_LINE};
 use confirming_trait::{Confirming as _, Said, Sending, Words, in_language};
+use identity_role::mock::{HostIdentity as _, Roster};
+use identity_role::{Kind, Profile};
 
 use super::landed::{all_landed, tell_at};
 use super::sections::module;
@@ -152,6 +154,38 @@ fn two_apps_of_one_name_are_told_apart_by_their_whole_ids() {
     assert_eq!(ours.title, theirs.title);
     assert_eq!(rows(&ours)[0], ("Full name", APP));
     assert_eq!(rows(&theirs)[0], ("Full name", other));
+}
+
+#[test]
+fn an_app_that_may_update_every_app_or_no_longer_is_called_by_its_name_beside_its_whole_id() {
+    let (store, _, _) = two_versions();
+    let updater = |number, name: &str, kind| Profile {
+        number,
+        name: name.to_owned(),
+        kind,
+    };
+    store.identity(Roster::from(vec![
+        updater(7, APP, Kind::System(APP.into())),
+        updater(8, "Ada", Kind::User),
+    ]));
+    let by_the_vote = || Origin::Program(MockHost::role(abi::role::VALIDATORS));
+    let said = |origin, account, may, language| {
+        let said = asked(&store, origin, &Op::LetUpdate { account, may });
+        in_language(&said, language).unwrap().clone()
+    };
+    let lets = said(by_the_vote(), 7, true, "en");
+    let may = "The app pages can change the version of every app here from now on";
+    assert_eq!(lets.title, may);
+    let asks = said(Origin::Root, 7, true, "en");
+    let ends = said(by_the_vote(), 7, false, "en");
+    for words in [&lets, &asks, &ends] {
+        assert_eq!(rows(words), [("Full name", APP)], "{}", words.title);
+    }
+    let korean = "pages 앱에게 이 네트워크의 모든 앱을 업데이트할 권한을 줄까요?";
+    assert_eq!(said(by_the_vote(), 7, true, "ko").title, korean);
+    let ada = said(by_the_vote(), 8, true, "en");
+    let may = "Ada can change the version of every app here from now on";
+    assert_eq!((ada.title.as_str(), rows(&ada)), (may, Vec::new()));
 }
 
 #[test]

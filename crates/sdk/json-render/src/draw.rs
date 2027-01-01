@@ -2661,11 +2661,13 @@ impl Draw<'_> {
             )
             .kind(Kind::Primary),
         );
-        let as_whom = (pending.sends.as_ref())
-            .map(|op| say!(this_is_sent_in_your_name, program = op.program));
+        let as_whom = pending.sends.as_ref().map(|op| match &pending.shows {
+            Shows::Worded(_) => say!(this_is_done_in_your_name).to_owned(),
+            _ => say!(this_is_sent_in_your_name, program = op.program),
+        });
         let message = Some(pending.message).filter(|message| !message.is_empty());
         let told = match &pending.shows {
-            Shows::Told(said) => self.told(said),
+            Shows::Told(said) | Shows::Worded(said) => self.told(said),
             Shows::Unasked | Shows::Asked | Shows::Written => Vec::new(),
         };
         let said_of_it = told.iter().map(|(label, value)| {
@@ -2750,9 +2752,11 @@ impl Draw<'_> {
             .into_any_element()
     }
 
-    /// The op as it is written, behind a press wherever its program is asked for words.
+    /// The program an op goes to and the op as it is written, behind a press wherever that program is
+    /// asked for words.
     fn what_is_sent(&self, card: &str, op: &OpRequest, shows: &Shows) -> AnyElement {
         let id = format!("{card}-detail");
+        let holds = serde_json::to_string_pretty(&op.op).unwrap_or_default();
         let written = div()
             .id(id.clone())
             .w_full()
@@ -2764,7 +2768,7 @@ impl Draw<'_> {
             .font_family(design::fonts::FAMILY_MONO)
             .text_type(self.ladder.secondary)
             .text_color(self.theme.foreground)
-            .child(serde_json::to_string_pretty(&op.op).unwrap_or_default());
+            .child(format!("{}\n{holds}", op.program));
         if matches!(shows, Shows::Unasked | Shows::Written) {
             return written.into_any_element();
         }

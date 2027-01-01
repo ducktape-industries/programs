@@ -25,16 +25,13 @@ fn deliver(request: OpRequest, surface: Entity<Surface>, app: &mut App) {
     let host = app.host();
     app.spawn(async move |cx| {
         let sent = send_op(&host, &request).await;
-        let sent_to = || {
-            let program = design::program_name(&request.program);
-            say!(sent_to_program, program)
-        };
         surface.update(cx, |surface, cx| {
             match sent {
                 Ok(ended) => {
                     surface.ended(&request, &ended);
                     if !ended.is_declined() {
-                        surface.tell(design::ended(&ended).unwrap_or_else(sent_to));
+                        let went = || say!(sent_in_your_name).to_owned();
+                        surface.tell(design::ended(&ended).unwrap_or_else(went));
                     }
                 }
                 Err(unwritten) => {
@@ -55,10 +52,8 @@ pub(crate) fn describing(surface: &Entity<Surface>) -> Describe {
         let (host, surface) = (app.host(), surface.clone());
         surface.update(app, |surface, _| surface.show_op(&request, &Shows::Asked));
         app.spawn(async move |cx| {
-            let shows = match described(&host, &request).await {
-                Some(said) => Shows::Told(said),
-                None => Shows::Written,
-            };
+            let shows = described(&host, &request).await;
+            let shows = shows.unwrap_or(Shows::Written);
             surface.update(cx, |surface, cx| {
                 surface.show_op(&request, &shows);
                 cx.notify();
@@ -70,21 +65,21 @@ pub(crate) fn describing(surface: &Entity<Surface>) -> Describe {
 
 /// What its program says the op changes now, as the app's own card has it, and what the op holds where the
 /// program says nothing of it or not all.
-async fn described(host: &Host, request: &OpRequest) -> Option<Description> {
+async fn described(host: &Host, request: &OpRequest) -> Option<Shows> {
     let body = written(host, request).await.ok()?;
     let words = worded(host, &request.program, body.clone()).await;
     if let Some(words) = words.as_ref().filter(|words| words.is_whole) {
-        return Some(told(words));
+        return Some(Shows::Worded(told(words)));
     }
     let holds = view::described::op(host, &request.program, body, None).await;
     let holds = holds.ok().flatten();
     let Some(words) = words else {
-        return holds;
+        return holds.map(Shows::Told);
     };
     let mut said = told(&words);
     said.fields
         .extend(holds.into_iter().flat_map(|holds| holds.fields));
-    Some(said)
+    Some(Shows::Told(said))
 }
 
 /// None from a program that has no words for the op, as most have none for most ops.

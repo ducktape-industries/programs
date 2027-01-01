@@ -247,9 +247,9 @@
     "Sent",
     "보냄"
   ],
-  "sent_to_program": [
-    "Sent to {program}.",
-    "{program}에 보냈습니다."
+  "sent_in_your_name": [
+    "Sent in your name.",
+    "본인 명의로 보냈습니다."
   ],
   "success": [
     "Success",
@@ -258,6 +258,10 @@
   "tabs": [
     "Tabs",
     "탭"
+  ],
+  "this_is_done_in_your_name": [
+    "This is done in your name:",
+    "본인 명의로 다음 작업을 합니다."
   ],
   "this_is_sent_in_your_name": [
     "This is sent to {program} in your name.",

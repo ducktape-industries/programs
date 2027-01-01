@@ -207,7 +207,10 @@ pub enum Shows {
     #[default]
     Unasked,
     Asked,
+    /// What the op holds, by its program's schema, beside what that program says of it if it does.
     Told(Description),
+    /// Its program says the whole of what it does, so the card need not name who it goes to.
+    Worded(Description),
     /// Nothing puts it into words.
     Written,
 }

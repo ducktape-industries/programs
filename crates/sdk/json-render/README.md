@@ -141,9 +141,11 @@ out, so it is said where it is written. A link beside what reads an answer opens
   with `confirm`, waits on an approval card in the drawn spec until the reader approves it; the
   host view sends an approved op through `Hooks::submit`. The actions listed after one that waits
   run once it is approved. Each `watch` that fires runs its own list, so one that waits holds back
-  no other. The card says the op's program and, in that program's own words, what the op does
-  (`program.describe`), and holds the op as it is written behind What is sent; where nothing puts it
-  into words it stands there as written. A title and a message are the spec writer's, so they never
+  no other. The card says what the op does in the words of the program it goes to (the
+  `confirming` trait). Where those say all of it, they stand alone, since a reader knows no program by
+  its name here; else the card names the program and adds what the op holds (`program.describe`), and
+  where nothing puts it into words the op stands there as written. Behind What is sent are the program
+  and the op as written. A title and a message are the spec writer's, so they never
   stand for either. `onSuccess` and `onError` take a step or an ordered list of steps, each a `set` (state
   writes) or an action: a built-in action's `onSuccess` runs right after it, and an `op`'s
   `onSuccess` or `onError` once it is known how it ended (`Surface::ended`).

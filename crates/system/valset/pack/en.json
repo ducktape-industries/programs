@@ -26,7 +26,7 @@
     "n_megabytes": "{n} MB",
     "note": "Note",
     "now": "Now",
-    "one_that_cannot_be_made_is_left_out": "One that can't be made by then is left out, and the rest are made.",
+    "one_that_cannot_be_made_is_left_out": "If one can't be made, the others still are.",
     "only_if_these_change_too": "It is done only if {apps} can be changed in the same request.",
     "only_people_here_can_read": "Only people of this network can read it from now on",
     "rules_never_go_back": "This can't be undone. A computer still on an older version stops following the network until it is updated.",

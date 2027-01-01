@@ -173,7 +173,7 @@ impl<'a> Switches<'a> {
         ];
         let on = Press {
             label: say!(turn_on),
-            variant: "primary",
+            variant: "secondary",
             program: valset::PROGRAM,
             op: self.updates_on(),
             title: &say!(turn_updates_on, linked),
@@ -231,7 +231,7 @@ impl<'a> Switches<'a> {
         };
         let on = Press {
             label: say!(turn_on),
-            variant: "primary",
+            variant: "secondary",
             program: valset::PROGRAM,
             op: voted([self.reached(), self.decided(taken)]),
             title: &say!(turn_chat_on, linked),

@@ -123,6 +123,10 @@
     "Takes {title} off this network",
     "이 네트워크에서 {title} 앱을 삭제할까요?"
   ],
+  "the_app_named": [
+    "The app {app}",
+    "{app} 앱"
+  ],
   "the_change_to_title_is_called_off": [
     "The change to {title} is called off",
     "{title} 앱에 예정된 변경을 취소할까요?"

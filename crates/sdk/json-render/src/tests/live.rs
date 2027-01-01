@@ -955,11 +955,11 @@ fn a_card_says_what_its_op_does_as_its_program_puts_it_and_shows_it_as_written_o
     assert!(shown.cx.find("doc-approval-detail").is_none());
     shown.cx.simulate_click("doc-approval-detail-head");
     shown.cx.run_until_parked();
-    shown.says("\"ping\"");
+    shown.says("board\n\"ping\"");
 }
 
 #[test]
-fn a_card_says_what_its_op_changes_now_where_its_program_has_words_for_that() {
+fn a_card_says_what_its_op_changes_now_and_names_its_program_only_where_that_says_not_all() {
     let words = Words::of("Rings at the harbor board")
         .follows("It needs no other approval.")
         .fact("Heard by", "Bo");
@@ -967,19 +967,19 @@ fn a_card_says_what_its_op_changes_now_where_its_program_has_words_for_that() {
         let card = shown.cx.interactivity("doc-approval");
         card.aria.description.clone()
     };
-    let whole = "This is sent to board in your name. Rings at the harbor board. \
-                 It needs no other approval. Heard by: Bo.";
+    let says = "Rings at the harbor board. It needs no other approval. Heard by: Bo.";
     let shown = ping_worded(Some(words.clone()), Some(from_ada()));
-    assert_eq!(heard(&shown).as_deref(), Some(whole));
+    let whole = format!("This is done in your name: {says}");
+    assert_eq!(heard(&shown).as_deref(), Some(&*whole));
     let in_part = ping_worded(Some(words.in_part()), Some(from_ada()));
-    let with_what_it_holds = format!("{whole} from: account 7.");
+    let with_what_it_holds = format!("This is sent to board in your name. {says} from: account 7.");
     assert_eq!(heard(&in_part).as_deref(), Some(&*with_what_it_holds));
 }
 
 #[test]
 fn a_card_whose_op_nothing_puts_into_words_shows_it_as_written() {
     let shown = ping_held(None);
-    shown.says("\"ping\"");
+    shown.says("board\n\"ping\"");
     assert!(shown.cx.find("doc-approval-detail-head").is_none());
 }
 

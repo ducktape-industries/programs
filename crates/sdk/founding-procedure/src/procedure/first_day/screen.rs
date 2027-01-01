@@ -108,7 +108,8 @@ pub fn line(done: &Whether, title: &str, parts: Vec<Value>) -> Value {
     element(as_is!("Stack"), props, beside)
 }
 
-/// How a thing stands, over both presses: which one is of use is read off the words.
+/// How a thing stands, over both presses. A press that stood only while it is of use would read an answer,
+/// and would send nothing, so both stand, neither before the other, and the words say which one is.
 pub fn switch(title: &str, mut stands: Vec<Value>, presses: [Press<'_>; 2]) -> Value {
     let side_by_side = json!({ "direction": "horizontal", "gap": "sm" });
     let presses = presses.map(button).into();

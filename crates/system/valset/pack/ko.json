@@ -100,8 +100,8 @@
     "현재"
   ],
   "one_that_cannot_be_made_is_left_out": [
-    "One that can't be made by then is left out, and the rest are made.",
-    "적용 시점에 변경할 수 없는 항목은 제외하고 나머지만 적용합니다."
+    "If one can't be made, the others still are.",
+    "적용할 수 없는 항목이 있으면 그 항목만 빼고 나머지를 적용합니다."
   ],
   "only_if_these_change_too": [
     "It is done only if {apps} can be changed in the same request.",

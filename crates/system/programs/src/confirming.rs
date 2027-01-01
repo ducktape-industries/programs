@@ -7,7 +7,7 @@ use confirming_trait::{
     Confirming, Fact, Said, Sending, Words, in_blocks, in_each, listed, takes_effect,
     takes_effect_by, utc_day,
 };
-use identity_role::CallsAccount as _;
+use identity_role::{CallsAccount as _, Kind, known};
 use sentence::kit::spoken;
 
 use crate::keys::whom_it_is;
@@ -15,7 +15,7 @@ use crate::laid::Codes;
 use crate::program::Programs;
 use crate::ran::{Since, ran};
 use crate::readers::Shown;
-use crate::rules::{SCHEDULE, Untold, provenance, touching, under};
+use crate::rules::{SCHEDULE, Untold, provenance, touching, under, without_its_owner};
 use crate::sentences::PACK;
 use crate::{Change, Entry, Holder, Op, Provenance, Section, Source};
 
@@ -115,13 +115,17 @@ impl Confirming for Programs {
                 }))
             }
             Op::LetUpdate { account, may } => {
-                let who = ctx.called_apart(*account)?;
+                let updater = reads.updater(*account)?;
                 let by_the_vote = ctx.env().authority().is_ok();
-                Ok(in_each(&PACK, || match (may, by_the_vote) {
-                    (true, true) => Words::of(say!(who_may_update_every_app, who)),
-                    (true, false) => Words::of(say!(who_asks_to_update_every_app, who))
-                        .follows(say!(it_may_once_they_let_it)),
-                    (false, _) => Words::of(say!(who_may_no_longer_update, who)),
+                Ok(in_each(&PACK, || {
+                    let who = updater.said();
+                    let words = match (may, by_the_vote) {
+                        (true, true) => Words::of(say!(who_may_update_every_app, who)),
+                        (true, false) => Words::of(say!(who_asks_to_update_every_app, who))
+                            .follows(say!(it_may_once_they_let_it)),
+                        (false, _) => Words::of(say!(who_may_no_longer_update, who)),
+                    };
+                    words.facts(updater.full_name())
                 }))
             }
             Op::Own { .. } | Op::Fold => Ok(Vec::new()),
@@ -147,10 +151,7 @@ impl App {
     fn title(&self) -> String {
         let manifest = self.manifest.as_deref();
         let title = manifest.and_then(|it| ::program::view::title(it, spoken().language()));
-        title.unwrap_or_else(|| {
-            let last = self.id.rsplit('/').next();
-            last.unwrap_or(&self.id).to_owned()
-        })
+        title.unwrap_or_else(|| without_its_owner(&self.id).to_owned())
     }
 }
 
@@ -423,6 +424,14 @@ impl<'a> Reads<'a> {
         })
     }
 
+    fn updater(&self, account: AccountNumber) -> Result<Updater, Error> {
+        let known = known(self.ctx, account)?;
+        let Some(Kind::System(program)) = known.and_then(|known| known.kind()) else {
+            return Ok(Updater::Somebody(self.ctx.called_apart(account)?));
+        };
+        Ok(Updater::App(program))
+    }
+
     /// `needs` names the apps whose own changes it comes after.
     fn moved(&self, change: &Change, needs: &[ProgramId]) -> Result<Moved, Error> {
         let id = change.program().to_owned();
@@ -461,6 +470,30 @@ impl<'a> Reads<'a> {
             does,
             needs: needs.to_vec(),
         })
+    }
+}
+
+/// Who may change the version of every app. A program's own account is an app to people.
+enum Updater {
+    App(ProgramId),
+    Somebody(String),
+}
+
+impl Updater {
+    /// As the start of a sentence says it.
+    fn said(&self) -> String {
+        match self {
+            Updater::App(id) => say!(the_app_named, app = without_its_owner(id)),
+            Updater::Somebody(name) => name.clone(),
+        }
+    }
+
+    /// Whose app it is, which only the whole id says.
+    fn full_name(&self) -> Option<Fact> {
+        match self {
+            Updater::App(id) => Some(Fact::new(say!(full_name), id)),
+            Updater::Somebody(_) => None,
+        }
     }
 }
 
