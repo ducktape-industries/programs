@@ -362,8 +362,11 @@ fn answers(
         .child(say!(who_it_answers))
         .child(div().flex().child(picker))
         .when(*ownership == Ownership::Anyone, |section| {
-            section
-                .child(caption(say!(anyone_on_network_can_tell), theme).text_color(theme.warning))
+            let warning = match listing {
+                true => say!(anyone_until_first_addition),
+                false => say!(anyone_on_network_can_tell),
+            };
+            section.child(caption(warning, theme).text_color(theme.warning))
         })
         .when(listed, |section| {
             section.child(people(view, agent, ownership, cx, theme, ladder))

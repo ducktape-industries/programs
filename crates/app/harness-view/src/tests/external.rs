@@ -255,7 +255,14 @@ fn the_first_person_narrows_anyone_and_only_the_latest_lookup_can_be_added() {
         net.answers.push((PAGER, Ownership::Anyone));
         let (mut cx, _) = opened(net, touch);
         identity_takes(&cx);
-        presses(&mut cx, &["agent-19", "external-answers-1"]);
+        presses(&mut cx, &["agent-19"]);
+        assert!(cx.has_text(WARNING));
+        presses(&mut cx, &["external-answers-1"]);
+        assert!(!cx.has_text(WARNING));
+        assert!(cx.has_text(
+            "Until you add a person or program, anyone on the network can give this agent work."
+        ));
+        assert!(cx.host().requests::<Submit<Identity>>().is_empty());
         cx.simulate_input("external-person", "Eddy");
         cx.simulate_input("external-person", "Ada");
         cx.run_until_parked();

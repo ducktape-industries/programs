@@ -586,7 +586,10 @@ impl State {
                 div().flex().child(agents).child(rest.flex_1().min_w_0())
             }
         };
-        column().child(shown).child(whose)
+        let hours = self.picked().unwrap_or(used.span);
+        let unit = self.unit();
+        let breakdown = format!("stats-breakdown-{}-{}-{unit:?}", hours.from, hours.to);
+        column().child(shown).child(whose.id(breakdown))
     }
 }
 

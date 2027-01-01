@@ -6,6 +6,7 @@ use view::TextField;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum At {
     Name,
+    Model,
     MaxTokens,
     Compaction,
 }
@@ -20,6 +21,7 @@ impl At {
     fn words(self) -> &'static str {
         match self {
             At::Name => say!(name_agent),
+            At::Model => say!(write_model_it_asks_as),
             At::MaxTokens => say!(max_output_tokens_is_whole),
             At::Compaction => say!(compacts_at_is_whole_number),
         }
@@ -28,6 +30,7 @@ impl At {
     fn takes(self, typed: &TextField) -> bool {
         match self {
             At::Name => name(typed).is_ok(),
+            At::Model => model(typed).is_ok(),
             At::MaxTokens => max_tokens(typed).is_ok(),
             At::Compaction => compact_at(typed).is_ok(),
         }
@@ -63,10 +66,18 @@ impl From<&str> for Problem {
 }
 
 pub(crate) fn name(typed: &TextField) -> Result<String, Problem> {
-    let name = typed.text().trim().to_owned();
-    match name.is_empty() {
-        true => Err(Problem::At(At::Name)),
-        false => Ok(name),
+    required(typed, At::Name)
+}
+
+pub(crate) fn model(typed: &TextField) -> Result<String, Problem> {
+    required(typed, At::Model)
+}
+
+fn required(typed: &TextField, at: At) -> Result<String, Problem> {
+    let words = typed.text().trim().to_owned();
+    match words.is_empty() {
+        true => Err(Problem::At(at)),
+        false => Ok(words),
     }
 }
 

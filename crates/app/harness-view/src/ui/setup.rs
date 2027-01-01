@@ -35,11 +35,13 @@ fn labelled(label: &'static str, held: impl IntoElement, theme: &Theme, ladder: 
 }
 
 pub(crate) fn answering(part: Part, theme: &Theme, ladder: &Ladder) -> Div {
-    let hint = div()
-        .text_type(ladder.secondary)
-        .text_color(theme.muted)
-        .child(part.hint);
-    labelled(part.label, part.held, theme, ladder).child(hint)
+    let hint = part.hint.map(|words| {
+        div()
+            .text_type(ladder.secondary)
+            .text_color(theme.muted)
+            .child(words)
+    });
+    labelled(part.label, part.held, theme, ladder).children(hint)
 }
 
 pub(crate) fn editor(
@@ -108,7 +110,7 @@ pub(crate) fn editor(
             thinking: "setup-thinking",
         },
         provider: draft.provider.as_deref(),
-        model: Named::Typed(&draft.vendor),
+        model: Named::Typed(&draft.vendor, draft.problem.as_ref()),
         thinking: draft.thinking,
         needs_no_account: by_no_account && draft.keeps_its_provider(),
     };

@@ -33,7 +33,9 @@ fn each_pick_of_a_provider_asks_it_for_its_models_and_draws_the_ones_it_adds() {
         let (mut cx, net) = create_form(phone);
         let node = cx.host().stand::<harness::Harness>();
         assert_eq!(asked(&cx), [], "reading the form only reads");
+        assert!(!cx.has_text(say!(its_accounts_answer_agent_models)));
         pick(&mut cx);
+        assert!(cx.has_text(say!(its_accounts_answer_agent_models)));
         assert_eq!(asked(&cx), [list()]);
         assert!(
             cx.find("create-model-claude-listed").is_some(),

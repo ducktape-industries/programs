@@ -51,7 +51,8 @@ on that agent's page. A request for any other account stays unsent. A manager ca
 agent here. An agent already run by another program isn't offered that choice.
 
 Identity keeps whom the agent answers. A lookup never adds somebody; it enables Add for that name.
-Naming the first person when the agent answers anyone narrows it to that person. Other additions
+Picking Specific people opens the list. If the agent answers anyone, the warning says that this
+lasts until Add narrows it to the first person or program. Other additions
 and removals change one party at a time, so they leave changes made elsewhere intact. Only a choice
 of Only me or Anyone replaces the whole list.
 
@@ -140,6 +141,8 @@ was not read before. What was made is left out then, since what stands is of now
 **Record** follows one conversation. Its first line opens to what the agent holds now (`Holds`):
 who is waiting for a reply, which calls are running and what will wake it. Where the question itself
 is in sight, its `owed` number identifies it, even if two came from the same person in the same room.
+Otherwise the row gives the message number in that place instead of the time. A clock that copies
+a message's place in Record leaves room beside it for the check mark, inside the button.
 A stretch opened from Progress shows only what happened then. Back returns to the moment it came from.
 
 Below that line, messages and news stand in the order they came (`Moments`). A message says who wrote
@@ -295,7 +298,8 @@ named by its date. A week has a map of its hours under them, since a column says
 only the map which hour; a month has none, for thirty rows of it are more than a reader takes in. The
 hour or the day under a hand is told by the lists too, and a press or a lifted finger keeps it. What
 stands under a head goes to its new height (`design::unfolded`) as it is told anew, and what follows
-goes along with it, so no line is drawn over another on its way. What is kept stays until its reader
+goes along with it. These movements belong to one set of hours and one unit: another breakdown takes
+its place as a whole, so the rows do not travel through one another. What is kept stays until its reader
 leaves it, for nothing here goes back by itself: `Show all 30 days` stands at the end of the line that
 says which day it is, only while one is kept, and moves nothing as it comes. The same bar pressed again,
 the range that is picked and Escape do the same (`State::tells_the_whole_range`).
@@ -608,7 +612,9 @@ adapts it (`Provided::in_settings`). A file that names it by its word is read al
 The picker draws the models harness keeps for its provider and sends `ListModels` once as it opens
 on one and at every pick of one, so the provider is asked as someone chooses; its question about
 the kept list stands, so the models that changed redraw it. In the create form the list only fills
-the Model field, which takes any name.
+the Model field, which takes any nonempty name. In both forms the error replaces the field's hint.
+Each picker reserves one row while it reads the choices. The note about accounts belongs only to a
+selected provider in the list that uses accounts.
 
 An agent reads "Not configured" where its settings do not read or name no provider, and "Can't answer" where harness
 says why nobody takes its turns (`Unserved`, by `Serving`), which every state, notice and press goes by. Where harness

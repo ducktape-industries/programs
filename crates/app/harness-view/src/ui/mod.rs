@@ -972,14 +972,16 @@ pub(crate) fn copy_as(
         .flex()
         .items_center()
         .gap(space::XS)
-        .relative()
         .child(label)
-        .children(answer.map(|answered| {
-            let said = say!(copied_words, words);
-            let mark = design::done_mark(said, answered, text::SECONDARY.size, &theme);
-            let beside = div().absolute().right_full().top_0().h_full().pr(space::XS);
-            beside.flex().items_center().child(mark)
-        }))
+        .child(
+            div()
+                .flex_none()
+                .size(text::SECONDARY.size)
+                .children(answer.map(|answered| {
+                    let said = say!(copied_words, words);
+                    design::done_mark(said, answered, text::SECONDARY.size, &theme)
+                })),
+        )
 }
 
 pub(crate) fn sessions_toggle(

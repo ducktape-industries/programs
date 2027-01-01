@@ -132,17 +132,17 @@ fn labelled(
     field: impl IntoElement,
     theme: &Theme,
 ) -> Div {
-    under(label, field, caption(hint, theme))
+    under(label, field, Some(caption(hint, theme)))
 }
 
-fn under(label: &'static str, field: impl IntoElement, words: impl IntoElement) -> Div {
+fn under(label: &'static str, field: impl IntoElement, words: Option<impl IntoElement>) -> Div {
     div()
         .flex()
         .flex_col()
         .gap(space::XXS)
         .child(div().font_weight(FontWeight::MEDIUM).child(label))
         .child(field)
-        .child(words)
+        .children(words)
 }
 
 fn marked(
@@ -161,7 +161,7 @@ fn marked(
         .invalid(view::accesskit::Invalid::True)
         .description(wrong);
     let said = refusal(format!("{id}-problem"), wrong.to_owned(), theme);
-    under(label, field, said.text_type(text::SECONDARY))
+    under(label, field, Some(said.text_type(text::SECONDARY)))
 }
 
 pub(super) fn input(field: Input, theme: &Theme) -> Input {
@@ -211,27 +211,30 @@ fn fields(
     ))
     .when(!draft.again, |form| {
         let answers = answers_with(view, cx, theme, ladder);
-        form.children(answers.map(|part| labelled(part.label, part.hint, part.held, theme)))
-            .child(
-                div().flex().flex_wrap().gap(space::LG).child(
-                    marked(
-                        "create-max-tokens",
-                        say!(max_output_tokens),
-                        say!(most_one_answer_writes),
-                        input(
-                            Input::new(
-                                "create-max-tokens",
-                                &draft.max_tokens,
-                                say!(max_output_tokens),
-                            ),
-                            theme,
+        let parts = answers.map(|part| {
+            let hint = part.hint.map(|words| caption(words, theme));
+            under(part.label, part.held, hint)
+        });
+        form.children(parts).child(
+            div().flex().flex_wrap().gap(space::LG).child(
+                marked(
+                    "create-max-tokens",
+                    say!(max_output_tokens),
+                    say!(most_one_answer_writes),
+                    input(
+                        Input::new(
+                            "create-max-tokens",
+                            &draft.max_tokens,
+                            say!(max_output_tokens),
                         ),
-                        At::MaxTokens.says(sent, &draft.max_tokens),
                         theme,
-                    )
-                    .w(px(200.)),
-                ),
-            )
+                    ),
+                    At::MaxTokens.says(sent, &draft.max_tokens),
+                    theme,
+                )
+                .w(px(200.)),
+            ),
+        )
     })
     .child(labelled(
         say!(system_prompt),
@@ -267,7 +270,7 @@ pub(crate) fn answers_with(
             thinking: "create-thinking",
         },
         provider: draft.provider.as_deref(),
-        model: Named::Typed(&draft.vendor),
+        model: Named::Typed(&draft.vendor, draft.problem.as_ref()),
         thinking: draft.thinking,
         needs_no_account: false,
     };

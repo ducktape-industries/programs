@@ -393,6 +393,28 @@ fn tells_the_whole_month(cx: &TestAppContext, by: &str) {
 }
 
 #[test]
+fn show_all_replaces_the_ranking_instead_of_moving_one_agent_through_another() {
+    let breakdown = |cx: &TestAppContext| {
+        let name = keys(cx.root())
+            .into_iter()
+            .find(|key| key.starts_with("stats-breakdown-"))
+            .expect("the breakdown");
+        let rows = keys(cx.node(name));
+        assert!(rows.contains(&"stats-agents"));
+        assert!(rows.contains(&"stats-models"));
+        name.to_owned()
+    };
+    let mut cx = a_month_with_the_sixth_of_october_kept();
+    let day = breakdown(&cx);
+    press(&mut cx, WAY_BACK);
+    tells_the_whole_month(&cx, WAY_BACK);
+    let month = breakdown(&cx);
+    assert_ne!(day, month);
+    press(&mut cx, &format!("stats-agent-{ATLAS}"));
+    assert_eq!(month, breakdown(&cx));
+}
+
+#[test]
 fn a_day_that_is_kept_says_the_way_back_and_each_way_leads_to_the_whole_range() {
     for pressed in [WAY_BACK, "stats-day-26", "stats-range-month"] {
         let mut cx = a_month_with_the_sixth_of_october_kept();

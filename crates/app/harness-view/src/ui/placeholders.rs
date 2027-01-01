@@ -18,6 +18,12 @@ pub(super) fn rows(id: String, theme: &Theme, ladder: &Ladder) -> Stateful<Div> 
     rows.rows(design::Lead::Face, PAGE).build()
 }
 
+pub(super) fn choice(id: String, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
+    coming(id, theme, ladder)
+        .rows(design::Lead::Nothing, 1)
+        .build()
+}
+
 pub(super) fn lines(id: String, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
     let rows = coming(id, theme, ladder);
     rows.rows(design::Lead::Nothing, ROWS).build()

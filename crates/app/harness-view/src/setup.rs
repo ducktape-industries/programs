@@ -203,10 +203,7 @@ impl SetupDraft {
     }
 
     fn fields(&self) -> Result<Fields, Problem> {
-        let model = self.vendor.text().trim().to_owned();
-        if model.is_empty() {
-            return Err(say!(write_model_it_asks_as).into());
-        }
+        let model = problem::model(&self.vendor)?;
         let max_tokens = problem::max_tokens(&self.max_tokens)?;
         let compact_at = problem::compact_at(&self.compact_at)?;
         if self.provider.is_none() {

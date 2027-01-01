@@ -10,6 +10,7 @@ use view::prelude::*;
 use super::{caption, opens_models, picked_row, placeholders, thinking_picker, waiting_as};
 use crate::Agents;
 use crate::offers::Offers;
+use crate::problem::{At, Problem};
 use crate::read::{Offered, Provided};
 use crate::walked::List;
 use crate::words::serving_words;
@@ -24,7 +25,7 @@ pub(crate) enum Picked {
 }
 
 pub(crate) enum Named<'a> {
-    Typed(&'a TextField),
+    Typed(&'a TextField, Option<&'a Problem>),
     Chosen(Option<&'a str>),
 }
 
@@ -45,7 +46,7 @@ pub(crate) struct Asked<'a> {
 
 pub(crate) struct Part {
     pub label: &'static str,
-    pub hint: &'static str,
+    pub hint: Option<&'static str>,
     pub held: AnyElement,
 }
 
@@ -60,10 +61,14 @@ pub(crate) fn parts(
     let providers = providers(view, asked, set.clone(), cx, theme, ladder);
     let models = models(view, asked, set.clone(), cx, theme, ladder);
     let typed = match asked.model {
-        Named::Typed(field) => {
+        Named::Typed(field, sent) => {
             let input =
                 Input::new(asked.ids.model, field, say!(model)).placeholder("claude-opus-5-5");
-            Some(design::field(input, ladder, theme))
+            Some(
+                design::field(input, ladder, theme)
+                    .caption(say!(model_as_its_vendor_names))
+                    .when_some(At::Model.says(sent, field), design::Field::problem),
+            )
         }
         Named::Chosen(_) => None,
     };
@@ -85,12 +90,16 @@ pub(crate) fn parts(
     [
         Part {
             label: say!(provider),
-            hint: say!(its_accounts_answer_agent_models),
+            hint: asked
+                .provider
+                .filter(|_| !asked.needs_no_account)
+                .filter(|provider| provided(&view.offers(), provider).is_some())
+                .map(|_| say!(its_accounts_answer_agent_models)),
             held: providers,
         },
         Part {
             label: say!(model),
-            hint: say!(model_as_its_vendor_names),
+            hint: typed.is_none().then(|| say!(model_as_its_vendor_names)),
             held: div()
                 .flex()
                 .flex_col()
@@ -101,7 +110,7 @@ pub(crate) fn parts(
         },
         Part {
             label: say!(thinking),
-            hint: say!(how_hard_model_thinks_before),
+            hint: Some(say!(how_hard_model_thinks_before)),
             held: thinking.into_any_element(),
         },
     ]
@@ -118,7 +127,7 @@ fn providers(
     let id = asked.ids.provider;
     let offers = view.offers();
     if let Some(shown) = waiting_as(
-        placeholders::lines,
+        placeholders::choice,
         id,
         &offers.providers,
         cx,
@@ -274,17 +283,17 @@ fn models(
 ) -> Option<AnyElement> {
     let (id, provider) = (asked.ids.model, asked.provider?);
     let offers = view.offers();
-    if let Some(shown) = waiting_as(placeholders::lines, id, &offers.models, cx, theme, ladder) {
+    if let Some(shown) = waiting_as(placeholders::choice, id, &offers.models, cx, theme, ladder) {
         return Some(shown);
     }
     let offered = offers.models.ready();
     let Some(offered) = offered.filter(|offered| offered.provider == provider) else {
-        let reading = placeholders::lines(format!("{id}-loading"), theme, ladder);
+        let reading = placeholders::choice(format!("{id}-loading"), theme, ladder);
         return Some(reading.into_any_element());
     };
     let shown = naming::shown(&listed(offered), &namings(&offers, provider));
     let picked = match asked.model {
-        Named::Typed(field) => field.text().trim().to_owned(),
+        Named::Typed(field, _) => field.text().trim().to_owned(),
         Named::Chosen(_) if shown.is_empty() => {
             let none = mended_in_models(id, NO_MODEL.said(), view, theme, ladder);
             return Some(none.into_any_element());
@@ -323,7 +332,7 @@ fn models(
         let rows: Vec<_> = rows.collect();
         list.flex().flex_col().gap(space::XS).children(rows)
     });
-    let typed = matches!(asked.model, Named::Typed(_)) & !shown.is_empty();
+    let typed = matches!(asked.model, Named::Typed(..)) & !shown.is_empty();
     let provider = provided(&offers, provider).map_or(provider, |held| held.name.as_str());
     let list = div()
         .flex()

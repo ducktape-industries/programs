@@ -454,6 +454,42 @@ fn a_field_that_takes_a_number_says_so_as_words_are_typed_in_it() {
 }
 
 #[test]
+fn run_here_with_no_model_marks_the_field_instead_of_pushing_down_the_buttons() {
+    for phone in [false, true] {
+        let mut net = Net::default();
+        net.models.clear();
+        let (mut cx, _) = seated(net, EDDY);
+        cx.simulate_touch(phone);
+        cx.run_until_parked();
+        presses(&mut cx, &["agent-19", "external-run"]);
+        assert!(!cx.has_text(say!(its_accounts_answer_agent_models)));
+        assert!(!wrong_in(&cx, "create-model"));
+        presses(&mut cx, &["create-next"]);
+        assert!(wrong_in(&cx, "create-model"));
+        assert!(cx.has_text(say!(write_model_it_asks_as)));
+        assert!(!cx.has_text(say!(model_as_its_vendor_names)));
+        assert!(cx.find("create-problem").is_none());
+        cx.simulate_input("create-model", "listed");
+        cx.run_until_parked();
+        assert!(!wrong_in(&cx, "create-model"));
+        assert!(cx.has_text(say!(model_as_its_vendor_names)));
+    }
+}
+
+#[test]
+fn setup_says_what_model_needs_until_the_model_is_picked() {
+    let (mut cx, _) = seated(setup::pinned(), EDDY);
+    setup::open_setup(&mut cx);
+    cx.simulate_input("setup-model", " ");
+    cx.run_until_parked();
+    presses(&mut cx, &["setup-save"]);
+    assert!(wrong_in(&cx, "setup-model"));
+    presses(&mut cx, &["setup-model-claude-listed"]);
+    assert!(!wrong_in(&cx, "setup-model"));
+    assert!(!cx.has_text(say!(write_model_it_asks_as)));
+}
+
+#[test]
 fn the_form_of_a_new_agent_opens_with_the_providers_it_offers() {
     let (mut cx, _) = seated(Net::default(), EDDY);
     cx.host().never::<Query<harness_provider_trait::Asked>>();

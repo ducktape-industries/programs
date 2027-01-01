@@ -125,10 +125,17 @@ fn the_clock_of_a_short_message_and_the_foot_of_an_open_one_copy_its_place_in_th
         let net = of(vec![in_general(1, "Please check."), in_general(2, &long)]);
         let (mut cx, _) = record_of(net, phone);
         assert!(cx.find("moment-2-0-meta").is_none());
-        presses(
-            &mut cx,
-            &["moment-1-0-meta", "moment-2-0-press", "moment-2-0-meta"],
-        );
+        let clock = "moment-1-0-meta";
+        let room = |cx: &TestAppContext| {
+            let slot = &cx.node(clock).children()[1];
+            cx.styles()[slot.style().unwrap()].size.width
+        };
+        let before = room(&cx);
+        assert!(before.is_some());
+        presses(&mut cx, &[clock]);
+        assert_eq!(room(&cx), before);
+        assert_eq!(cx.node(clock).children()[1].children().len(), 1);
+        presses(&mut cx, &["moment-2-0-press", "moment-2-0-meta"]);
         let copied = cx.host().requests::<ClipboardWrite>();
         assert_eq!(copied.len(), 2);
         assert!(copied[0].starts_with("#1 · "));
@@ -519,6 +526,34 @@ fn a_step_taken_draws_no_row_that_stood_before_it() {
     let steps = drawn.iter().filter(|part| part.starts_with("did-"));
     let steps: std::collections::BTreeSet<&str> = steps.map(String::as_str).collect();
     assert_eq!(steps, ["did-4-All"].into());
+}
+
+#[test]
+fn questions_outside_the_record_keep_their_message_numbers() {
+    for phone in [true, false] {
+        let mut net = of(vec![in_general(1, "Earlier")]);
+        for seq in [31, 32] {
+            let room = rooms_trait::room(harness_contract::rooms::ROWS, "general");
+            let owed = harness::Owed {
+                id: seq + 50,
+                at: resource_trait::Address::of(room),
+                seq,
+                message_id: format!("ask-{seq}"),
+                author: Principal::Account(EDDY),
+            };
+            net.holdings.push((
+                7,
+                harness::Holding::Owes {
+                    owed,
+                    name: "Eddy".into(),
+                },
+            ));
+        }
+        let (mut cx, _) = record_of(net, phone);
+        presses(&mut cx, &["record-holds-head"]);
+        tells(&cx, "record-holds-0", &["Reply due Eddy · Message 31"]);
+        tells(&cx, "record-holds-1", &["Reply due Eddy · Message 32"]);
+    }
 }
 
 #[test]

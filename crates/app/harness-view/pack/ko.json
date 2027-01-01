@@ -179,6 +179,10 @@
     "anyone may change it, by the list on {at}",
     "{at}의 목록에 따라 누구나 바꿀 수 있습니다"
   ],
+  "anyone_until_first_addition": [
+    "Until you add a person or program, anyone on the network can give this agent work.",
+    "사람이나 프로그램을 추가하기 전까지는 이 네트워크에서 누구나 에이전트에게 일을 맡길 수 있습니다."
+  ],
   "anyone_on_network_can_tell": [
     "Anyone on the network can tell this agent what to do.",
     "이 네트워크의 모든 사용자가 에이전트에게 작업을 요청할 수 있습니다."
@@ -1258,6 +1262,10 @@
   "message_in_has_no_answer": [
     "No reply to {name} in {place} yet",
     "{place}에서 아직 {name}에게 답하지 않음"
+  ],
+  "message_number": [
+    "Message {number}",
+    "메시지 {number}번"
   ],
   "message_waited_for": [
     "Message it was waiting for",

@@ -92,8 +92,10 @@ fn held_as(view: &Agents, talk: &Talk, holds: &Holds, holding: &Holding) -> One 
         Holding::Owes { owed, name } => {
             let place = Place::from(owed.at.clone());
             let asked = asked(view, talk, owed);
-            let at = asked.as_ref().map(|(time, _)| design::clock(*time));
-            let named = [Some(name.clone()), at].into_iter().flatten();
+            let at = match &asked {
+                Some((time, _)) => design::clock(*time),
+                None => say!(message_number, number = owed.seq.to_string()),
+            };
             let says = asked.as_ref().map(|(_, words)| words.clone());
             One {
                 ink: Ink::Warning,
@@ -101,7 +103,7 @@ fn held_as(view: &Agents, talk: &Talk, holds: &Holds, holding: &Holding) -> One 
                 says: says.or_else(|| place_name(view, holds, &place)),
                 since: asked.map(|(time, _)| time),
                 link: link_to(view, holds, &place),
-                ..one("inbox", named.collect::<Vec<_>>().join(" · "))
+                ..one("inbox", format!("{name} · {at}"))
             }
         }
         Holding::Runs { doing, since, .. } => One {
