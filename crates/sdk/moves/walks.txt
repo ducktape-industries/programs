@@ -102,9 +102,9 @@ halo: accounts of nodes owned before a claim gave one
 halo: slots open to everyone
 halo: nodes that ask for an owner
 halo: what each computer's owner lets a program do
-halo: whom each slot of its computer's owner answers
+halo: slots that name nobody of their computer's owner
 halo: what each computer takes by its slots
-halo: what owners and the vote said beside placements
+halo: whom owners lent to and where the network placed
 halo: programs told what the others did on a computer
 halo: permissions still named in a program's code
 halo: powers that opened with others before they had names

@@ -216,31 +216,6 @@ pub fn describe(op: &Op) -> describe::Description {
             vec![field("key", Value::text(abi::hex(node)))],
         ),
         Op::Leave => ("Leave as a node".to_owned(), vec![]),
-        Op::PlaceOn { program, node, .. } => (
-            format!("Place · {program}"),
-            vec![field("node", Value::text(abi::hex(node)))],
-        ),
-        Op::PlaceFor {
-            program,
-            node,
-            callers,
-        } => (
-            format!("Place · {program}"),
-            [
-                Some(field("node", Value::text(abi::hex(node)))),
-                named(
-                    "lets call",
-                    callers.as_deref().map(accounts).unwrap_or_default(),
-                ),
-                (callers.is_none()).then(|| {
-                    let owner = "the computer's owner, every agent of theirs and whoever they lend their computers to";
-                    field("lets call", Value::text(owner))
-                }),
-            ]
-            .into_iter()
-            .flatten()
-            .collect(),
-        ),
         Op::Place {
             node,
             program,
@@ -319,33 +294,23 @@ pub fn describe(op: &Op) -> describe::Description {
             sends,
         } => {
             let title = match sends {
-                true => format!("Let a computer take any work of {program}, not only what names it"),
+                true => {
+                    format!("Let a computer take any work of {program}, not only what names it")
+                }
                 false => format!("Let a computer take only the work of {program} that names it"),
             };
             (title, vec![field("computer", Value::text(abi::hex(node)))])
         }
-        Op::ForOwners { .. }
+        Op::PlaceOn { .. }
+        | Op::PlaceFor { .. }
         | Op::Allow { .. }
-        | Op::ChangeAllowed { .. } => (
+        | Op::ChangeAllowed { .. }
+        | Op::Attach { .. }
+        | Op::ForOwners { .. }
+        | Op::LendTo { .. }
+        | Op::AllowProgram { .. } => (
             "An older op that changes nothing any more".to_owned(),
             vec![],
-        ),
-        Op::LendTo { add, remove } => (
-            "Lend my computers".to_owned(),
-            [
-                named("to", accounts(add)),
-                named("no longer to", accounts(remove)),
-            ]
-            .into_iter()
-            .flatten()
-            .collect(),
-        ),
-        Op::Attach { node, attached } => (
-            match attached {
-                true => "Let the network place on a node".to_owned(),
-                false => "Stop the network placing on a node".to_owned(),
-            },
-            vec![field("node", Value::text(abi::hex(node)))],
         ),
         Op::Unplace { id } => (format!("Unplace · {id}"), vec![]),
         Op::Terms { id, terms } => (
@@ -436,22 +401,6 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Follow { program } => (
             "Move a renamed program's slots to its id now".to_owned(),
             vec![field("program", Value::Program(program.clone()))],
-        ),
-        Op::AllowProgram {
-            node,
-            program,
-            add,
-            remove,
-        } => (
-            match add.is_empty() {
-                true => format!("Let {program} do less on a computer of mine"),
-                false => format!("Let {program} do more on a computer of mine"),
-            },
-            [field("computer", Value::text(abi::hex(node)))]
-                .into_iter()
-                .chain(does_if_any("lets it", add))
-                .chain(does_if_any("no longer", remove))
-                .collect(),
         ),
         Op::ApproveCommand {
             node,
@@ -593,7 +542,9 @@ pub fn describe(op: &Op) -> describe::Description {
             });
             (
                 match lets {
-                    Some(_) => format!("Let lines of a log on a computer of mine be read · reading {ask}"),
+                    Some(_) => {
+                        format!("Let lines of a log on a computer of mine be read · reading {ask}")
+                    }
                     None => format!("Let nothing of a log be read · reading {ask}"),
                 },
                 [field("computer", Value::text(abi::hex(node)))]

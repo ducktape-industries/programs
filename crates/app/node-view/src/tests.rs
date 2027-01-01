@@ -123,11 +123,6 @@ fn none_of(query: halo_contract::Query) -> halo_contract::Reply {
             nodes: Vec::new(),
             next: None,
         },
-        Asked::LentTo { .. } => Reply::LentTo {
-            height: 4200,
-            accounts: Vec::new(),
-            next: None,
-        },
         Asked::Node { .. } => Reply::Node(None),
         Asked::Beside { .. } => Reply::Beside(None),
         other => panic!("unexpected query: {other:?}"),

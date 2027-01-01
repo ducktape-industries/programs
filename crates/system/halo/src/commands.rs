@@ -8,7 +8,6 @@ use crate::tables::{APPROVED, APPROVED_PLACES};
 use ::program::{Error, ExecCtx, QueryCtx, unauthorized, unexpected_reply};
 use abi::open::{Later, Open};
 use abi::role::halo::{Approved, ApprovedPlace};
-use halo_role::given::with;
 use halo_role::{place_named, place_said};
 use identity_role::{AccountNumber, AsksAccount as _, Kind};
 use store::Map;
@@ -41,8 +40,7 @@ pub(crate) fn approve(
         powers: vec![Capability::Command],
         ..Given::default()
     };
-    let now = with(gave::given(ctx, &node, &program)?, &starts);
-    gave::says(ctx, &listed, program.clone(), now)?;
+    gave::adds(ctx, &listed, &program, &starts)?;
     let Command {
         file,
         words,

@@ -139,18 +139,14 @@ impl Program for Halo {
             Op::Leave => leave(ctx),
             Op::Unplace { id } => unplace(ctx, id),
             Op::Claim { node } => claim(ctx, node),
-            Op::PlaceOn {
-                node,
-                program,
-                folder,
-            } => older::place_on(ctx, node, program, folder),
-            Op::PlaceFor {
-                node,
-                program,
-                callers,
-            } => older::place_for(ctx, node, program, callers),
             Op::ForOwners { .. } => Ok(()),
-            Op::LendTo { add, remove } => older::lend_to(ctx, add, remove),
+            Op::PlaceOn { .. }
+            | Op::PlaceFor { .. }
+            | Op::Allow { .. }
+            | Op::ChangeAllowed { .. }
+            | Op::Attach { .. }
+            | Op::LendTo { .. }
+            | Op::AllowProgram { .. } => Err(older::refused()),
             Op::Place {
                 node,
                 program,
@@ -178,8 +174,6 @@ impl Program for Halo {
             Op::CarryOn => crate::upgrade::carry_on(ctx),
             Op::Optional { program, grants } => set_optional(ctx, program, grants),
             Op::Grants { program, grants } => set_grants(ctx, program, grants),
-            Op::Allow { .. } | Op::ChangeAllowed { .. } => older::allow(),
-            Op::Attach { node, attached } => older::attach(ctx, node, attached),
             Op::PlacersOf { program, policy } => set_placers_of(ctx, program, policy),
             Op::Unlist { node } => unlist(ctx, node),
             Op::TakeOut { node } => take_out(ctx, node),
@@ -188,12 +182,6 @@ impl Program for Halo {
             Op::Hears { lost } => hears(ctx, lost),
             Op::Lacks { grants } => lacks(ctx, grants),
             Op::Follow { program } => follow(ctx, program),
-            Op::AllowProgram {
-                node,
-                program,
-                add,
-                remove,
-            } => older::allow_program(ctx, node, program, add, remove),
             Op::ApproveCommand {
                 node,
                 program,
@@ -368,18 +356,11 @@ impl Program for Halo {
                 Reply::Takes(takes_call(ctx, id, &labels, caller)?)
             }
             Query::ForOwners { .. } => Reply::ForOwners(Some(false)),
-            Query::LentTo {
-                owner,
-                after,
-                limit,
-            } => {
-                let (accounts, next) = crate::older::lent_to(ctx, owner, after, limit)?;
-                Reply::LentTo {
-                    height: ctx.env().height,
-                    accounts,
-                    next,
-                }
-            }
+            Query::LentTo { .. } => Reply::LentTo {
+                height: ctx.env().height,
+                accounts: Vec::new(),
+                next: None,
+            },
             Query::May { node, after, limit } => {
                 let (programs, next) = crate::may::listed(ctx, node, after, limit)?;
                 Reply::May {

@@ -23,45 +23,14 @@ pub fn warning(op: &Op) -> Description {
             program,
             gives,
             callers,
-        } => {
-            let gives = Gives::This(gives);
-            placed(node, program, gives, callers, Log::Kept)
-        }
+        } => placed(node, program, Gives::This(gives), callers),
         Op::Place {
             node,
             program,
             does,
             callers,
-        } => placed(node, program, Gives::AllBeside(does), callers, Log::Kept),
-        Op::PlaceOn { node, program, .. } => placed(
-            node,
-            program,
-            Gives::AllBeside(&[]),
-            &Callers::Named(Vec::new()),
-            Log::NotKept,
-        ),
-        Op::PlaceFor {
-            node,
-            program,
-            callers: Some(callers),
-        } => placed(
-            node,
-            program,
-            Gives::AllBeside(&[]),
-            &Callers::Named(callers.clone()),
-            Log::NotKept,
-        ),
-        Op::PlaceFor {
-            node,
-            program,
-            callers: None,
-        } => placed_for_its_owner(node, program),
+        } => placed(node, program, Gives::AllBeside(does), callers),
         Op::OpenMachine { node, open: true } => opened(node),
-        Op::Attach {
-            node,
-            attached: true,
-        } => attached(node),
-        Op::LendTo { add, .. } if !add.is_empty() => lent(add),
         Op::ChangeTerms {
             id, add_callers, ..
         } if !add_callers.is_empty() => let_in(*id, &Callers::Named(add_callers.clone())),
@@ -73,9 +42,6 @@ pub fn warning(op: &Op) -> Description {
                 Some(named) => let_in(*id, &Callers::Named(named)),
             }
         }
-        Op::AllowProgram {
-            node, program, add, ..
-        } => asked(node, program, add),
         Op::ApproveCommand {
             node,
             program,
@@ -109,10 +75,13 @@ pub fn warning(op: &Op) -> Description {
         | Op::Permit { .. }
         | Op::Allow { .. }
         | Op::ChangeAllowed { .. }
-        | Op::Attach { .. }
-        | Op::PlacersOf { .. }
+        | Op::AllowProgram { .. }
+        | Op::PlaceOn { .. }
+        | Op::PlaceFor { .. }
         | Op::ForOwners { .. }
         | Op::LendTo { .. }
+        | Op::Attach { .. }
+        | Op::PlacersOf { .. }
         | Op::TakeBackCommand { .. }
         | Op::Unlist { .. }
         | Op::TakeOut { .. }
@@ -149,13 +118,6 @@ fn listed(accounts: &[u64]) -> Vec<Value> {
         .iter()
         .map(|account| vec![Value::Account(*account)]);
     each.collect::<Vec<_>>().join(&[Value::text(", ")][..])
-}
-
-/// Whether the computer keeps what the program logs there from the op on.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Log {
-    Kept,
-    NotKept,
 }
 
 /// What an op lets a program do there: exactly what it says, or, from an op that has no more than the
@@ -277,7 +239,7 @@ fn each_part(given: &Open<Given>) -> Vec<Vec<Value>> {
     each
 }
 
-fn placed(node: &[u8], program: &str, gives: Gives, callers: &Callers, log: Log) -> Description {
+fn placed(node: &[u8], program: &str, gives: Gives, callers: &Callers) -> Description {
     let computer = [Value::Key(node.to_vec())];
     let named = [Value::Program(program.to_owned())];
     Description::warning(PACK.in_each(|| {
@@ -295,9 +257,12 @@ fn placed(node: &[u8], program: &str, gives: Gives, callers: &Callers, log: Log)
                 both(&ask, &listed(people), program)
             }
         };
-        let keeps = (log == Log::Kept).then(|| line(say!(computer_keeps_its_log)));
-        let told = [ask].into_iter().chain(gives.said()).chain(keeps);
-        told.chain([gives.names_the_computer(&computer)]).collect()
+        let ends = [
+            line(say!(computer_keeps_its_log)),
+            gives.names_the_computer(&computer),
+        ];
+        let told = [ask].into_iter().chain(gives.said());
+        told.chain(ends).collect()
     }))
 }
 
@@ -316,18 +281,6 @@ fn read_from_now_on(node: &[u8], people: &[u64]) -> Description {
     }))
 }
 
-fn placed_for_its_owner(node: &[u8], program: &str) -> Description {
-    let program = [Value::Program(program.to_owned())];
-    let computer = [Value::Key(node.to_vec())];
-    Description::warning(PACK.in_each(|| {
-        vec![
-            around(say!(let_your_agents_use_program, program = DRAWN), &program),
-            line(say!(it_can_do_all_in_its_name)),
-            around(say!(that_computer_is, computer = DRAWN), &computer),
-        ]
-    }))
-}
-
 fn opened(node: &[u8]) -> Description {
     let computer = [Value::Key(node.to_vec())];
     Description::warning(PACK.in_each(|| {
@@ -337,25 +290,6 @@ fn opened(node: &[u8]) -> Description {
             vec![Value::text(say!(who_may_run_commands_can))],
             around(say!(that_computer_is, computer = DRAWN), &computer),
         ]
-    }))
-}
-
-fn attached(node: &[u8]) -> Description {
-    let computer = [Value::Key(node.to_vec())];
-    Description::warning(PACK.in_each(|| {
-        vec![
-            vec![Value::text(say!(let_the_network_put_programs))],
-            around(say!(that_computer_is, computer = DRAWN), &computer),
-        ]
-    }))
-}
-
-fn lent(people: &[u64]) -> Description {
-    Description::warning(PACK.in_each(|| {
-        vec![around(
-            say!(let_people_use_your_computers, people = DRAWN),
-            &listed(people),
-        )]
     }))
 }
 
@@ -369,20 +303,6 @@ fn let_in(slot: u64, callers: &Callers) -> Description {
             ),
         };
         vec![ask]
-    }))
-}
-
-fn asked(node: &[u8], program: &str, add: &[Capability]) -> Description {
-    if add.is_empty() {
-        return Description::default();
-    }
-    let program = [Value::Program(program.to_owned())];
-    let computer = [Value::Key(node.to_vec())];
-    Description::warning(PACK.in_each(|| {
-        let ask = around(say!(let_program_do_this, program = DRAWN), &program);
-        let ends = around(say!(that_computer_is, computer = DRAWN), &computer);
-        let told = [ask].into_iter().chain(Gives::AllBeside(add).said());
-        told.chain([ends]).collect()
     }))
 }
 

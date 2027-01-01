@@ -151,25 +151,9 @@
     "Let {people} use {program} on your computer?",
     "{people} 계정이 내 컴퓨터에서 {program} 앱을 사용하도록 허용할까요?"
   ],
-  "let_people_use_your_computers": [
-    "Let {people}, and their agents, use every program that works for you on your computers?",
-    "내 컴퓨터에서 내 계정으로 사용하는 모든 앱을 {people} 계정과 그 에이전트에게 공유할까요?"
-  ],
-  "let_program_do_this": [
-    "Let {program} do this on your computer?",
-    "{program} 앱에 내 컴퓨터에서 다음 작업을 허용할까요?"
-  ],
   "let_program_start_this": [
     "Let {program} start this command on your computer?",
     "{program} 앱이 내 컴퓨터에서 이 명령을 실행하도록 허용할까요?"
-  ],
-  "let_the_network_put_programs": [
-    "Let whoever runs this network put programs on your computer, for everyone to use?",
-    "네트워크 운영자가 내 컴퓨터에 앱을 설치해 모든 구성원과 공유하도록 허용할까요?"
-  ],
-  "let_your_agents_use_program": [
-    "Let your agents, and whoever you lent your computers to, use {program} on your computer?",
-    "내 에이전트와 컴퓨터를 빌려준 상대가 내 컴퓨터에서 {program} 앱을 사용하도록 허용할까요?"
   ],
   "nothing_starts_yet": [
     "Nothing starts yet. The computer first tells which version it has, and you are asked once more for that one.",

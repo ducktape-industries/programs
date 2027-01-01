@@ -154,3 +154,15 @@ fn a_founding_that_stopped_before_they_started_starts_them_as_it_goes_on() {
     run(&fake, resume(Action::Continue)).unwrap();
     assert_eq!(placed(&fake), [EGRESS, MODEL]);
 }
+
+#[test]
+fn a_network_from_before_place_is_told_to_update_before_its_founding_goes_on() {
+    let fake = Fake {
+        knows_no_place: true,
+        ..Fake::default()
+    };
+    fake.chain.borrow_mut().founder = Some(FOUNDER_ACCOUNT);
+    let stopped = run(&fake, resume(Action::Continue)).unwrap_err();
+    assert!(stopped.contains("update it in Software"), "{stopped}");
+    assert_eq!(placed(&fake), Vec::<String>::new());
+}

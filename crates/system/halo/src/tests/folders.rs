@@ -6,7 +6,7 @@ use ::program::{MockChain, MockHost};
 use super::slots::{OPERATOR_KEY, OUTSIDER, granting, hosted, place, placed, renaming};
 use super::{as_key, enacted, key};
 use crate::folders::LEFT;
-use crate::{Capability, MAX_PAGE, Op, PROGRAM, Query, Reply, Slot};
+use crate::{MAX_PAGE, Op, PROGRAM, Query, Reply, Slot};
 
 const NODE: u8 = 20;
 const COMPUTE: &str = "compute";
@@ -32,23 +32,6 @@ fn takes_off(chain: &MockChain, program: &str, node: u8) {
     sent(chain, OPERATOR_KEY, &Op::Unplace { id });
 }
 
-/// As the views and requests of the release before `Place` put a program on a computer.
-fn places_as_before(chain: &MockChain, node: u8, program: &str) {
-    let yes = Op::AllowProgram {
-        node: key(node),
-        program: program.into(),
-        add: vec![Capability::Process, Capability::Workdir],
-        remove: Vec::new(),
-    };
-    let place = Op::PlaceFor {
-        node: key(node),
-        program: program.into(),
-        callers: None,
-    };
-    sent(chain, OPERATOR_KEY, &yes);
-    sent(chain, OPERATOR_KEY, &place);
-}
-
 fn left(chain: &MockChain) -> Vec<((String, Vec<u8>), String)> {
     let ctx = chain.host(PROGRAM).exec(MockHost::env(PROGRAM));
     LEFT.all(&ctx).unwrap()
@@ -62,18 +45,16 @@ fn a_program_taken_off_and_placed_again_is_in_the_folder_it_had_under_its_older_
     renaming(&chain, COMPUTE, RENAMED).unwrap();
     let stood = slot(&chain, RENAMED, NODE);
     assert_eq!(stood.folder.as_deref(), Some(COMPUTE));
-    let again = |places: &dyn Fn()| {
+    for _ in 0..2 {
         takes_off(&chain, RENAMED, NODE);
         let there = (RENAMED.to_owned(), key(NODE));
         assert_eq!(left(&chain), [(there, COMPUTE.to_owned())]);
-        places();
+        place(&chain, OPERATOR_KEY, NODE, RENAMED).unwrap();
         let stands = slot(&chain, RENAMED, NODE);
         assert_ne!(stands.id, stood.id);
         assert_eq!(stands.folder, stood.folder);
         assert!(left(&chain).is_empty());
-    };
-    again(&|| place(&chain, OPERATOR_KEY, NODE, RENAMED).unwrap());
-    again(&|| places_as_before(&chain, NODE, RENAMED));
+    }
 }
 
 #[test]

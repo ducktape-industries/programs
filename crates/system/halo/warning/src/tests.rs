@@ -203,25 +203,19 @@ fn whoever_lets_a_program_run_commands_reads_what_a_sandbox_leaves_open_to_them_
         let place = Op::Place {
             node: vec![7; 2],
             program: "o/bell".into(),
-            does: powers.clone(),
+            does: powers,
             callers: Callers::Named(Vec::new()),
         };
-        let allow = Op::AllowProgram {
-            node: vec![7; 2],
-            program: "o/bell".into(),
-            add: powers,
-            remove: Vec::new(),
-        };
-        [placing_within(Open::of(&given)), place, allow].map(|op| {
+        [placing_within(Open::of(&given)), place].map(|op| {
             let card = in_english(&op, &[(0, "o/bell")]);
             card.iter().filter(|line| *line == on_a_mac).count()
         })
     };
-    assert_eq!(said(&[Capability::Confined]), [1; 3]);
-    assert_eq!(said(&[Capability::Process]), [1; 3]);
-    assert_eq!(said(&[Capability::Process, Capability::Confined]), [1; 3]);
-    assert_eq!(said(&[Capability::Shell, Capability::Confined]), [0; 3]);
-    assert_eq!(said(&[Capability::Http, Capability::Workdir]), [0; 3]);
+    assert_eq!(said(&[Capability::Confined]), [1; 2]);
+    assert_eq!(said(&[Capability::Process]), [1; 2]);
+    assert_eq!(said(&[Capability::Process, Capability::Confined]), [1; 2]);
+    assert_eq!(said(&[Capability::Shell, Capability::Confined]), [0; 2]);
+    assert_eq!(said(&[Capability::Http, Capability::Workdir]), [0; 2]);
 }
 
 /// A yes to one op is no yes to what the next one would bring to life with it.
@@ -350,62 +344,6 @@ fn the_korean_command_grant_says_an_approved_command_can_run_again_without_askin
 }
 
 #[test]
-fn placing_a_program_the_old_way_names_whom_it_lets_in_too() {
-    let op = |callers| Op::PlaceFor {
-        node: vec![7; 2],
-        program: "o/bell".into(),
-        callers,
-    };
-    let the_owners =
-        "Let your agents, and whoever you lent your computers to, use o/bell on your computer?";
-    let named = "Let account 15, account 66 use o/bell on your computer?";
-    for (callers, asks) in [(Some(vec![15, 66]), named), (None, the_owners)] {
-        assert_eq!(
-            in_english(&op(callers), &[(0, "o/bell"), (2, "key 2")]),
-            [asks, ALL_BESIDE, "The computer is key 2."]
-        );
-    }
-    let by_its_owner = Op::PlaceOn {
-        program: "o/bell".into(),
-        node: vec![7; 2],
-        folder: None,
-    };
-    assert_eq!(
-        in_english(&by_its_owner, &[(0, "o/bell"), (2, "key 2")]),
-        [
-            "Put o/bell on your computer?",
-            ALL_BESIDE,
-            "The computer is key 2."
-        ]
-    );
-}
-
-#[test]
-fn letting_the_network_place_and_lending_every_computer_say_whom_they_let_in() {
-    let attach = |attached| Op::Attach {
-        node: vec![7; 2],
-        attached,
-    };
-    let lend = |add, remove| Op::LendTo { add, remove };
-    assert_eq!(
-        in_english(&attach(true), &[(1, "key 2")]),
-        [
-            "Let whoever runs this network put programs on your computer, for everyone to use?",
-            "The computer is key 2."
-        ]
-    );
-    assert_eq!(
-        in_english(&lend(vec![15], Vec::new()), &[]),
-        [
-            "Let account 15, and their agents, use every program that works for you on your computers?"
-        ]
-    );
-    for lets_nobody_in in [attach(false), lend(Vec::new(), vec![15])] {
-        assert_eq!(lines(&lets_nobody_in), []);
-    }
-}
-
-#[test]
 fn opening_a_computer_says_that_it_goes_for_all_that_is_there_and_all_that_comes() {
     let op = |open| Op::OpenMachine {
         node: vec![7; 2],
@@ -453,46 +391,6 @@ fn whoever_a_slots_terms_let_in_is_named_and_nobody_is_asked_to_take_one_off() {
     for takes_off in [change(Vec::new()), terms(Some(Vec::new()))] {
         assert_eq!(lines(&takes_off), []);
     }
-}
-
-#[test]
-fn letting_a_program_do_more_the_old_way_names_each_power_and_all_that_comes_with_it() {
-    let op = |add| Op::AllowProgram {
-        node: vec![7; 2],
-        program: "o/bell".into(),
-        add,
-        remove: vec![Capability::Screen],
-    };
-    let asks = op(vec![
-        Capability::Http,
-        Capability::Submit,
-        Capability::Shell,
-    ]);
-    let said = lines(&asks);
-    let brought = PACK.in_each(|| ()).len();
-    assert_eq!(said.len(), brought, "a card in each language of the pack");
-    let (language, english) = &said[0];
-    assert_eq!(language, "en");
-    assert_eq!(
-        english,
-        &[
-            "Let o/bell do this on your computer?",
-            "It can use the internet.",
-            "It can run any command there as you, and read whatever other apps keep there, such as the keys of AI accounts.",
-            ALL_BESIDE,
-            "The computer is key 2.",
-        ]
-    );
-    for (language, each) in &said {
-        assert_eq!(each.len(), english.len(), "{language}");
-        let named = each[0].contains("o/bell") && each[4].contains("key 2");
-        assert!(named, "{language}: {each:?}");
-    }
-    assert_eq!(lines(&op(Vec::new())), []);
-    assert_eq!(
-        in_english(&op(vec![Capability::Submit]), &[(0, "o/bell")])[1],
-        ALL_BESIDE
-    );
 }
 
 #[test]

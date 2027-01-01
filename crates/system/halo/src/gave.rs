@@ -21,7 +21,7 @@ use halo_role::given::{
 
 use crate::placements::{
     SLOTS, accepts, admitted, followed, grants, missing, node, optional, owned_by_sender,
-    owner_grants, placed_at, ran, remove, runs_with, slots_for, slots_under, tell,
+    owner_grants, placed_at, ran, remove, slots_for, slots_under, tell,
 };
 use crate::tables::{GIVEN, GIVEN_BY_NAME, MAY, PLACED_FOR};
 use crate::{Callers, Capability, Node, Open, PlacementId, Removed, Servers, may, placed_with};
@@ -103,14 +103,6 @@ fn unsaid(ctx: &QueryCtx, node: &[u8], program: &str) -> Result<Given, Error> {
         &given(ctx, node, program)?,
         &handed(ctx, node, program)?,
     ))
-}
-
-/// Whether the computer's owner gave `program` by its powers' names all that it would have there, which an op
-/// of the release before then places it with (`older`).
-pub(crate) fn is_said_by_name(ctx: &QueryCtx, node: &[u8], program: &str) -> Result<bool, Error> {
-    let said = given(ctx, node, program)?;
-    let brings = with(said.clone(), &brought_along(ctx, program, said.powers)?);
-    Ok(is_nothing(&beyond(&brings, &handed(ctx, node, program)?)))
 }
 
 pub(crate) fn said_yes(ctx: &QueryCtx, node: &Node, program: &str) -> Result<(), Error> {
@@ -310,31 +302,20 @@ pub(crate) fn named_by_a_place(ctx: &QueryCtx, node: &[u8], program: &str) -> Re
     }
 }
 
-/// The owner's whole word on `program` there from now on, of whoever may say it. A computer that reads one
-/// list for all opens what it takes back as long as another program there has it: so where that would go on,
-/// this one's slot ends, and taking back is never refused.
-pub(crate) fn says(ctx: &ExecCtx, listed: &Node, program: String, now: Given) -> Result<(), Error> {
-    let before = given(ctx, &listed.key, &program)?;
-    let adds = !is_nothing(&beyond(&before, &now));
-    if adds {
-        admitted(ctx, &program)?;
+/// `program` may do `more` there from now on, whether or not it stands there yet, on the word of whoever may
+/// say it.
+pub(crate) fn adds(ctx: &ExecCtx, listed: &Node, program: &str, more: &Given) -> Result<(), Error> {
+    let before = given(ctx, &listed.key, program)?;
+    let now = with(before.clone(), more);
+    let had_it_all = is_nothing(&beyond(&before, &now));
+    if !had_it_all {
+        admitted(ctx, program)?;
     }
-    let had = runs_with(ctx, &listed.key, &program)?;
-    say(ctx, &listed.key, &program, now)?;
-    let mut slots = Vec::new();
-    if let Some(id) = placed_at(ctx, program.clone(), listed.key.clone())? {
-        let lost = missing(&had, &runs_with(ctx, &listed.key, &program)?);
-        if !is_nothing(&unsaid(ctx, &listed.key, &program)?) {
-            remove(ctx, &listed.key, id, &program)?;
-            slots.push(id);
-        } else if !lost.is_empty() {
-            tell(ctx, &listed.key, &program)?;
-        }
-    }
-    if adds {
+    say(ctx, &listed.key, program, now)?;
+    if !had_it_all {
         said_yes_there(ctx, listed)?;
     }
-    answer(ctx, slots);
+    answer(ctx, Vec::new());
     Ok(())
 }
 

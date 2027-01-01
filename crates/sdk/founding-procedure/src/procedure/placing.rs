@@ -8,7 +8,7 @@ use halo_contract::{self as halo, Callers, Capability};
 use super::call::{self, Batch};
 use super::folder::{self, WORKSPACE};
 use super::network::{self, HALO, Vote};
-use super::{EGRESS, METRICS, MODEL, older};
+use super::{EGRESS, METRICS, MODEL};
 use crate::port::{Port, Refused};
 
 pub const FROM_THE_START: [(&str, &[Capability]); 4] = [
@@ -93,14 +93,12 @@ pub async fn placing(
     programs: &[&'static str],
     started_before: bool,
 ) -> Result<Placing, Refused> {
+    takes_place(port, node).await?;
     let held = network::placements(port, node).await?;
     let stands = |program: &str| held.iter().any(|placement| placement.program == program);
     let missing: Vec<&'static str> = (programs.iter().copied())
         .filter(|program| !stands(program))
         .collect();
-    if !knows_place(port, node).await? {
-        return older::placing(port, node, &missing, started_before).await;
-    }
     let mut placing = Placing::default();
     for program in missing {
         match started_before {
@@ -111,12 +109,15 @@ pub async fn placing(
     Ok(placing)
 }
 
-/// Not so of halo on a network an earlier pack founded, whose founding this one goes on with.
-async fn knows_place(port: &impl Port, node: &[u8]) -> Result<bool, Refused> {
+/// Refused on a network that an earlier pack founded and nobody has updated since, as this founding goes on
+/// with it: halo there is from before `Place`.
+async fn takes_place(port: &impl Port, node: &[u8]) -> Result<(), Refused> {
     let asked = halo::ask::DoesThere {
         node: node.to_vec(),
         program: WORKSPACE.to_owned(),
     };
-    let known = call::asked_where_known(port, HALO, asked).await?;
-    Ok(known.is_some())
+    match call::asked_where_known(port, HALO, asked).await? {
+        Some(_) => Ok(()),
+        None => Err(say!(workspace_needs_its_updates_first).to_owned()),
+    }
 }

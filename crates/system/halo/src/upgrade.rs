@@ -9,7 +9,7 @@ use programs_role::{Change, PageRequest, Which, ask};
 use crate::counts;
 use crate::gave::{self, all_noted as all_given};
 use crate::may::{self, ALL_SAID, all_said};
-use crate::older::{self, FOR_OWNERS, OWNERS_SLOTS, SET_ASIDE};
+use crate::older::{self, CHAIN_PLACES, FOR_OWNERS, LENT, OWNERS_SLOTS, SET_ASIDE};
 use crate::open_slots::{ALL_NOTED, all_noted, note_a_page};
 use crate::placements::{
     ASKING, CODES, PLACED, askings_noted, codes_dropped, owned_nodes_given_accounts,
@@ -21,6 +21,9 @@ const PAGE: u64 = abi::role::halo::MAX_PAGE as u64;
 /// A page asks identity about each agent under one owner, or reads one program's code.
 const ONE_BY_ONE: u64 = 1;
 const WHAT_EACH_WAS_GIVEN: &str = "what each program was given on a computer";
+/// Neither is the name of an earlier walk: the halo that ended that one went on making what it walks.
+pub(crate) const LISTS_WRITTEN_OUT: &str = "slots that name nobody of their computer's owner";
+pub(crate) const ROWS_LET_GO: &str = "whom owners lent to and where the network placed";
 
 pub(crate) const MOVES: &[Move] = &[
     Move::new("placements before slots", |ctx, after| {
@@ -50,20 +53,23 @@ pub(crate) const MOVES: &[Move] = &[
     )
     .into(&[MAY.table()])
     .whole_at(ALL_SAID.table(), all_said),
-    Move::new(
-        "whom each slot of its computer's owner answers",
-        |ctx, after| older::lists_written_out(ctx, moves::row(after), ONE_BY_ONE),
-    )
+    Move::new(LISTS_WRITTEN_OUT, |ctx, after| {
+        older::lists_written_out(ctx, moves::row(after), ONE_BY_ONE)
+    })
     .out_of(&[OWNERS_SLOTS.prefix()]),
     Move::new("what each computer takes by its slots", |ctx, after| {
         may::kept_with_slots(ctx, moves::row(after), PAGE)
     })
     .into(&[OWNER_GRANTS.table()]),
-    Move::new(
-        "what owners and the vote said beside placements",
-        |ctx, after| Ok(older::rows_let_go(ctx, after, PAGE)),
-    )
-    .out_of(&[FOR_OWNERS.prefix(), SET_ASIDE.prefix()]),
+    Move::new(ROWS_LET_GO, |ctx, after| {
+        Ok(older::rows_let_go(ctx, after, PAGE))
+    })
+    .out_of(&[
+        FOR_OWNERS.prefix(),
+        SET_ASIDE.prefix(),
+        LENT.prefix(),
+        CHAIN_PLACES.prefix(),
+    ]),
     Move::new(
         "programs told what the others did on a computer",
         |ctx, after| counts::named_where_read(ctx, moves::row(after), ONE_BY_ONE),

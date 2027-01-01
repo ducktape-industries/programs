@@ -109,15 +109,12 @@ pub(crate) fn before(ctx: &ExecCtx, op: &Op) -> Result<(), Error> {
     match op {
         Op::Place { program, .. }
         | Op::PlaceWithin { program, .. }
-        | Op::PlaceOn { program, .. }
-        | Op::PlaceFor { program, .. }
         | Op::Grants { program, .. }
         | Op::ChangeGrants { program, .. }
         | Op::Permit { program, .. }
         | Op::Optional { program, .. }
         | Op::ChangeOptional { program, .. }
         | Op::PlacersOf { program, .. }
-        | Op::AllowProgram { program, .. }
         | Op::ApproveCommand { program, .. }
         | Op::ApproveCommandThatReaches { program, .. } => {
             catch_up(ctx, std::iter::once(program).cloned())

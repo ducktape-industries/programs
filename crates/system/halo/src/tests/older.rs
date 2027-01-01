@@ -1,19 +1,21 @@
-//! What halo took and kept before placing was its owner's one act: the ops a view or a request of the
-//! release before still sends, and the rows it kept, which an upgrade writes out or lets go.
+//! What an earlier halo kept beside a slot's own terms, which an upgrade writes out or lets go.
 
-use ::program::{Error, MockChain, MockHost, code};
+use ::program::schema::{SECTION, walking};
+use ::program::{BlobId, MockChain, MockHost, code, section};
+use abi::section::schema::interface;
 use identity_role::mock::Profiles as _;
 use identity_role::{Category, Kind, Profile, Standing};
 
-use super::may::{beside, owned, row, said};
+use super::may::{owned, row, said};
 use super::slots::{
-    DEPLOYER, OPERATOR, OPERATOR_KEY, OUTSIDER, all_of, granting, hosting, nobody_new,
-    owners_terms, placement, places, terms, took,
+    OPERATOR, OPERATOR_KEY, OUTSIDER, granting, hosting, nobody_new, owners_terms, places, took,
 };
-use super::{PLACER, STRANGER, as_key, enacted, key};
-use crate::older::{FOR_OWNERS, LENT, NODES_SEEDED, OWNERS_SLOTS, SET_ASIDE};
+use super::{STRANGER, as_key, enacted, key};
+use crate::older::{CHAIN_PLACES, FOR_OWNERS, LENT, NODES_SEEDED, OWNERS_SLOTS, SET_ASIDE};
+use crate::tables::{MAY, OWNER_GRANTS};
+use crate::upgrade::{LISTS_WRITTEN_OUT, MOVES, ROWS_LET_GO};
 use crate::{
-    Callers, Capability, Does, Op, PROGRAM, PlacementId, Query, Reply, TERMS, Terms, node_label,
+    Capability, Does, Op, PROGRAM, PlacementId, Query, Reply, TERMS, Terms, counts, node_label,
 };
 
 const NODE: u8 = 20;
@@ -72,40 +74,8 @@ pub(super) fn takes(chain: &MockChain, id: PlacementId, caller: u64) -> bool {
     }
 }
 
-fn sent(chain: &MockChain, by: u8, op: &Op) -> Result<(), Error> {
-    chain.submit(as_key(by), PROGRAM, op).map(drop)
-}
-
-fn lets(program: &str, add: &[Capability], remove: &[Capability]) -> Op {
-    Op::AllowProgram {
-        node: key(NODE),
-        program: program.into(),
-        add: add.to_vec(),
-        remove: remove.to_vec(),
-    }
-}
-
-fn place_on(program: &str, folder: Option<&str>) -> Op {
-    Op::PlaceOn {
-        node: key(NODE),
-        program: program.into(),
-        folder: folder.map(str::to_owned),
-    }
-}
-
-fn attach(attached: bool) -> Op {
-    Op::Attach {
-        node: key(NODE),
-        attached,
-    }
-}
-
-fn place_for(program: &str, callers: Option<Vec<u64>>) -> Op {
-    Op::PlaceFor {
-        node: key(NODE),
-        program: program.into(),
-        callers,
-    }
+fn sent(chain: &MockChain, by: u8, op: &Op) {
+    chain.submit(as_key(by), PROGRAM, op).unwrap();
 }
 
 /// An owner with an agent of an agent, who lent their computers to one that manages itself, and that one's
@@ -147,117 +117,38 @@ fn kept_as_its_owners(chain: &MockChain) {
     OWNERS_SLOTS.insert(&ctx, &0);
 }
 
-#[test]
-fn a_yes_and_a_placement_sent_apart_stand_as_one() {
-    let chain = owned();
-    let unsaid = sent(&chain, OPERATOR_KEY, &place_on(COMPUTE, None)).unwrap_err();
-    assert_eq!(unsaid.code, code::WRONG_STATE);
-    sent(&chain, OPERATOR_KEY, &lets(COMPUTE, &BUILDS, &[])).unwrap();
-    let elsewhere = sent(&chain, OPERATOR_KEY, &place_on(COMPUTE, Some("vps1"))).unwrap_err();
-    assert_eq!(elsewhere.code, code::INVALID_INPUT);
-    for _ in 0..2 {
-        sent(&chain, OPERATOR_KEY, &place_on(COMPUTE, None)).unwrap();
-        assert_eq!(placement(&chain, 0).unwrap().grants, BUILDS);
-        assert_eq!(terms(&chain, 0), Some(owners_terms(NODE, OPERATOR)));
+/// The code of a halo that walked as this one does, but for the walks it named otherwise.
+fn the_halo_before(chain: &MockChain) -> BlobId {
+    let its_own = [
+        "whom each slot of its computer's owner answers",
+        "what owners and the vote said beside placements",
+    ];
+    let as_this_one = MOVES.iter().map(|each| each.name);
+    let walks: Vec<&str> = as_this_one
+        .filter(|name| ![LISTS_WRITTEN_OUT, ROWS_LET_GO].contains(name))
+        .chain(its_own)
+        .collect();
+    let schema = walking(interface::<(), (), ()>(PROGRAM, &[], &[]), PROGRAM, &walks);
+    let name = SECTION.as_bytes();
+    let body = [&[name.len() as u8], name, &abi::encode(&schema)].concat();
+    let mut size = Vec::new();
+    let mut left = body.len();
+    while left > 0x7f {
+        size.push(left as u8 | 0x80);
+        left >>= 7;
     }
+    size.push(left as u8);
+    let module = [section::MODULE, &[section::CUSTOM], &size, &body].concat();
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    ctx.blob_put(abi::HashKind::Sha256, "program", module)
+        .unwrap()
 }
 
-/// The ops of the procedure that founded networks before `Place`, one after another.
+/// That halo went on making such slots once its own walk had ended, and nobody has touched them since.
 #[test]
-fn a_network_founded_by_the_release_before_stands_as_it_did() {
-    let chain = with_agents();
-    assert!(!hosting(&chain, NODE).unwrap().chain_places);
-    for op in [
-        lets(EGRESS, &[Capability::Http], &[]),
-        lets(WORKSPACE, &COMMANDS, &[]),
-        attach(true),
-    ] {
-        sent(&chain, OPERATOR_KEY, &op).unwrap();
-    }
-    assert!(hosting(&chain, NODE).unwrap().chain_places);
-    enacted(&chain, &place_on(EGRESS, None)).unwrap();
-    sent(&chain, OPERATOR_KEY, &place_for(WORKSPACE, None)).unwrap();
-    let to_a_stranger = Op::LendTo {
-        add: vec![STRANGER],
-        remove: Vec::new(),
-    };
-    sent(&chain, OPERATOR_KEY, &to_a_stranger).unwrap();
-    agent(&chain, LATER, CHIEF);
-
-    let egress = does(&chain, EGRESS).stands.unwrap().id;
-    assert_eq!(
-        placement(&chain, egress).unwrap().grants,
-        [Capability::Http, Capability::Lane]
-    );
-    assert_eq!(
-        terms(&chain, egress),
-        None,
-        "everyone, and the network's work"
-    );
-    let workspace = does(&chain, WORKSPACE);
-    let stands = workspace.stands.unwrap();
-    let by_name = [&[STRANGER][..], &everyone_of_theirs(), &[LATER]].concat();
-    for caller in &by_name {
-        assert!(takes(&chain, stands.id, *caller), "{caller}");
-    }
-    assert_eq!(stands.callers.as_ref(), Some(&by_name));
-    assert_eq!(workspace.listed.0, Some(by_name));
-    assert!(!takes(&chain, stands.id, PLACER));
-}
-
-#[test]
-fn one_placed_for_its_owner_answers_theirs_until_it_is_placed_for_those_named() {
-    let chain = with_agents();
-    sent(&chain, OPERATOR_KEY, &lets(WORKSPACE, &COMMANDS, &[])).unwrap();
-    sent(&chain, OPERATOR_KEY, &place_for(WORKSPACE, None)).unwrap();
-    let stands = does(&chain, WORKSPACE).stands.unwrap();
-    assert!(stands.for_its_owner);
-    assert_eq!(stands.callers, Some(everyone_of_theirs()));
-    let pup_alone = place_for(WORKSPACE, Some(vec![PUP]));
-    sent(&chain, OPERATOR_KEY, &pup_alone).unwrap();
-    let ruled = does(&chain, WORKSPACE).stands.unwrap();
-    assert!(!ruled.for_its_owner);
-    assert_eq!((ruled.id, ruled.callers), (stands.id, Some(vec![PUP])));
-    assert!(!takes(&chain, stands.id, SCOUT));
-    sent(&chain, OPERATOR_KEY, &place_for(WORKSPACE, None)).unwrap();
-    sent(&chain, OPERATOR_KEY, &Op::Unplace { id: stands.id }).unwrap();
-    let ctx = chain.host(PROGRAM).exec(MockHost::env(PROGRAM));
-    assert!(!OWNERS_SLOTS.has(&ctx, &stands.id));
-}
-
-#[test]
-fn once_the_network_places_there_no_longer_what_everyone_used_answers_its_owner_alone() {
-    let chain = owned();
-    for op in [lets(EGRESS, &[Capability::Http], &[]), attach(true)] {
-        sent(&chain, OPERATOR_KEY, &op).unwrap();
-    }
-    sent(&chain, DEPLOYER, &place_on(EGRESS, None)).expect("the vote let it place egress");
-    places(
-        &chain,
-        OPERATOR_KEY,
-        NODE,
-        COMPUTE,
-        &BUILDS,
-        Callers::Named(vec![STRANGER]),
-    )
-    .unwrap();
-    let not_its_owners = sent(&chain, DEPLOYER, &attach(false)).unwrap_err();
-    assert_eq!(not_its_owners.code, code::UNAUTHORIZED);
-    sent(&chain, OPERATOR_KEY, &attach(false)).unwrap();
-    let callers = |program| does(&chain, program).stands.unwrap().callers;
-    assert_eq!(callers(EGRESS), Some(vec![OPERATOR]));
-    assert!(callers(COMPUTE).unwrap().contains(&STRANGER));
-    enacted(&chain, &granting(WORKSPACE, Some(row(&COMMANDS)))).unwrap();
-    sent(&chain, OPERATOR_KEY, &lets(WORKSPACE, &COMMANDS, &[])).unwrap();
-    let refused = enacted(&chain, &place_on(WORKSPACE, None)).unwrap_err();
-    assert_eq!(refused.code, code::UNAUTHORIZED);
-}
-
-#[test]
-fn a_slot_kept_as_its_owners_answers_as_it_did_until_an_upgrade_has_written_its_list_out() {
+fn what_the_halo_before_kept_answers_as_it_did_until_an_upgrade_has_written_its_list_out() {
     let chain = with_agents();
     kept_as_its_owners(&chain);
-    assert_eq!(lent_by_its_owner(&chain), [CHIEF], "its slot stands so");
     agent(&chain, LATER, SCOUT);
     let theirs = [&everyone_of_theirs()[..], &[LATER]].concat();
     let answers_theirs_alone = || {
@@ -266,33 +157,25 @@ fn a_slot_kept_as_its_owners_answers_as_it_did_until_an_upgrade_has_written_its_
         }
         assert!(!takes(&chain, 0, STRANGER));
     };
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    CHAIN_PLACES.put(&ctx, &key(NODE), &true);
+    moves::upgraded(&ctx, MOVES, the_halo_before(&chain)).unwrap();
     answers_theirs_alone();
-    assert!(does(&chain, WORKSPACE).stands.unwrap().for_its_owner);
-    moves::begin_again(
-        &chain.host(PROGRAM).exec(chain.env(PROGRAM)),
-        crate::upgrade::MOVES,
-        "whom each slot of its computer's owner answers",
-    );
-    let (walks_that_slot, finds_no_more) = (Op::CarryOn, Op::CarryOn);
-    for run in [walks_that_slot, finds_no_more] {
-        sent(&chain, OUTSIDER, &run).unwrap();
+    let before = does(&chain, WORKSPACE).stands.unwrap();
+    assert!(before.for_its_owner);
+    assert_eq!(before.callers, Some(theirs.clone()));
+
+    for _ in 0..3 {
+        sent(&chain, OUTSIDER, &Op::CarryOn);
+        answers_theirs_alone();
     }
-    answers_theirs_alone();
     let stands = does(&chain, WORKSPACE).stands.unwrap();
     assert!(!stands.for_its_owner);
     assert_eq!(stands.callers, Some(theirs.clone()));
-}
-
-fn lent_by_its_owner(chain: &MockChain) -> Vec<u64> {
-    let asked = Query::LentTo {
-        owner: OPERATOR,
-        after: None,
-        limit: None,
-    };
-    match chain.query(PROGRAM, &asked).unwrap() {
-        Reply::LentTo { accounts, .. } => accounts,
-        other => panic!("LentTo answers accounts, not {other:?}"),
-    }
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    assert!(OWNERS_SLOTS.all(&ctx).unwrap().is_empty());
+    assert!(LENT.all(&ctx).unwrap().is_empty());
+    assert!(CHAIN_PLACES.all(&ctx).unwrap().is_empty());
 }
 
 #[test]
@@ -307,7 +190,7 @@ fn whoever_is_taken_off_such_a_slot_before_that_is_answered_no_more_and_the_rest
         add_callers: Vec::new(),
         remove_callers: vec![SCOUT],
     };
-    sent(&chain, OPERATOR_KEY, &not_scout).unwrap();
+    sent(&chain, OPERATOR_KEY, &not_scout);
     assert!(!takes(&chain, 0, SCOUT));
     for caller in [OPERATOR, PUP, CHIEF, HELPER] {
         assert!(takes(&chain, 0, caller), "{caller}");
@@ -315,97 +198,72 @@ fn whoever_is_taken_off_such_a_slot_before_that_is_answered_no_more_and_the_rest
 }
 
 #[test]
-fn whoever_places_without_its_owners_word_is_told_the_op_that_asks_them_to_place_for_everyone() {
+fn what_an_earlier_halo_took_beside_a_placement_is_refused_with_what_is_sent_in_its_place() {
     let chain = owned();
-    let by_the_vote = || enacted(&chain, &place_on(EGRESS, None)).map(drop);
-    let mut without = vec![by_the_vote()];
-    let web = [Capability::Http];
-    sent(&chain, OPERATOR_KEY, &lets(EGRESS, &web, &[])).unwrap();
-    without.push(by_the_vote());
-    sent(&chain, OPERATOR_KEY, &lets(EGRESS, &[], &web)).unwrap();
-    sent(&chain, OPERATOR_KEY, &attach(true)).unwrap();
-    without.push(by_the_vote());
-    sent(&chain, OPERATOR_KEY, &lets(EGRESS, &web, &[])).unwrap();
-    without.push(sent(&chain, DEPLOYER, &place_for(EGRESS, None)));
-    without.push(sent(&chain, OUTSIDER, &place_on(EGRESS, None)));
-    let node = abi::hex(&key(NODE));
-    let place = format!(
-        r#"{{"place_within":{{"node":"{node}","program":"egress","gives":{{"powers":["http", "lane", "abroad"],"targets":[],"folders":[],"servers":{{"these":[]}}}},"callers":"everyone"}}}}"#
-    );
-    for refused in without {
-        let refused = refused.unwrap_err();
-        assert_eq!(refused.code, code::UNAUTHORIZED);
-        for told in [&format!("Ask account {OPERATOR}"), &place] {
+    let web = vec![Capability::Http];
+    places(&chain, OPERATOR_KEY, NODE, EGRESS, &web, nobody_new()).unwrap();
+    let node = || key(NODE);
+    let before = (hosting(&chain, NODE), does(&chain, EGRESS));
+    for op in [
+        Op::Allow {
+            node: node(),
+            grants: web.clone(),
+        },
+        Op::ChangeAllowed {
+            node: node(),
+            add: web.clone(),
+            remove: Vec::new(),
+        },
+        Op::AllowProgram {
+            node: node(),
+            program: COMPUTE.into(),
+            add: web,
+            remove: Vec::new(),
+        },
+        Op::PlaceOn {
+            node: node(),
+            program: COMPUTE.into(),
+            folder: None,
+        },
+        Op::PlaceFor {
+            node: node(),
+            program: EGRESS.into(),
+            callers: None,
+        },
+        Op::LendTo {
+            add: vec![STRANGER],
+            remove: Vec::new(),
+        },
+        Op::Attach {
+            node: node(),
+            attached: true,
+        },
+    ] {
+        let refused = took(&chain, OPERATOR_KEY, &op).unwrap_err();
+        assert_eq!(refused.code, code::INVALID_INPUT, "{op:?}");
+        for told in ["PlaceWithin", "TakeBack", "SendWork"] {
             assert!(refused.message.contains(told), "{refused}");
         }
+        assert!(!counts(&op), "{op:?}");
     }
-}
-
-#[test]
-fn what_no_longer_stands_beside_a_placement_says_what_is_sent_in_its_place() {
-    let chain = owned();
-    let allow = Op::Allow {
-        node: key(NODE),
-        grants: Capability::ALL.to_vec(),
-    };
-    let more = Op::ChangeAllowed {
-        node: key(NODE),
-        add: vec![Capability::Shell],
-        remove: Vec::new(),
-    };
-    let lend_no_longer = Op::LendTo {
-        add: Vec::new(),
-        remove: vec![STRANGER],
-    };
-    let before = hosting(&chain, NODE);
-    for (op, told) in [
-        (allow, "Place"),
-        (more, "Place"),
-        (lend_no_longer, "ChangeTerms"),
-    ] {
-        let refused = sent(&chain, OPERATOR_KEY, &op).unwrap_err();
-        assert!(refused.message.contains(told), "{refused}");
-    }
-    assert_eq!(hosting(&chain, NODE), before);
     let for_owners = Op::ForOwners {
         program: EGRESS.into(),
         starts: Some(true),
     };
-    let was = does(&chain, EGRESS);
     enacted(&chain, &for_owners).expect("a vote of a release before may hold it");
-    assert_eq!(does(&chain, EGRESS), was);
-}
-
-#[test]
-fn a_power_taken_back_ends_the_slot_that_needs_it_and_another_programs_keeps_none_running() {
-    let chain = owned();
-    let web = [Capability::Http];
-    enacted(&chain, &granting(COMPUTE, Some(row(&web)))).unwrap();
-    enacted(&chain, &granting(EGRESS, Some(row(&[Capability::Submit])))).unwrap();
-    enacted(&chain, &beside(EGRESS, &web)).unwrap();
-    for program in [EGRESS, COMPUTE] {
-        places(&chain, OPERATOR_KEY, NODE, program, &web, nobody_new()).unwrap();
-    }
-    let back = took(&chain, OPERATOR_KEY, &lets(EGRESS, &[], &web)).unwrap();
-    assert_eq!(back, all_of(&[0]), "it would be handed it still");
-    assert_eq!(placement(&chain, 1).unwrap().grants, web);
-    let back = took(&chain, OPERATOR_KEY, &lets(COMPUTE, &[], &web)).unwrap();
-    assert_eq!(back, all_of(&[1]), "it needs it");
-    assert_eq!(said(&chain), []);
+    assert_eq!((hosting(&chain, NODE), does(&chain, EGRESS)), before);
 }
 
 #[test]
 fn an_upgrade_ends_each_yes_no_slot_stands_on_and_lets_go_of_what_was_said_beside_placements() {
     let chain = with_agents();
     places(&chain, OPERATOR_KEY, NODE, COMPUTE, &BUILDS, nobody_new()).unwrap();
-    sent(
-        &chain,
-        OPERATOR_KEY,
-        &lets(EGRESS, &[Capability::Http], &[]),
-    )
-    .unwrap();
-    assert_eq!(said(&chain).len(), 2);
     let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    let web = vec![Capability::Http];
+    MAY.put(&ctx, &(EGRESS.to_owned(), key(NODE)), &web);
+    let with_the_web = [hosting(&chain, NODE).unwrap().allowed, web].concat();
+    OWNER_GRANTS.put(&ctx, &key(NODE), &with_the_web);
+    assert_eq!(said(&chain).len(), 2);
     FOR_OWNERS.put(&ctx, &WORKSPACE.to_owned(), &true);
     NODES_SEEDED.put(&ctx, &key(NODE));
     SET_ASIDE.put(&ctx, &0, &None);

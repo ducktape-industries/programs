@@ -7,14 +7,9 @@ pub fn counts(op: &Op) -> bool {
     match op {
         Op::PlaceWithin { .. }
         | Op::Place { .. }
-        | Op::PlaceOn { .. }
-        | Op::PlaceFor { .. }
         | Op::ApproveCommand { .. }
         | Op::ApproveCommandThatReaches { .. }
-        | Op::OpenMachine { open: true, .. }
-        | Op::Attach { attached: true, .. } => true,
-        Op::AllowProgram { add, .. } => !add.is_empty(),
-        Op::LendTo { add, .. } => !add.is_empty(),
+        | Op::OpenMachine { open: true, .. } => true,
         Op::ChangeTerms { add_callers, .. } => !add_callers.is_empty(),
         Op::ChangeLogReaders { add, .. } => !add.is_empty(),
         Op::AnswerLogAsk { lets, .. } => lets.is_some(),
@@ -36,11 +31,13 @@ pub fn counts(op: &Op) -> bool {
         | Op::Permit { .. }
         | Op::Allow { .. }
         | Op::ChangeAllowed { .. }
-        | Op::Attach {
-            attached: false, ..
-        }
-        | Op::PlacersOf { .. }
+        | Op::Attach { .. }
+        | Op::PlaceOn { .. }
+        | Op::PlaceFor { .. }
         | Op::ForOwners { .. }
+        | Op::LendTo { .. }
+        | Op::AllowProgram { .. }
+        | Op::PlacersOf { .. }
         | Op::TakeBack { .. }
         | Op::TakeBackCommand { .. }
         | Op::Unlist { .. }

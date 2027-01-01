@@ -22,7 +22,7 @@ use scheduler_role::{When, again_next_block};
 use store::{Item, Map, Set};
 
 use crate::coordinators::KEY;
-use crate::older::{CHAIN_PLACES, OWNERS_SLOTS, network_places};
+use crate::older::OWNERS_SLOTS;
 use crate::place::{self, LISTED, OPEN};
 use crate::share::MOST_LENT;
 use crate::{
@@ -665,7 +665,6 @@ fn row_asking(ctx: &ExecCtx, key: Vec<u8>, asks: AccountNumber) -> Result<Node, 
 fn allows_nothing_yet(ctx: &ExecCtx, key: &Vec<u8>) {
     OWNER_GRANTS.put(ctx, key, &new_node_grants());
     OPEN.remove(ctx, key);
-    CHAIN_PLACES.put(ctx, key, &false);
 }
 
 /// A new owner said yes to nothing that runs there, so the computer comes to them as one that just
@@ -1111,7 +1110,6 @@ pub(crate) fn forget(ctx: &ExecCtx, key: Vec<u8>) -> Result<(), Error> {
     STARTS_AGAIN.remove(ctx, &key);
     OWNER_GRANTS.remove(ctx, &key);
     OPEN.remove(ctx, &key);
-    CHAIN_PLACES.remove(ctx, &key);
     NO_ACCOUNT.remove(ctx, &key);
     INVITED.remove(ctx, &key);
     NODES.remove(ctx, &key);
@@ -1202,7 +1200,7 @@ pub(crate) fn hosting(ctx: &QueryCtx, key: &[u8]) -> Result<Option<Hosting>, Err
     let mut allowed = owner_grants(ctx, key)?;
     allowed.retain(|power| !matches!(power, Capability::Abroad | Capability::Upload));
     Ok(Some(Hosting {
-        chain_places: network_places(ctx, key)?,
+        chain_places: false,
         takes: as_far_as_it_can(ctx, key, allowed.clone())?,
         allowed,
         node,

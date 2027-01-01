@@ -871,6 +871,10 @@
     "Use this workspace's existing account",
     "워크스페이스에 있는 계정 사용"
   ],
+  "workspace_needs_its_updates_first": [
+    "This workspace still runs the versions it was set up with, and this setup can't go on with those. Open the workspace and update it in Software, then continue here. If it doesn't open yet, create a new workspace.",
+    "이 워크스페이스는 처음 만들 때의 버전을 그대로 쓰고 있어 설정을 이어갈 수 없습니다. 워크스페이스를 열어 ‘소프트웨어’에서 업데이트한 뒤 여기서 계속하세요. 아직 열리지 않으면 워크스페이스를 새로 만드세요."
+  ],
   "write_a_welcome": [
     "Write a welcome for new people",
     "새로 오는 사람을 위한 환영 글 쓰기"

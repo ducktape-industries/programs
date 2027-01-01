@@ -81,20 +81,6 @@ fn open(open: bool) -> Op {
     }
 }
 
-fn attach(attached: bool) -> Op {
-    Op::Attach {
-        node: key(NODE),
-        attached,
-    }
-}
-
-fn lend(add: &[u64], remove: &[u64]) -> Op {
-    Op::LendTo {
-        add: add.to_vec(),
-        remove: remove.to_vec(),
-    }
-}
-
 fn log_readers(add: &[u64], remove: &[u64]) -> Op {
     Op::ChangeLogReaders {
         node: key(NODE),
@@ -108,15 +94,6 @@ fn answers_a_reading(lets: Option<LogSeen>) -> Op {
         node: key(NODE),
         ask: 1,
         lets,
-    }
-}
-
-fn allow(add: &[Capability], remove: &[Capability]) -> Op {
-    Op::AllowProgram {
-        node: key(NODE),
-        program: COMPUTE.into(),
-        add: add.to_vec(),
-        remove: remove.to_vec(),
     }
 }
 
@@ -153,30 +130,15 @@ fn approve_reaching() -> Op {
 #[test]
 fn a_program_or_a_person_comes_onto_a_computer_by_its_owners_guard_alone() {
     let chain = guarded();
-    let older = [
-        Op::PlaceOn {
-            node: key(NODE),
-            program: COMPUTE.into(),
-            folder: None,
-        },
-        Op::PlaceFor {
-            node: key(NODE),
-            program: COMPUTE.into(),
-            callers: None,
-        },
-    ];
     let counted = [
         place(nobody_new()),
         place(Callers::Everyone),
         place_within(),
         open(true),
-        attach(true),
         change_terms(&[STRANGER], &[]),
         terms(Some(vec![STRANGER])),
         terms(None),
         Op::Terms { id: 0, terms: None },
-        lend(&[STRANGER], &[]),
-        allow(&BUILDS, &[]),
         approve(),
         approve_reaching(),
         log_readers(&[STRANGER], &[]),
@@ -186,7 +148,7 @@ fn a_program_or_a_person_comes_onto_a_computer_by_its_owners_guard_alone() {
             sha256: [7; 32],
         })),
     ];
-    for op in counted.iter().chain(&older) {
+    for op in &counted {
         assert!(counts(op), "{op:?}");
         let refused = send(&chain, OPERATOR_KEY, op).unwrap_err();
         assert_eq!(refused.code, code::UNAUTHORIZED, "{op:?}");
@@ -210,7 +172,6 @@ fn whatever_takes_it_back_goes_by_any_key_of_theirs() {
         place(nobody_new()),
         change_terms(&[STRANGER], &[]),
         open(true),
-        attach(true),
         log_readers(&[STRANGER], &[]),
     ];
     for op in &by_the_guard {
@@ -224,10 +185,8 @@ fn whatever_takes_it_back_goes_by_any_key_of_theirs() {
         change_terms(&[], &[STRANGER]),
         terms(Some(Vec::new())),
         open(false),
-        attach(false),
         limit,
         take_back(COMPUTE, &BUILDS[1..]),
-        allow(&[], &BUILDS),
         log_readers(&[], &[STRANGER]),
     ];
     assert!(!counts(&answers_a_reading(None)));

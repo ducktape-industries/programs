@@ -4,9 +4,9 @@
 use halo_contract::{self as halo, Callers, Capability};
 
 use super::call::{self, Batch};
+use super::entry;
 use super::network::{self, HALO};
 use super::team::{self, Member, Team};
-use super::{entry, older};
 use crate::port::{Port, Refused};
 
 pub const WORKSPACE: &str = halo_extension_workspace_contract::PROGRAM;
@@ -72,11 +72,7 @@ async fn let_in(port: &impl Port, node: &[u8], team: &Team) -> Result<(), Refuse
         node: node.to_vec(),
         program: WORKSPACE.to_owned(),
     };
-    let Some(there) = call::asked_where_known(port, HALO, there).await? else {
-        return call::send(port, HALO, &older::lends_to(team))
-            .await
-            .map(drop);
-    };
+    let there = call::asked(port, HALO, there).await?;
     let there = there.and_then(|there| there.read());
     let listed = there.and_then(|there| there.listed.0).unwrap_or_default();
     let mut members = team.members.iter().map(|member| member.account);

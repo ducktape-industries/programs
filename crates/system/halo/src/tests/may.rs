@@ -134,21 +134,7 @@ fn nobody_places_opens_or_lets_in_as_the_owner_and_whoever_they_entrusted_may_ta
         add_callers,
         remove_callers,
     };
-    let network_places = Op::Attach {
-        node: key(NODE),
-        attached: true,
-    };
-    let lends = Op::LendTo {
-        add: vec![PLACER],
-        remove: vec![],
-    };
-    for more in [
-        places_egress,
-        opens(true),
-        callers(vec![PLACER], vec![]),
-        network_places,
-        lends,
-    ] {
+    for more in [places_egress, opens(true), callers(vec![PLACER], vec![])] {
         let refused = host.refused(|| Halo::execute(&ctx, more.clone()));
         assert_eq!(refused.code, code::UNAUTHORIZED, "{more:?}");
         assert!(refused.message.contains("in person"), "{refused}");
@@ -223,22 +209,13 @@ fn a_program_taken_off_and_placed_with_less_does_less() {
 fn a_computer_that_changes_hands_does_nothing_its_new_owner_has_not_placed_there() {
     let chain = owned();
     puts(&chain, COMPUTE, &BUILDS).unwrap();
-    let network_places = Op::Attach {
-        node: key(NODE),
-        attached: true,
-    };
-    chain
-        .submit(as_key(OPERATOR_KEY), PROGRAM, &network_places)
-        .unwrap();
     let kept = [(COMPUTE.to_owned(), BUILDS.to_vec())];
     owned_by(&chain, NODE, OPERATOR);
     assert_eq!(said(&chain), kept);
     assert_eq!(placement(&chain, 0).unwrap().grants, BUILDS);
-    assert!(hosting(&chain, NODE).unwrap().chain_places);
     owned_by(&chain, NODE, STRANGER);
     assert_eq!((placement(&chain, 0), said(&chain)), (None, Vec::new()));
     let now = hosting(&chain, NODE).unwrap();
-    assert!(!now.chain_places);
     assert_eq!(now.allowed, what_speaks_to_the_network());
 }
 

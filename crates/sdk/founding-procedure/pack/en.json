@@ -219,6 +219,7 @@
     "which_ai": "Choose an AI for your agents",
     "who_can_use_a_computer": "## Choose who can use a computer\n\nOn a computer added for work, nothing runs for {network} until its owner allows it. Nobody else can turn on an app there, even through an update.\n\nIn [Nodes]({nodes}), choose the computer and turn on an app to review what it needs. Does it need the internet? Can it run commands? Confirm only if you're happy for it to do those things.\n\nBy default, only you can use the apps you turn on. Add people or agents to each one as needed. The switch that opens the whole computer to everyone in {network} and their agents is for a shared server. Leave it off on your own laptop.",
     "with_the_account_it_has": "Use this workspace's existing account",
+    "workspace_needs_its_updates_first": "This workspace still runs the versions it was set up with, and this setup can't go on with those. Open the workspace and update it in Software, then continue here. If it doesn't open yet, create a new workspace.",
     "write_a_welcome": "Write a welcome for new people",
     "write_a_welcome_brief": "tech, please write a welcome of three or four sentences for the people {founder} invites next, and post it in #founders. Say what {network} is for and what to do first. If you don't know what it is for, ask {founder} here before you write.",
     "write_a_welcome_now": "Nobody is on this yet. First you need an AI account and your team of agents. Then press Details and choose tech under Who does it.",

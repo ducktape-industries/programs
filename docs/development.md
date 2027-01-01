@@ -425,8 +425,9 @@ Whatever else an app's code asks for waits for the computer's owner, and a test 
 needs and names.
 What stands there no more as a founding goes on, the founder took off, and it stays off: without model there is no
 question of a provider, and the rooms open with no team; without egress the updates the votes below ask for do
-not come until a computer runs it; without workspace the team gets no folder on that computer. A founding that an
-earlier pack began has a halo from before `Place`, and goes on by the ops that one knows (`procedure/older.rs`).
+not come until a computer runs it; without workspace the team gets no folder on that computer. Where a pack
+from before `Place` began the founding and nobody has updated the network since, its halo takes no `Place`: the founding
+stops there, and tells the founder to update the workspace in Software first.
 Then the procedure reads the pool from
 `ducktape-industries/model` `Status` and waits until a provider of it answers. While none does it
 asks the founder which to work with through the founding's generic inputs (`procedure/models.rs`),

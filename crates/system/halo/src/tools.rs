@@ -349,20 +349,20 @@ impl Described for Ops {
             older(
                 "PlaceOn",
                 "",
-                "Puts a program on a computer with what its owner let it do there (AllowProgram): from the owner, for themselves alone; from the validators' vote or the program's placers, for everyone and for the network's work, where the owner said so with Attach too. folder is null.",
-                INSTEAD,
+                "Refused: a computer's owner alone puts a program there.",
+                "send PlaceWithin as that owner, and SendWork by the validators' vote where the computer is to get the work that names none",
             ),
             older(
                 "PlaceFor",
                 "",
-                "Refused unless the computer's owner sends it: the program then answers there the accounts in callers and nobody else, or, with callers null, the owner, each agent of theirs and whoever LendTo names, with what AllowProgram let it do.",
+                "Refused: a program answers on a computer whom its owner named as they placed it there.",
                 INSTEAD,
             ),
             older(
                 "AllowProgram",
                 "",
-                "What a program may do on a computer of yours, without placing it, or less of what it may.",
-                INSTEAD,
+                "Refused: what a program may do on a computer is what its owner placed it there with.",
+                "send PlaceWithin, which says so as it places the program, and TakeBack, which takes part of it away",
             ),
             older(
                 "Allow",
@@ -379,13 +379,13 @@ impl Described for Ops {
             older(
                 "Attach",
                 "",
-                "Whether the validators' vote may put programs on a computer of yours (PlaceOn), each one still with your yes to what it may do. With attached false, what everyone used there answers you alone.",
+                "Refused: a computer's owner alone puts a program there, and the validators' vote none.",
                 "send PlaceWithin with callers everyone, or OpenMachine to let everyone in the network use a whole computer",
             ),
             older(
                 "LendTo",
                 "",
-                "Lets accounts, and their agents, use each program that PlaceFor put on a computer of yours with callers null. One in remove is refused: ChangeTerms takes it off a slot.",
+                "Refused: an owner names whom each program answers on each computer.",
                 "name each account in PlaceWithin, or in ChangeTerms on the slot that stands",
             ),
             older(
@@ -466,7 +466,7 @@ impl Described for Queries {
             ),
             query(
                 "Hosting",
-                "What one computer lends to programs: allowed, each power its owner let some program there have by its name, beside what speaks to the network alone, and takes, those of them the computer can do. One in allowed and not in takes this computer cannot do, however it is set up. chain_places says whether its owner lets the vote of the release before place there (Attach). Null for an unlisted key.",
+                "What one computer lends to programs: allowed, each power its owner let some program there have by its name, beside what speaks to the network alone, and takes, those of them the computer can do. One in allowed and not in takes this computer cannot do, however it is set up. chain_places is false. Null for an unlisted key.",
                 Query::Hosting { key: node_key() },
             ),
             query(
@@ -614,7 +614,7 @@ impl Described for Queries {
             older(
                 "LentTo",
                 "LentTo",
-                "Whom an owner lent their computers to with LendTo.",
+                "Nobody, whoever is asked about: an owner names whom each program answers on each computer.",
                 "read Does, which says whom each program answers",
             ),
         ]
