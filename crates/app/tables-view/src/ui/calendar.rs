@@ -11,6 +11,7 @@ use super::{Look, carried, dots, fresh, grid, here, row_name};
 use crate::fresh::Lit;
 use crate::month::Month;
 use crate::offers::Menu;
+use crate::sends::RowButton;
 use crate::{Tables, words};
 
 /// How many rows every day has room for, however low the page is.
@@ -334,7 +335,7 @@ fn head_of_day(
     });
     let adds = view.carries_cards().then(|| {
         let adds = cx.listener(move |view: &mut Tables, _: &ClickEvent, _, cx| {
-            view.adds_a_row_on(by, day, cx);
+            view.adds_a_row_on(RowButton::Day, by, day, cx);
         });
         press(
             format!("table-day-add-{day}"),

@@ -564,13 +564,15 @@ impl Tables {
     /// Reads the rows that are not here yet: every one of them at first, and then those that changed.
     pub(crate) fn read_rows(&mut self, cx: &mut Context<Self>) {
         let table = self.open.table().filter(|_| self.card.is_a_page());
-        let Some(newest) = table.map(|table| table.change) else {
+        let Some((newest, rows)) = table.map(|table| (table.change, table.rows)) else {
             return;
         };
         if self.open.reading.out.is_some() {
             return;
         }
+        let empty_at_start = rows == 0 && self.open.reading.began.is_none();
         match self.open.reading.through {
+            None if empty_at_start => self.open.is_through(newest),
             None => {
                 self.open.reading.began.get_or_insert(newest);
                 self.ask_for_rows(None, cx);

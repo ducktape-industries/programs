@@ -12,6 +12,7 @@ use super::{Look, carried, dots, fresh, grid, here};
 use crate::Tables;
 use crate::board::Stack;
 use crate::fresh::Lit;
+use crate::sends::RowButton;
 
 /// A column and what is between it and the next.
 const STACK_W: f64 = 288.;
@@ -154,17 +155,21 @@ fn stack(
         .flex()
         .flex_col()
         .child(cards);
-    let adds = stack.to.clone().filter(|_| view.may_write()).map(|to| {
-        let adds = cx.listener(move |view: &mut Tables, _: &ClickEvent, _, cx| {
-            let by = view.open.asks.now.grouped_by();
-            let with = by.map(|(column, _)| (column, to.clone()));
-            view.adds_a_row(with, cx);
+    let target = stack.to.clone().zip(view.open.asks.now.grouped_by());
+    let adds = target
+        .filter(|_| view.may_write())
+        .map(|(to, (column, _))| {
+            let button = RowButton::Stack(column, stack.is.clone());
+            let busy = view.adding_from(button.clone());
+            let adds = cx.listener(move |view: &mut Tables, _: &ClickEvent, _, cx| {
+                view.adds_a_row(button.clone(), Some((column, to.clone())), cx);
+            });
+            let plus = design::icon("plus", ladder.icon);
+            let id = SharedString::from(format!("table-stack-add-{at}"));
+            design::icon_button(id, plus, say!(new_row_in, name), &ladder, &theme, adds)
+                .enabled(!view.sends.is_out())
+                .busy(busy)
         });
-        let plus = design::icon("plus", ladder.icon);
-        let id = SharedString::from(format!("table-stack-add-{at}"));
-        design::icon_button(id, plus, say!(new_row_in, name), &ladder, &theme, adds)
-            .busy(view.sends.is_out())
-    });
     let head = div()
         .flex_none()
         .flex()

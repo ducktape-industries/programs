@@ -10,6 +10,7 @@ use super::{Look, bar, board, calendar, grid, page_alone, phone, screen, side, s
 use crate::asks::Drawing;
 use crate::held::{Shows, Side};
 use crate::offers::{Menu, Opener};
+use crate::sends::RowButton;
 use crate::tabs::Tab;
 use crate::{Route, Tables};
 
@@ -429,7 +430,7 @@ pub(super) fn nothing(view: &Tables, look: Look, cx: &Context<Tables>) -> Option
     };
     if table.rows == 0 {
         let begins = cx.listener(|view: &mut Tables, _: &ClickEvent, _, cx| {
-            view.adds_a_row_here(cx);
+            view.adds_a_row_here(RowButton::First, cx);
         });
         let begins = design::button(
             "table-first-row",
@@ -439,7 +440,8 @@ pub(super) fn nothing(view: &Tables, look: Look, cx: &Context<Tables>) -> Option
             begins,
         )
         .kind(design::Kind::Primary)
-        .busy(view.sends.is_out());
+        .enabled(!view.sends.is_out())
+        .busy(view.adding_from(RowButton::First));
         let begins = view.may_write().then_some(begins);
         let none = state(
             "table-no-rows",

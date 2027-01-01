@@ -4,7 +4,9 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use tables_contract::day::Day;
-use tables_contract::{Column, Contract, Kind, Landed, NewColumn, Op, PROGRAM, Put, PutRow, Test};
+use tables_contract::{
+    Cell, Column, Contract, Kind, Landed, NewColumn, Op, PROGRAM, Put, PutRow, Test,
+};
 use view::host::Ended;
 use view::methods::Submit;
 use view::prelude::*;
@@ -37,6 +39,15 @@ enum Act {
     },
 }
 
+/// Where a person asked to add a row.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum RowButton {
+    First,
+    New,
+    Stack(u32, Cell),
+    Day,
+}
+
 /// What follows once an op went through.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Then {
@@ -49,7 +60,7 @@ pub(crate) enum Then {
     Redid,
     OpensTable,
     /// The row it added.
-    OpensRow,
+    OpensRow(RowButton),
     /// The view it saved is the one that is open.
     OpensView,
     /// The column it added is scrolled to.
@@ -218,12 +229,44 @@ impl Sends {
         self.waiting.retain_mut(|act| act.drops_drafts(drafts));
     }
 
+    fn outgoing(&self) -> Option<(&Op, &Then)> {
+        match &self.out.as_ref()?.act {
+            Act::Op { op, then } => Some((op, then)),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn creating(&self) -> bool {
+        matches!(self.outgoing(), Some((_, Then::OpensTable)))
+    }
+
+    pub(crate) fn restoring(&self, number: u64, removal: u64) -> bool {
+        let Some((Op::TakeBack { table, changes, .. }, _)) = self.outgoing() else {
+            return false;
+        };
+        *table == number && changes.as_slice() == [removal]
+    }
+
     pub(crate) fn is_out(&self) -> bool {
         self.out.is_some()
     }
 }
 
 impl Tables {
+    pub(crate) fn adding_from(&self, button: RowButton) -> bool {
+        let Some((Op::Add { table, .. }, Then::OpensRow(from))) = self.sends.outgoing() else {
+            return false;
+        };
+        Some(*table) == self.route.table() && *from == button
+    }
+
+    pub(crate) fn saving_view(&self, open: u64) -> bool {
+        let Some((Op::SaveView { table, view, .. }, _)) = self.sends.outgoing() else {
+            return false;
+        };
+        Some(*table) == self.route.table() && *view == Some(open)
+    }
+
     pub(crate) fn act(&mut self, op: Op, then: Then, cx: &mut Context<Self>) {
         let op = Box::new(op);
         self.sends.waiting.push_back(Act::Op { op, then });
@@ -272,7 +315,12 @@ impl Tables {
 
     /// Adds a row with nothing in it but what the filters say, and opens it to be written in.
     /// `with` is a cell it begins with, such as the stage of the column of a board it is added in.
-    pub(crate) fn adds_a_row(&mut self, with: Option<(u32, String)>, cx: &mut Context<Self>) {
+    pub(crate) fn adds_a_row(
+        &mut self,
+        button: RowButton,
+        with: Option<(u32, String)>,
+        cx: &mut Context<Self>,
+    ) {
         let Some(table) = self.route.table() else {
             return;
         };
@@ -293,21 +341,21 @@ impl Tables {
             today: self.date_here(),
             from: None,
         };
-        self.act(op, Then::OpensRow, cx);
+        self.act(op, Then::OpensRow(button), cx);
     }
 
     /// Adds a row that shows where the reader is: on a calendar on the day it is, or on the first of the
     /// month that it was turned to.
-    pub(crate) fn adds_a_row_here(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn adds_a_row_here(&mut self, button: RowButton, cx: &mut Context<Self>) {
         let Drawing::Calendar(by) = self.open.asks.now.drawn else {
-            return self.adds_a_row(None, cx);
+            return self.adds_a_row(button, None, cx);
         };
         let month = Month::of(self.day_shown());
         let day = match month.holds(self.today) {
             true => self.today,
             false => month.first(),
         };
-        self.adds_a_row_on(by, day, cx);
+        self.adds_a_row_on(button, by, day, cx);
     }
 
     /// The same where rows stand in columns: there one more is typed right under the last of them.
@@ -319,15 +367,21 @@ impl Tables {
                 let cell = (self.sends.draft(), first);
                 self.enter(cell, Among::Rows, true, window, cx);
             }
-            None => self.adds_a_row_here(cx),
+            None => self.adds_a_row_here(RowButton::New, cx),
         }
     }
 
-    pub(crate) fn adds_a_row_on(&mut self, by: u32, day: i32, cx: &mut Context<Self>) {
+    pub(crate) fn adds_a_row_on(
+        &mut self,
+        button: RowButton,
+        by: u32,
+        day: i32,
+        cx: &mut Context<Self>,
+    ) {
         let with = self
             .carries_cards()
             .then(|| (by, Day::from(day).to_string()));
-        self.adds_a_row(with, cx);
+        self.adds_a_row(button, with, cx);
     }
 
     /// Makes a table with a column to begin with.
@@ -463,7 +517,7 @@ impl Tables {
                 self.go(Route::Table(landed.table), cx);
                 self.open.begins_in_a_cell = true;
             }
-            Then::OpensRow if is_still_there => {
+            Then::OpensRow(_) if is_still_there => {
                 if let Some(row) = landed.made {
                     self.open.rows.entry(row).or_default();
                     self.go(Route::Row(landed.table, row), cx);
@@ -480,7 +534,7 @@ impl Tables {
                 self.open.across.comes = made.and_then(Result::ok);
                 self.shows_what_came(cx);
             }
-            Then::OpensRow | Then::OpensView | Then::ShowsColumn => {}
+            Then::OpensRow(_) | Then::OpensView | Then::ShowsColumn => {}
             Then::OpensList(words) => {
                 if is_still_there {
                     self.go(Route::List, cx);

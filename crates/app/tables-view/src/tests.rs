@@ -407,6 +407,27 @@ fn a_table_that_was_removed_stands_under_the_list_and_is_taken_back_there() {
 }
 
 #[test]
+fn making_or_restoring_a_table_marks_only_that_button() {
+    for clicked in ["tables-new", "tables-back-1"] {
+        let net = Net::started();
+        net.does(
+            BO,
+            Op::Remove {
+                table: 1,
+                from: None,
+            },
+        );
+        let mut cx = opened(&net, "");
+        press(&mut cx, "tables-removed");
+        cx.host().never::<Submit<Contract>>();
+        press(&mut cx, clicked);
+        for button in ["tables-new", "tables-back-1"] {
+            assert_eq!(cx.interactivity(button).aria.busy, clicked == button);
+        }
+    }
+}
+
+#[test]
 fn a_network_without_tables_says_how_to_begin_one() {
     let net = Net::empty();
     let mut cx = opened(&net, "");

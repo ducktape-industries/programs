@@ -289,7 +289,10 @@ fn a_column_shown_again_leaves_the_others_in_the_order_the_view_has_them() {
     let mut cx = opened(&net, "1/view/1");
     press(&mut cx, "table-hidden");
     picks(&mut cx, "Orders");
+    cx.host().never::<Submit<Contract>>();
     press(&mut cx, "table-save-view");
+    assert!(cx.interactivity("table-save-view").aria.busy);
+    assert!(!cx.interactivity("table-add-row").aria.busy);
     let saved = sent(&cx);
     let columns = match &saved[..] {
         [Op::SaveView { columns, .. }] => columns.clone(),

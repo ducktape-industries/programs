@@ -12,6 +12,7 @@ use super::over::dropping;
 use crate::asks::Drawing;
 use crate::form::{self, Form, Naming};
 use crate::offers::{Menu, Opener};
+use crate::sends::RowButton;
 use crate::{Tables, words};
 
 const SEARCH_W: Rems = design::rem(200.);
@@ -300,7 +301,8 @@ pub(super) fn tools(view: &Tables, look: Look, cx: &Context<Tables>) -> Div {
         });
         design::button("table-add-row", say!(new_row), ladder, theme, adds)
             .kind(design::Kind::Primary)
-            .busy(view.sends.is_out())
+            .enabled(!view.sends.is_out())
+            .busy(view.adding_from(RowButton::New))
             .small()
     });
     div()
@@ -406,7 +408,8 @@ pub(super) fn saves(view: &Tables, look: Look, cx: &Context<Tables>) -> Vec<AnyE
             view.saves_view(Some(open), name, cx);
         });
         let save = design::button("table-save-view", say!(save_view), ladder, theme, save)
-            .busy(view.sends.is_out());
+            .enabled(!view.sends.is_out())
+            .busy(view.saving_view(open));
         buttons.push(sized(save, ladder));
     }
     let new = cx.listener(|view: &mut Tables, _: &ClickEvent, window, cx| {

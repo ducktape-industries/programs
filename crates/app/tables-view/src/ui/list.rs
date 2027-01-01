@@ -68,7 +68,8 @@ fn news(view: &Tables, look: Look, cx: &Context<Tables>) -> Vec<AnyElement> {
         .small();
     let new = design::button("tables-new", say!(new_table), ladder, theme, makes)
         .kind(design::Kind::Primary)
-        .busy(view.sends.is_out())
+        .enabled(!view.sends.is_out())
+        .busy(view.sends.creating())
         .small();
     vec![file.into_any_element(), new.into_any_element()]
 }
@@ -188,7 +189,8 @@ fn gone(view: &Tables, table: &Listed, look: Look, cx: &Context<Tables>) -> AnyE
     let id = SharedString::from(format!("tables-back-{number}"));
     let back = design::button(id, say!(bring_it_back), ladder, theme, back)
         .named(say!(bring_back, name = table.name.clone()))
-        .busy(view.sends.is_out())
+        .enabled(!view.sends.is_out())
+        .busy(view.sends.restoring(number, removal))
         .small();
     let (who, at) = (view.named(table.changed_by), table.changed);
     let when = cx

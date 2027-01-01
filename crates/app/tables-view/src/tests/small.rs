@@ -260,3 +260,84 @@ fn a_table_with_no_rows_offers_a_phone_the_first_one() {
     settled(&mut cx);
     is_at(&cx, "1/row/5");
 }
+
+fn foot_at_the_bottom(cx: &TestAppContext) {
+    let page = view::testing::laid::laid_within(cx.node("tables"), cx.styles(), PHONE);
+    let foot = page.place("table-foot").unwrap();
+    assert!((foot.bottom - PHONE.1).abs() < 1., "{foot:?}");
+}
+
+#[test]
+fn the_phone_foot_stays_put_from_the_first_read_to_the_first_row_and_an_empty_search() {
+    let net = Net::empty();
+    let mut cx = on_a_phone(&net, "");
+    press(&mut cx, "tables-new");
+    settled(&mut cx);
+    says(&cx, say!(no_rows));
+    says(&cx, "0 rows");
+    foot_at_the_bottom(&cx);
+    let asked = cx.host().requests::<Asked<Contract>>();
+    assert!(
+        !asked
+            .iter()
+            .any(|query| matches!(query, Query::Whole { .. }))
+    );
+    net.does(
+        BO,
+        Op::Add {
+            table: 1,
+            columns: vec!["#1".into()],
+            rows: vec![vec!["Tui Books".into()]],
+            today: None,
+            from: None,
+        },
+    );
+    settled(&mut cx);
+    says(&cx, "Tui Books");
+    foot_at_the_bottom(&cx);
+    looks_for(&mut cx, "no such shop");
+    says(&cx, say!(no_match));
+    foot_at_the_bottom(&cx);
+}
+
+#[test]
+fn removing_a_table_does_not_say_that_either_button_is_adding_a_row() {
+    let net = Net::empty();
+    let mut cx = on_a_phone(&net, "");
+    press(&mut cx, "tables-new");
+    settled(&mut cx);
+    cx.host().never::<Submit<Contract>>();
+    press(&mut cx, "tables-page-open");
+    picks(&mut cx, say!(take_table_off));
+    assert!(matches!(sent(&cx).last(), Some(Op::Remove { .. })));
+    for button in ["table-first-row", "table-add-row"] {
+        let aria = &cx.interactivity(button).aria;
+        assert_eq!(aria.disabled, Some(true));
+        assert!(!aria.busy);
+    }
+    cx.host()
+        .handle::<Submit<Contract>>(|_| Ok(refused("refused", "Not removed")));
+    cx.host().answer_held::<Submit<Contract>>();
+    cx.run_until_parked();
+    assert_ne!(cx.interactivity("table-add-row").aria.disabled, Some(true));
+    assert_ne!(
+        cx.interactivity("table-first-row").aria.disabled,
+        Some(true)
+    );
+}
+
+#[test]
+fn only_the_pressed_row_button_turns() {
+    let buttons = ["table-first-row", "table-add-row"];
+    for pressed in buttons {
+        let net = Net::empty();
+        let mut cx = on_a_phone(&net, "");
+        press(&mut cx, "tables-new");
+        settled(&mut cx);
+        cx.host().never::<Submit<Contract>>();
+        press(&mut cx, pressed);
+        for button in buttons {
+            assert_eq!(cx.interactivity(button).aria.busy, pressed == button);
+        }
+    }
+}

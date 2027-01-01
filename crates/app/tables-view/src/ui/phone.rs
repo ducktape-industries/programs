@@ -12,6 +12,7 @@ use super::told::Slots;
 use super::{Look, bar, dots, fresh, grid, here, table};
 use crate::arranged::{Head, Line};
 use crate::at::GRID;
+use crate::sends::RowButton;
 use crate::{Tables, words};
 
 const LINE_H: Rems = design::rem(56.);
@@ -24,10 +25,32 @@ const CHOICE_W: Rems = design::rem(92.);
 const SECOND_H: Rems = design::rem(18.);
 
 pub(super) fn rows(view: &Tables, look: Look, cx: &mut Context<Tables>) -> AnyElement {
-    let refused = grid::refused(view, look, cx);
-    let nothing = table::nothing(view, look, cx);
-    let (ladder, theme) = (*look.ladder, *look.theme);
     let count = view.open.arranged.lines.len().saturating_sub(1);
+    let message = grid::refused(view, look, cx).or_else(|| table::nothing(view, look, cx));
+    let body = match message {
+        Some(message) => div()
+            .id("table-message")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .child(message)
+            .into_any_element(),
+        None => list(view, count, look, cx),
+    };
+    div()
+        .size_full()
+        .flex()
+        .flex_col()
+        .child(table::views(view, None, look, cx))
+        .children(names(view, look).filter(|_| count > 0))
+        .child(body)
+        .children(grid::under_way(view, look, cx))
+        .child(foot(view, look, cx))
+        .into_any_element()
+}
+
+fn list(view: &Tables, count: usize, look: Look, cx: &mut Context<Tables>) -> AnyElement {
+    let (ladder, theme) = (*look.ladder, *look.theme);
     let walked = design::composite(GRID, Role::ListBox, table::name(view))
         .active(view.open.lit.0, count)
         .track_scroll(&view.open.scroll)
@@ -62,22 +85,12 @@ pub(super) fn rows(view: &Tables, look: Look, cx: &mut Context<Tables>) -> AnyEl
         .track_scroll(&view.open.scroll)
         .flex_1()
         .min_h_0();
-    let list = design::focus_shown(walked.build(), &theme, |style| style)
+    design::focus_shown(walked.build(), &theme, |style| style)
         .flex_1()
         .min_h_0()
         .flex()
         .flex_col()
         .child(lines)
-        .into_any_element();
-    div()
-        .size_full()
-        .flex()
-        .flex_col()
-        .child(table::views(view, None, look, cx))
-        .children(names(view, look).filter(|_| count > 0))
-        .child(refused.or(nothing).unwrap_or(list))
-        .children(grid::under_way(view, look, cx))
-        .child(foot(view, look, cx))
         .into_any_element()
 }
 
@@ -308,10 +321,13 @@ fn foot(view: &Tables, look: Look, cx: &Context<Tables>) -> impl IntoElement + u
         return foot.child(search).child(count.flex_none());
     }
     let add = view.may_write().then(|| {
-        let adds = cx.listener(|view: &mut Tables, _: &ClickEvent, _, cx| view.adds_a_row_here(cx));
+        let adds = cx.listener(|view: &mut Tables, _: &ClickEvent, _, cx| {
+            view.adds_a_row_here(RowButton::New, cx)
+        });
         design::button("table-add-row", say!(new_row), ladder, theme, adds)
             .kind(design::Kind::Primary)
-            .busy(view.sends.is_out())
+            .enabled(!view.sends.is_out())
+            .busy(view.adding_from(RowButton::New))
     });
     foot.child(design::beside(count).flex_1())
         .child(bar::search_button(look, cx))

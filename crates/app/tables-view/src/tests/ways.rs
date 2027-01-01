@@ -450,3 +450,14 @@ fn whoever_has_no_account_carries_nothing_and_begins_nothing() {
         assert!(!has(&cx, "tables-taken-from"));
     }
 }
+
+#[test]
+fn adding_to_a_stack_leaves_the_other_buttons_still() {
+    let net = board_by("Stage");
+    let mut cx = opened(&net, "1/view/1");
+    cx.host().never::<Submit<Contract>>();
+    press(&mut cx, "table-stack-add-1");
+    assert!(cx.interactivity("table-stack-add-1").aria.busy);
+    assert!(!cx.interactivity("table-stack-add-0").aria.busy);
+    assert!(!cx.interactivity("table-add-row").aria.busy);
+}
