@@ -2118,7 +2118,7 @@ where
             }
             None if self.wraps => div()
                 .min_w_0()
-                .text_center()
+                .when(!self.flush, Styled::text_center)
                 .child(self.label.clone())
                 .into_any_element(),
             None => self.label.clone().into_any_element(),
@@ -2317,7 +2317,7 @@ where
             .min_h(self.ladder.hit)
             .flex()
             .items_center()
-            .justify_center()
+            .when(!self.flush, Styled::justify_center)
             .gap(space::SM)
             .text_type(self.ladder.label)
             .text_color(tone)
@@ -2447,7 +2447,7 @@ where
             .px(inset)
             .flex()
             .items_center()
-            .justify_center()
+            .when(!flush, Styled::justify_center)
             .gap(space::SM)
             .border_1()
             .border_color(clear)
@@ -2474,7 +2474,9 @@ where
             named,
         };
         if !small {
-            let face = face.id(id).when(flush, |face| face.ml(-inset));
+            let face = face
+                .id(id)
+                .when(flush, |face| face.ml(-(inset + of_px(HAIRLINE))));
             let plated = ground.is_some() || edge.is_some();
             let face = match plated {
                 true => face.focus_visible(move |style| ring_edge(style, ring).px(ringed)),
@@ -2490,7 +2492,7 @@ where
         let press_box = div()
             .id(id)
             .map(|press| tall(press, ladder.hit, &ladder))
-            .when(flush, |press| press.ml(-inset))
+            .when(flush, |press| press.ml(-(inset + of_px(HAIRLINE))))
             .my(-reach)
             .flex()
             .flex_col()
@@ -5881,6 +5883,36 @@ mod tests {
             styles[head.style().expect("a styled head")].justify_content,
             Some(gpui::JustifyContent::SpaceBetween)
         );
+    }
+
+    #[test]
+    fn a_flush_sentence_starts_each_line_at_the_paragraph_edge() {
+        let theme = Theme::dark();
+        for ladder in [&TOUCH, &POINTER] {
+            for flush in [false, true] {
+                let title = button(
+                    "work",
+                    "Open the work\nand read the question",
+                    ladder,
+                    &theme,
+                    |_, _, _| {},
+                )
+                .kind(Kind::Quiet)
+                .wraps();
+                let (face, styles) = lower_styled(if flush { title.flush() } else { title });
+                let row = &styles[face.style().unwrap()];
+                let label = face.children().last().unwrap();
+                let words = &styles[label.style().unwrap()];
+                assert_eq!(
+                    row.justify_content,
+                    (!flush).then_some(gpui::JustifyContent::Center)
+                );
+                assert_eq!(
+                    words.text.text_align,
+                    (!flush).then_some(gpui::TextAlign::Center)
+                );
+            }
+        }
     }
 
     #[test]

@@ -129,12 +129,18 @@ impl Looked<'_> {
         !is_a_control && !is_slid && !is_played && !self.is_a_button(node)
     }
 
-    /// A button stands its words in its middle, where a row begins them at its edge.
+    /// A button centres its words or, when flush, pulls its press box past the paragraph edge.
     fn is_a_button(&self, node: &Node) -> bool {
+        let left = self.style(node).and_then(|style| style.margin.left);
+        let flush = super::drawn_px(left).is_some_and(|left| left < 0.);
+        flush || self.centres_words(node)
+    }
+
+    fn centres_words(&self, node: &Node) -> bool {
         let centres = (self.style(node)).is_some_and(|style| {
             is_a_line(style) && style.justify_content == Some(JustifyContent::Center)
         });
-        centres || matches!(node.children(), [face] if self.is_a_button(face))
+        centres || matches!(node.children(), [face] if self.centres_words(face))
     }
 }
 

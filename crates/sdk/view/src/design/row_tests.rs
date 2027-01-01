@@ -76,6 +76,8 @@ fn a_forms_button_as_wide_as_what_scrolls_is_no_row_of_it() {
         let keep = || button("keep", "Keep it", &TOUCH, &theme, |_, _, _| {}).kind(kind);
         passed(|| keep().into_any_element());
         passed(|| keep().small().into_any_element());
+        passed(|| keep().flush().into_any_element());
+        passed(|| keep().small().flush().into_any_element());
     }
 }
 
