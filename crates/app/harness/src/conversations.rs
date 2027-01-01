@@ -1,6 +1,10 @@
 //! An agent's conversations: a canonical thread and threads anyone binds to a place
 //! (`OpenThread`, which answers the canonical one for an agent that keeps one). The agent or its
 //! manager renews the canonical one, its manager forks it, and it closes once idle and no longer current.
+//!
+//! What is said in a room that another network reads reaches a conversation bound to that room alone, so
+//! that nothing said here, or by a third network, stands before the model while it answers there. It opens
+//! at the first word the agent hears or says in the room, also for an agent that keeps one conversation.
 use ::program::{
     Error, ExecCtx, Principal, QueryCtx, Range, already_exists, invalid, not_found, unauthorized,
     wrong_state,
@@ -9,7 +13,8 @@ use identity_role::AccountNumber;
 use messaging_trait::message::Status;
 use messaging_trait::{Address, Message, Notice, Resource};
 
-use crate::agents::{Agent, agent_named, managed, thread};
+use crate::agents::{Agent, agent_named, keeps_one, managed, thread};
+use crate::audience::another_network_reads;
 use crate::gate::Act;
 use crate::place_names::room_named;
 use crate::state::{
@@ -90,10 +95,28 @@ pub(crate) fn bound_for(
     agent: &Agent,
     places: &[String],
 ) -> Result<Option<(ThreadRow, String, bool)>, Error> {
-    if crate::agents::keeps_one(ctx, &agent.path) {
+    if keeps_one(ctx, &agent.path) && !another_network_reads_at(ctx, places) {
         return Ok(None);
     }
     heard_at(ctx, agent.number, places)
+}
+
+/// Whether an agent hears what is said at a place in the one conversation it keeps.
+pub(crate) fn keeps_one_for(ctx: &QueryCtx, agent: &Agent, place: &Resource) -> bool {
+    keeps_one(ctx, &agent.path) && !another_network_reads(ctx, place)
+}
+
+/// `places` as `heard_at` takes them, which are all of one resource.
+fn another_network_reads_at(ctx: &QueryCtx, places: &[String]) -> bool {
+    places
+        .last()
+        .is_some_and(|place| shared_room(ctx, place).is_some())
+}
+
+/// The whole room a place is in, where another network reads it.
+fn shared_room(ctx: &QueryCtx, place: &str) -> Option<Place> {
+    let room = Place::of_key(place)?.whole();
+    another_network_reads(ctx, &room.resource()).then_some(room)
 }
 
 pub(crate) fn or_canonical(
@@ -102,10 +125,14 @@ pub(crate) fn or_canonical(
     bound: Option<(ThreadRow, String, bool)>,
     place: String,
 ) -> Result<(ThreadRow, String, bool), Error> {
-    match bound {
-        Some(found) => Ok(found),
-        None => Ok((conversation(ctx, agent, &place)?, place, false)),
+    if let Some(found) = bound {
+        return Ok(found);
     }
+    let row = match shared_room(ctx, &place) {
+        Some(room) => opened_at(ctx, agent, room)?,
+        None => conversation(ctx, agent, &place)?,
+    };
+    Ok((row, place, false))
 }
 
 /// The conversation that hears what is said at a place, and whether its resource takes that place in.
@@ -137,7 +164,8 @@ pub(crate) fn heard_at(
     Ok(None)
 }
 
-/// The conversation a word at a place reaches now, `places` running as for `heard_at`.
+/// The conversation a word at a place reaches now, `places` running as for `heard_at`. None, where another
+/// network reads and the next word opens it.
 pub(crate) fn hearer(
     ctx: &QueryCtx,
     agent: AccountNumber,
@@ -145,6 +173,7 @@ pub(crate) fn hearer(
 ) -> Result<Option<ThreadRow>, Error> {
     match heard_at(ctx, agent, places)? {
         Some((row, _, _)) => Ok(Some(row)),
+        None if another_network_reads_at(ctx, places) => Ok(None),
         None => current(ctx, agent),
     }
 }
@@ -338,7 +367,6 @@ pub(crate) fn open(
             let key = (agent.number, bound.key());
             BOUND.put(ctx, &key, &binding);
             crate::channels::bound(ctx, bound, id);
-            crate::answering::say(ctx, agent.number, bound, true)?;
             let vacated = VACATED.get(ctx, &key)?;
             VACATED.remove(ctx, &key);
             vacated
@@ -540,12 +568,21 @@ pub(crate) fn fork_thread(ctx: &ExecCtx, number: AccountNumber) -> Result<(), Er
 }
 
 fn bound_anew(ctx: &ExecCtx, agent: &Agent, place: Place) -> Result<ThreadRow, Error> {
-    single(ctx, agent, "conversation bound to a place")?;
+    if !another_network_reads(ctx, &place.resource()) {
+        single(ctx, agent, "conversation bound to a place")?;
+    }
     located(ctx, agent, &place)?;
     let key = place.key();
     if let Some(bound) = BOUND.get(ctx, &(agent.number, key.clone()))? {
         return Err(taken(agent.number, &bound));
     }
+    opened_to_answer(ctx, agent, place)
+}
+
+/// A conversation that has its agent answer what people say at a place to nobody in particular. One that a
+/// word opened by itself (`or_canonical`) doesn't: who answers in that room stays as it was.
+fn opened_to_answer(ctx: &ExecCtx, agent: &Agent, place: Place) -> Result<ThreadRow, Error> {
+    crate::answering::say(ctx, agent.number, &place, true)?;
     opened_at(ctx, agent, place)
 }
 
@@ -567,7 +604,7 @@ pub(crate) fn opened_apart(ctx: &ExecCtx, agent: &Agent, place: Place) -> Result
         retire(ctx, row.id)?;
     }
     VACATED.remove(ctx, &key);
-    opened_at(ctx, agent, place)
+    opened_to_answer(ctx, agent, place)
 }
 
 fn taken(agent: AccountNumber, bound: &Binding) -> Error {
@@ -581,7 +618,7 @@ fn taken(agent: AccountNumber, bound: &Binding) -> Error {
 pub(crate) fn open_thread(ctx: &ExecCtx, number: AccountNumber, place: Place) -> Result<(), Error> {
     let agent = agent_named(ctx, number)?;
     crate::asked::bound(ctx, number, &place, &ctx.sender()?)?;
-    let one = crate::agents::keeps_one(ctx, &agent.path);
+    let one = keeps_one_for(ctx, &agent, &place.resource());
     let open_here = BOUND.get(ctx, &(number, place.key()))?;
     let row = match open_here {
         _ if one => {
@@ -591,6 +628,7 @@ pub(crate) fn open_thread(ctx: &ExecCtx, number: AccountNumber, place: Place) ->
             row
         }
         Some(bound) => {
+            crate::answering::say(ctx, number, &place, true)?;
             ctx.set_return_data(abi::encode(&bound.thread));
             return Ok(());
         }
@@ -692,7 +730,7 @@ pub(crate) fn given_at(
     place: Place,
     by: &Principal,
 ) -> Result<Option<(ThreadRow, String, bool)>, Error> {
-    if crate::agents::keeps_one(ctx, &agent.path) {
+    if keeps_one_for(ctx, agent, &place.resource()) {
         return Ok(None);
     }
     let key = place.key();
@@ -902,7 +940,7 @@ pub(crate) fn bind(ctx: &ExecCtx, id: u64, place: Place) -> Result<(), Error> {
 
 /// The one of its agent's several conversations that a place belongs to.
 fn having(ctx: &QueryCtx, agent: &Agent, place: &Place) -> Result<Option<ThreadRow>, Error> {
-    match crate::agents::keeps_one(ctx, &agent.path) {
+    match keeps_one_for(ctx, agent, &place.resource()) {
         true => Ok(None),
         false => crate::speaks::holding(ctx, agent.number, &place.thread_address(place.root())),
     }
@@ -997,7 +1035,7 @@ fn unclosed(ctx: &QueryCtx, id: u64, place: &Place) -> Result<ThreadRow, Error> 
 
 fn attach(ctx: &ExecCtx, id: u64, row: &ThreadRow, place: Place) -> Result<(), Error> {
     let agent = agent_named(ctx, row.agent)?;
-    if crate::agents::keeps_one(ctx, &agent.path) {
+    if keeps_one_for(ctx, &agent, &place.resource()) {
         return Ok(());
     }
     let key = (row.agent, place.key());
@@ -1007,8 +1045,19 @@ fn attach(ctx: &ExecCtx, id: u64, row: &ThreadRow, place: Place) -> Result<(), E
             false => Err(taken(row.agent, &bound)),
         };
     }
-    let hears_already = binding(ctx, row)?.is_none();
-    if hears_already {
+    let opened_for = binding(ctx, row)?;
+    let resource = place.resource();
+    let is_its_own = opened_for
+        .as_ref()
+        .is_some_and(|its| its.resource() == resource);
+    if !is_its_own && another_network_reads(ctx, &resource) {
+        return Err(wrong_state(format!(
+            "another network reads {}: what is said there reaches a conversation opened for that room alone, and conversation {id} knows more than that. OpenThread opens one there",
+            place.words()
+        )));
+    }
+    let hears_what_no_other_does = opened_for.is_none();
+    if hears_what_no_other_does {
         return Ok(());
     }
     located(ctx, &agent, &place)?;
@@ -1338,7 +1387,7 @@ fn held_elsewhere(
         return Ok(());
     }
     let single = match crate::agents::running(ctx, row.agent)? {
-        Some(found) => crate::agents::keeps_one(ctx, &found.path),
+        Some(found) => keeps_one_for(ctx, &found, &Place::at(channel, None)?.resource()),
         None => false,
     };
     if single {
@@ -1418,13 +1467,15 @@ pub(crate) fn in_its_thread(
     Ok(crate::timelines::thread_at(timeline, Some(root)))
 }
 
-/// Whether any conversation of an agent may post in the room of a place, by the agent's settings.
+/// Whether any conversation of an agent may post in the room of a place, by the agent's settings. They open no
+/// room that another network reads.
 pub(crate) fn also_posts_in(
     ctx: &QueryCtx,
     agent: AccountNumber,
     at: &Address,
 ) -> Result<bool, Error> {
-    Ok(posts_also_in(ctx, agent)?.contains(&crate::timelines::of(at)))
+    let is_named = posts_also_in(ctx, agent)?.contains(&crate::timelines::of(at));
+    Ok(is_named && !another_network_reads(ctx, &at.resource))
 }
 
 fn posts_also_in(ctx: &QueryCtx, agent: AccountNumber) -> Result<Vec<String>, Error> {
@@ -1443,7 +1494,7 @@ fn whole_of(places: &[Place], room: &str) -> Result<bool, Error> {
 }
 
 fn single(ctx: &QueryCtx, agent: &Agent, what: &str) -> Result<(), Error> {
-    if !crate::agents::keeps_one(ctx, &agent.path) {
+    if !keeps_one(ctx, &agent.path) {
         return Ok(());
     }
     let renews = match current(ctx, agent.number)? {

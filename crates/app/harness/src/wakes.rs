@@ -149,8 +149,5 @@ pub(crate) fn hearing(
         return Ok(None);
     };
     let places = crate::agents::places_of(&place.room(), thread)?;
-    Ok(match crate::conversations::heard_at(ctx, agent, &places)? {
-        Some((found, _, _)) => Some(found),
-        None => crate::conversations::current(ctx, agent)?,
-    })
+    crate::conversations::hearer(ctx, agent, &places)
 }

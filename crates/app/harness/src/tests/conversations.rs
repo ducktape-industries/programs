@@ -2247,7 +2247,7 @@ fn bound_places(chain: &MockChain, conversation: u64) -> crate::BoundPlaces {
     places
 }
 
-fn answering_at(chain: &MockChain, place: &Place) -> Vec<AccountNumber> {
+pub(super) fn answering_at(chain: &MockChain, place: &Place) -> Vec<AccountNumber> {
     let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
     let key = place.resource().key();
     crate::answering::at(&ctx, &key, place.root())

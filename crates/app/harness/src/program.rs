@@ -73,7 +73,7 @@ impl Program for Harness {
         dated_trait,
         sealed_talk_trait
     ));
-    const ASKS: ::program::implements::Traits = ::program::asks!(files: 2, messaging: 2, rooms: 2);
+    const ASKS: ::program::implements::Traits = ::program::asks!(files: 2, messaging: 2, rooms: 3);
 
     fn calls() -> Option<::program::schema::Calls> {
         ::program::calls!()

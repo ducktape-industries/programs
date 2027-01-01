@@ -1,0 +1,475 @@
+{
+  "declaration": "(Op, Query, Reply)",
+  "definitions": [
+    [
+      "()",
+      {
+        "primitive": 0
+      }
+    ],
+    [
+      "(Op, Query, Reply)",
+      {
+        "tuple": {
+          "elements": [
+            "Op",
+            "Query",
+            "Reply"
+          ]
+        }
+      }
+    ],
+    [
+      "By",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Name",
+              "By__Name"
+            ],
+            [
+              1,
+              "Id",
+              "By__Id"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "By__Id",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "By__Name",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Op",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "OpenDirect",
+              "Op__OpenDirect"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Op__OpenDirect",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "with",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Option<Vec<u8>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<u8>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<bool>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "bool"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<u64>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "u64"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "PageRequest",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<Vec<u8>>"
+              ],
+              [
+                "limit",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageRows<RoomName>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<RoomName>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageRows<String>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<String>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Directs",
+              "Query__Directs"
+            ],
+            [
+              1,
+              "Named",
+              "Query__Named"
+            ],
+            [
+              2,
+              "HasPeople",
+              "Query__HasPeople"
+            ],
+            [
+              3,
+              "SharedAcross",
+              "Query__SharedAcross"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Query__Directs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__HasPeople",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "room",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Named",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "starts",
+                "String"
+              ],
+              [
+                "by",
+                "By"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__SharedAcross",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "room",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Directs",
+              "Reply__Directs"
+            ],
+            [
+              1,
+              "Rooms",
+              "Reply__Rooms"
+            ],
+            [
+              2,
+              "HasPeople",
+              "Reply__HasPeople"
+            ],
+            [
+              3,
+              "SharedAcross",
+              "Reply__SharedAcross"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Reply__Directs",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<String>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__HasPeople",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<bool>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Rooms",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<RoomName>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__SharedAcross",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "bool"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "RoomName",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "id",
+                "String"
+              ],
+              [
+                "name",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "String",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<RoomName>",
+      {
+        "sequence": {
+          "elements": "RoomName",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<String>",
+      {
+        "sequence": {
+          "elements": "String",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u8>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "bool",
+      {
+        "primitive": 1
+      }
+    ],
+    [
+      "u64",
+      {
+        "primitive": 8
+      }
+    ],
+    [
+      "u8",
+      {
+        "primitive": 1
+      }
+    ]
+  ]
+}

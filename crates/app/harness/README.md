@@ -205,6 +205,11 @@ known in another. Its first hears everything no other of its conversations is bo
 each bound to a place, such as a chat room, a thread or a task. `Sessions` lists them, with what
 each is about.
 
+A room shared with another network has one of its own, which the first word there opens, also for an agent that
+keeps a single conversation: as it answers there, nothing said at home or by a third network is before it. What it
+should know there, tell it in that room, have it `Hand` that to the room's conversation, or write it in its
+settings. What its tools read at home they read there too, so its settings also say what it may tell.
+
 | to | send |
 |---|---|
 | give a room, a thread or a task a head of its own | `OpenThread`; an agent does it for itself, with a brief, by its tool `open_work` |
@@ -407,11 +412,11 @@ manager narrows that with the change `answers` of identity's `SetAccount`: to on
 - `opens_with` (a list of files paths; default empty): files whose trimmed text opens each model
   call's system prompt, one block per file in list order, read at the configuration's snapshot.
 - `single_conversation` (true or false; default false): the agent keeps one conversation that
-  hears every place ("Which conversation hears a message", below).
+  hears every place but the rooms another network reads ("Which conversation hears a message", below).
 - `also_posts_in` (a list of room ids of the program at the `rooms` role; default empty): rooms where any conversation
   of the agent may post, edit and delete beside the places it is bound to, such as a network's
   release log. In any other room with people in it one conversation of the agent talks ("One voice in a
-  room").
+  room"), and so it does in a room another network reads, whether it is named here or not.
 - `keep_at_work` (a number of conversations; default none): the agent is told once, in its current
   conversation, when one of its conversations comes to rest and fewer than this many have work in
   hand, so it starts the next work it has leave for. It is a floor, never a limit: nothing keeps
@@ -1815,7 +1820,23 @@ Each message reaches one conversation of the agent (`conversations::heard_at`). 
 the most specific (a thread, then its channel or part, then the whole resource of a part), and at each
 comes the conversation bound to the place itself, then, in a thread or a part, the one it belongs to
 (below), then one bound to a resource that takes it in (below). Where none is found the canonical one
-hears it.
+hears it, but in a room that another network reads.
+
+What is said in such a room reaches a conversation bound to that room, or to the thread it is said in, and no
+other, so that the agent answers one team with nothing before it that was said at home or by another one. It is a
+room linked to one of theirs, or a direct room with one of their accounts: whoever keeps the rooms says so
+(`audience::another_network_reads`, by the trait `rooms`' `SharedAcross`). The first word the agent hears there, or
+that another of its conversations has for it, opens the conversation (`conversations::or_canonical`), also for an
+agent that keeps a single one. A thread that the canonical one began before the room was shared is that
+conversation's from then on. Neither the agent nor its manager binds one there that was opened for anything else
+(`conversations::attach`), but one that was bound to a room before it was shared keeps it until it closes. The other
+way round nothing is refused: the room's conversation may take on work here, such as a change it opened, and hears it.
+
+This keeps words apart and decides nothing else. Whom the agent answers stays as it was, and so does which agent
+answers there: a conversation opened so has its agent answer nothing it didn't before (`answers/`), since a guest
+who tags one agent once would otherwise have it answer everything there from then on, in place of the one that
+listens. `OpenThread` at the room has it answer. `Close` and `CloseQuiet` end such a conversation as any other bound
+one, and the next word opens one that knows nothing of what was said.
 
 A thread belongs to one conversation of the agent, so that whoever writes there goes on talking with the
 one that knows the talk (`src/speaks.rs`): the one bound to it, else the first that wrote there
@@ -1826,7 +1847,8 @@ place, is the one that passes it on, by binding another there (`Bind`, `OpenWork
 conversation of the agent, those are refused, and for a thread `OpenThread` too, while the agent's
 manager and whoever else may send them open and bind as before ("Binding, renewing and closing").
 What another of the agent's conversations writes for it goes to the one that has it ("One voice in a room").
-An agent that keeps a single conversation has nobody to tell apart, so none of this holds for it.
+An agent that keeps a single conversation has nobody to tell apart, so none of this holds for it, but in a room
+another network reads.
 
 A place whose program says it is a talk with the agent alone (`apart` in the trait `resource`'s `Access`,
 as a quickchat is) has a conversation opened for it by the first message there, so no two such talks
@@ -1849,11 +1871,11 @@ it anew) is told as before.
 People who talk with an agent in a room talk with one conversation of it, or whoever answers it is
 answered by one that doesn't know what was said. So in a room with people in it, its threads included, one
 conversation of the agent speaks (`conversations::talking_at`): the one bound to the thread, else the first
-that wrote there, else the one bound to the room, else the canonical one. One that was opened for something
-else that has to do with that room, such as a task that links a message in it, is none of these, unless it
-is bound to the whole room too: bound to one thread of it, it has that thread alone. That is asked as
-something is said there (`speaks::may_have`), so it also holds for a thread such a one wrote in first while
-agents alone sat in the room.
+that wrote there, else the one bound to the room, else the canonical one; where another network reads, only one
+bound to that room or thread. One that was opened for something else that has to do with that room, such as a
+task that links a message in it, is none of these, unless it is bound to the whole room too: bound to one thread
+of it, it has that thread alone. That is asked as something is said there (`speaks::may_have`), so it also holds
+for a thread such a one wrote in first while agents alone sat in the room.
 
 What any other conversation of the agent writes there, at the top level or in a thread, is not posted
 (`src/errands.rs`), whichever way it was sent: by a call, booked, or by a command on a computer.
@@ -1882,7 +1904,7 @@ the top level itself.
 | Where any conversation of the agent still posts itself | why |
 |---|---|
 | a room of agents alone (`src/audience.rs`, by the trait `rooms`' `HasPeople`) | their work goes on there, and no person is talked with. A linked room, one that another program than whoever fills the role `rooms` keeps, and one of a network where nobody fills it count as having people |
-| a room its settings name in `also_posts_in` | it is a log, whose lines each belong to whoever did the work |
+| a room its settings name in `also_posts_in`, unless another network reads it | it is a log, whose lines each belong to whoever did the work |
 | a direct room whose conversation with the agent is encrypted ("An encrypted conversation") | the one that talks there may have to wait for an app of its person before it says anything, and so would what another says there. It stands there in the clear, at once |
 | edits, deletes and reactions, where it may write at all (below) | they are no new words |
 
@@ -1895,7 +1917,8 @@ whichever way it is sent, and taken back where the op is refused (`post-origin/`
 The one that talks in a room may pass the room on whole, to any conversation. It gives none of its threads to
 one that was opened for something other than a room and is not bound to that whole room, since that would be
 a second voice there (`speaks::taking_refused`); `OpenWork` on a thread, with a brief for whoever writes
-there next, is a split it makes on purpose. The agent's manager binds what he likes.
+there next, is a split it makes on purpose. The agent's manager binds what he likes. A room another network reads
+goes to no other conversation by either of them (above).
 
 ## What a bound conversation does
 
@@ -1914,7 +1937,7 @@ to that one ("One voice in a room"). Three things are never refused so: a conver
 it holds a record still open (below), the post at the top level that links a thread that is buried
 (below), made where the conversation might post in that thread if it were not, and a post into a room whose
 conversation is encrypted, which stands there in the clear ("An encrypted conversation", below). An agent that keeps a
-single conversation is never refused either. A forge review of a change (`ReviewSubmit`, directly or booked) is the agent's act, not a
+single conversation is never refused either, but in a room another network reads. A forge review of a change (`ReviewSubmit`, directly or booked) is the agent's act, not a
 place's: any of its conversations submits it, whichever is bound to the change's room.
 `Renew { thread }` closes a bound conversation, or the current conversation of an agent
 that keeps a single conversation (below), and opens its heir at the same place in one op (a current conversation's heir becomes current) (the agent, its manager, or whom its claimed conversations row's policy lists, as
@@ -1926,7 +1949,8 @@ unanswered messages themselves after that notice. A conversation that is neither
 place without a conversation. One closed already answers the heir that took its place, so two who
 renew one conversation are answered the same heir; with no heir it is refused.
 An agent whose front matter says `single_conversation = true` (default false) keeps one
-conversation, its canonical one: every input it hears goes there, whatever the place (a
+conversation, its canonical one, beside those of the rooms another network reads: every input it hears
+anywhere else goes there, whatever the place (a
 room another conversation is bound to, a Forge review request, a chat thread), and harness
 refuses `ForkThread` and `OpenWork` for it, and `NewThread` while it has a current
 conversation with anything in it; `Renew` of that conversation starts it afresh. `OpenThread` for it binds
@@ -1935,7 +1959,9 @@ the agent from a place that opens a conversation for it (a quickchat) goes there
 leaves it as it is. Binding nothing, it makes the agent answer nothing there: a place whose
 untagged words are for its agent says so through its program's hearing hook (quickchat does). A
 conversation bound before the setting was turned on hears nothing more, and what it
-holds unanswered moves on when it closes. `Agent`, `Card` and `Cards` answer the setting
+holds unanswered moves on when it closes. In a room another network reads, `OpenThread`, `OpenWork` and `Bind` do
+what they do for any agent, and what such a room's conversation writes for a room here goes to the one
+conversation, as the other way round ("One voice in a room"). `Agent`, `Card` and `Cards` answer the setting
 as the configuration's `single_conversation`.
 
 ## Binding, renewing and closing
@@ -1960,9 +1986,11 @@ one that wrote there first as the work closes. The place a conversation was open
 all go by that place. Closed, it leaves the place to the next one bound there. A conversation that hears
 the place already is left as it is: one bound there, one bound to
 no place (the canonical one hears every place no other conversation is bound to), or the one
-conversation of a single_conversation agent. The canonical one is noted (`canonical-bound/`,
-`given.rs`): work its agent gives itself at that place next goes on in it, as it does in a conversation
-bound there. Work somebody else gives the agent there still opens a conversation, whose first turn is
+conversation of a single_conversation agent. A room another network reads takes none but a
+conversation opened there, so a `Bind` of any other is refused, whoever sends it, and names `OpenThread`: what
+that one knows from elsewhere would stand before the model as it answers there. The canonical one is noted
+(`canonical-bound/`, `given.rs`): work its agent gives itself at that place next goes on in it, as it does in a
+conversation bound there. Work somebody else gives the agent there still opens a conversation, whose first turn is
 what tells the agent of it, and so does work the agent gives itself once another conversation is the
 canonical one. The note ends as work there goes to any conversation of the agent, or is over. A
 `Bind` takes over the work under way of the closed

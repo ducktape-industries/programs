@@ -2,14 +2,15 @@
 use ::program::{ExecCtx, MockHost, Origin, Program, QueryCtx};
 use crosspond_trait::mock::{self, StandIn};
 use crosspond_trait::{LinkId, Linked};
-use messaging_protocol::Op as Wire;
+use identity_role::Nature;
+use messaging_protocol::{Named, Op as Wire};
 use protocol::{Delivered, Envelope, Protocol as _};
 
 use super::*;
 
 const SETTLE: u64 = 10_000;
 
-fn says(text: &str) -> Value {
+pub(super) fn says(text: &str) -> Value {
     json!([{ "type": "text", "text": text }])
 }
 
@@ -37,7 +38,7 @@ fn last_said(chain: &MockChain) -> String {
     texts.join("\n")
 }
 
-fn block(chain: &MockChain, height: u64) {
+pub(super) fn block(chain: &MockChain, height: u64) {
     chain.at(height, SETTLE + (height - 4) * 2_000);
 }
 
@@ -295,7 +296,9 @@ fn a_direct_room_is_under_no_pattern() {
     assert!(!listened_to.contains(&opened_since));
 }
 
-const LINK: LinkId = 1;
+pub(super) const LINK: LinkId = 1;
+/// The link to a third network.
+pub(super) const OTHER: LinkId = 2;
 
 pub(super) struct Heard;
 
@@ -318,11 +321,15 @@ impl StandIn for Heard {
     }
 
     fn linked(_: &QueryCtx, link: LinkId, _: Option<String>) -> Result<Option<Linked>, Error> {
-        let there = || Linked {
-            called: Some("net-22222222".into()),
-            ..mock::linked(mock::confirmed([0x22; 32], "net", 7), None)
+        let (network, called) = match link {
+            LINK => ([0x22; 32], "net-22222222"),
+            OTHER => ([0x33; 32], "net-33333333"),
+            _ => return Ok(None),
         };
-        Ok((link == LINK).then(there))
+        Ok(Some(Linked {
+            called: Some(called.into()),
+            ..mock::linked(mock::confirmed(network, "net", 7), None)
+        }))
     }
 }
 
@@ -345,18 +352,26 @@ fn issue(chain: &MockChain, account: u64, name: &str) -> u64 {
 }
 
 fn an_agent_there(chain: &MockChain, account: u64, name: &str) -> u64 {
-    let active = identity_role::Nature::Agent {
+    let active = Nature::Agent {
         standing: identity_role::Standing::Active,
     };
+    there(chain, LINK, account, name, active)
+}
+
+pub(super) fn a_person_there(chain: &MockChain, link: LinkId, account: u64, name: &str) -> u64 {
+    there(chain, link, account, name, Nature::Person)
+}
+
+fn there(chain: &MockChain, link: LinkId, account: u64, name: &str, nature: Nature) -> u64 {
     let card = identity_role::Crossing {
         name: name.into(),
         avatar: None,
         updated_at: 1,
-        nature: active.into(),
+        nature: nature.into(),
         keys: Default::default(),
     };
     let op = identity::Op::Crossed {
-        link: LINK,
+        link,
         account,
         card: card.into(),
         pictured: false,
@@ -367,21 +382,54 @@ fn an_agent_there(chain: &MockChain, account: u64, name: &str) -> u64 {
 }
 
 fn linked_to_their_lobby(chain: &MockChain) {
+    shares(chain, "general", LINK);
+}
+
+/// Links a room here to one of the network at the other end of the link.
+pub(super) fn shares(chain: &MockChain, room: &str, link: LinkId) {
     let link = chat::Op::Link {
-        channel_id: "general".into(),
+        channel_id: room.into(),
         peer: Some(chat::Peer {
-            link: LINK,
+            link,
             channel_id: "lobby".into(),
         }),
     };
     chain.submit(signed(ADA), chat::PROGRAM, &link).unwrap();
 }
 
-fn posted_there(chain: &MockChain, author: AccountNumber, room: &str, id: &str, text: &str) {
+pub(super) fn posted_there(
+    chain: &MockChain,
+    author: AccountNumber,
+    room: &str,
+    id: &str,
+    text: &str,
+) {
+    written_there(chain, author, (room, None), id, text);
+}
+
+/// The same under a message here, by its id.
+pub(super) fn replied_there(
+    chain: &MockChain,
+    author: AccountNumber,
+    (room, under): (&str, &str),
+    id: &str,
+    text: &str,
+) {
+    let under = Named::Here(under.into());
+    written_there(chain, author, (room, Some(under)), id, text);
+}
+
+fn written_there(
+    chain: &MockChain,
+    author: AccountNumber,
+    (room, thread): (&str, Option<Named>),
+    id: &str,
+    text: &str,
+) {
     let post = Wire::Post {
         room: room.into(),
         message_id: id.into(),
-        thread: None,
+        thread,
         blocks: ::conversations::parse_message(text),
         files: Vec::new(),
     };
@@ -398,7 +446,7 @@ fn posted_there(chain: &MockChain, author: AccountNumber, room: &str, id: &str, 
         .unwrap();
 }
 
-fn linked() -> World {
+pub(super) fn linked() -> World {
     let roles = MockHost::roles_with(abi::role::CROSSPOND, "crosspond");
     let mut world = world_founded(PROGRAM, roles);
     world.chain.seat::<Heard>("crosspond");
@@ -451,7 +499,7 @@ fn whom_an_agent_writes_to_alone_is_an_account_here_on_a_linked_network_too() {
 fn a_post_from_a_network_named_like_this_one_wakes_only_whom_it_tags_and_names_its_author_apart() {
     let world = linked();
     let chain = &world.chain;
-    let thread = listening(&world);
+    listening(&world);
     block(chain, 4);
     let posing = issue(chain, 18, "ada (account 1)");
     linked_to_their_lobby(chain);
@@ -471,6 +519,7 @@ fn a_post_from_a_network_named_like_this_one_wakes_only_whom_it_tags_and_names_i
     assert!(heard.contains(&who), "{heard}");
     let words = format!("\n<@{}> anyone here?", world.agent);
     assert!(heard.ends_with(&words), "{heard}");
+    let thread = world.threads()[0].id;
     let authors: Vec<Principal> = (frames(chain, thread).into_iter())
         .filter_map(|body| match body {
             Body::Heard { items } => items.first().map(|told| told.envelope.author.clone()),

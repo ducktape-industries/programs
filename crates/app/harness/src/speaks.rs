@@ -9,9 +9,9 @@ use messaging_trait::{Address, Message, Resource};
 use rooms_trait::ROOM;
 use store::Map;
 
-use crate::agents::{keeps_one, running};
-use crate::audience::people_talk_in;
-use crate::conversations::{self, bound_at, heir};
+use crate::agents::running;
+use crate::audience::{another_network_reads, people_talk_in};
+use crate::conversations::{self, bound_at, heir, keeps_one_for};
 use crate::state::{POST_ORIGINS, THREADS};
 use crate::threads::lasting;
 use crate::{Body, HarnessNotice, Op, Place, ThreadRow};
@@ -72,8 +72,13 @@ fn may_have(ctx: &QueryCtx, row: &ThreadRow, thread: &str) -> Result<bool, Error
         || conversations::also_posts_in(ctx, row.agent, &place.thread_address(place.root()))?)
 }
 
-pub(crate) fn keeps_many(ctx: &QueryCtx, agent: AccountNumber) -> Result<bool, Error> {
-    Ok(running(ctx, agent)?.is_some_and(|agent| !keeps_one(ctx, &agent.path)))
+/// Whether an agent has another conversation than its current one for what is said at a place.
+pub(crate) fn keeps_many(
+    ctx: &QueryCtx,
+    agent: AccountNumber,
+    at: &Resource,
+) -> Result<bool, Error> {
+    Ok(running(ctx, agent)?.is_some_and(|agent| !keeps_one_for(ctx, &agent, at)))
 }
 
 /// The open conversation that spoke first at a place, by the place's key.
@@ -85,7 +90,10 @@ pub(crate) fn at(
     let Some(first) = first_open(ctx, &(agent, place.to_owned()))? else {
         return Ok(None);
     };
-    Ok(keeps_many(ctx, agent)?.then_some(first))
+    let Some(at) = Place::of_key(place) else {
+        return Ok(None);
+    };
+    Ok(keeps_many(ctx, agent, &at.resource())?.then_some(first))
 }
 
 /// The open conversation a thread belongs to.
@@ -100,7 +108,7 @@ pub(crate) fn having(
     let Some(has) = holding(ctx, agent, thread)? else {
         return Ok(None);
     };
-    Ok(keeps_many(ctx, agent)?.then_some(has))
+    Ok(keeps_many(ctx, agent, &thread.resource)?.then_some(has))
 }
 
 /// The open conversation a place belongs to: the one bound there, else, in a thread, the first that
@@ -180,12 +188,14 @@ pub(crate) fn taking_refused(
         Op::OpenWork { place, .. } => (agent, None, place),
         _ => return Ok(()),
     };
-    let is_among_its_own = of == agent && keeps_many(ctx, agent)?;
-    if !is_among_its_own {
+    if of != agent {
         return Ok(());
     }
     let place = crate::place_names::place(ctx, place)?;
     let at = place.thread_address(place.root());
+    if !keeps_many(ctx, agent, &at.resource)? {
+        return Ok(());
+    }
     let one_voice = people_talk_in(ctx, &at.resource);
     let has = match (one_voice, takes_from_whoever_is_bound) {
         (true, _) => conversations::talking_at(ctx, agent, &at)?,
@@ -253,13 +263,17 @@ pub(crate) fn is_for_people(ctx: &QueryCtx, id: u64) -> Result<bool, Error> {
 }
 
 /// Whether a conversation may be the one people talk with in this room. One bound to a thread of it has that
-/// thread by its binding, and no other.
+/// thread by its binding, and no other. Where another network reads, only one bound to that very room may.
 fn talks_in(ctx: &QueryCtx, id: u64, room: &Resource) -> Result<bool, Error> {
-    if is_for_people(ctx, id)? {
+    let is_the_room = |its: &Place| its.root().is_none() && its.resource() == *room;
+    let opened_for_it = match another_network_reads(ctx, room) {
+        true => opened_for(ctx, id)?.is_some_and(|its| is_the_room(&its)),
+        false => is_for_people(ctx, id)?,
+    };
+    if opened_for_it {
         return Ok(true);
     }
     let its_places = conversations::also(ctx, id)?;
-    let is_the_room = |its: &Place| its.root().is_none() && its.resource() == *room;
     Ok(its_places.iter().any(is_the_room))
 }
 

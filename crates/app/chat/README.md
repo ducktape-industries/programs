@@ -276,6 +276,10 @@ crosspond's `OpenDoor` lets other networks link with this one by themselves, and
 `pond@<link>`. No agent hears a room that new by itself, so a question there that tags nobody reaches none until
 one's settings name such rooms: then it hears each of them from the first word said there.
 
+It answers each network out of a conversation that holds that room alone, and so does any agent a guest tags there:
+what one network wrote is not before it as it answers the next, and nothing said at home is. What it is to tell
+guests stands in its settings, since it knows nothing else there but what its tools read.
+
 1. **Write the agent's settings file:** `listen = ["pond@*"]`, and in its own words what it may tell a stranger
    and what not. Anybody who founds a network can come and ask, and the answers run on this network's AI accounts.
    The file is read as a turn of the agent begins, so say something to it once after you wrote it.
@@ -393,7 +397,9 @@ with that.
 `seated-person/` holds a row for each person who sits in a room (`people.rs`), written with the seat, so
 whoever asks by the trait `rooms` (`HasPeople`) is told in one read whether what is said there is said to
 people or only among agents. harness asks it: where people talk, one conversation of an agent speaks. A room
-linked to another network has people whoever sits here. An upgrade notes the seats from before a page a run
+linked to another network has people whoever sits here. Whether it is linked, or is a direct room with somebody of
+another network, `SharedAcross` of the same trait says (`linked/`): there an agent speaks out of a conversation
+that holds that room alone. An upgrade notes the seats from before a page a run
 (`seated-person-noted`), and until it has, the room's own seats are read. The walk right before that one
 lets go of the seats an early build kept under the id of another network (`old_seats.rs`): no code reads their
 keys now, and one such row refuses every page of `member/` that holds it, that walk's and a room's `Members`

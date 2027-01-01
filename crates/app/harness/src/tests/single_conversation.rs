@@ -3,7 +3,7 @@
 //! doesn't answer reaches its manager with its text.
 use super::*;
 
-fn single(config: &Config) -> String {
+pub(super) fn single(config: &Config) -> String {
     let prompt = crate::config::PromptConfig {
         config: Config {
             single_conversation: true,
@@ -18,7 +18,7 @@ fn single(config: &Config) -> String {
     prompt.write()
 }
 
-fn current(chain: &MockChain, agent: AccountNumber) -> Option<u64> {
+pub(super) fn current(chain: &MockChain, agent: AccountNumber) -> Option<u64> {
     let Reply::Agent(Some(setup)) = chain.query(PROGRAM, &Query::Agent { agent }).unwrap() else {
         panic!()
     };

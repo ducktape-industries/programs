@@ -4,12 +4,13 @@
 //! posted: it goes to that one whole, owed as an answer is (`owed::to_say`), which says it there as its
 //! own. So do words for a thread anywhere else that is another conversation's.
 //!
-//! An agent that keeps one conversation has one voice as it is, but for its encrypted talks (`talks`): what
-//! one of those writes for a room goes to the conversation that talks there as well, so nobody there waits
-//! for an app of its person, nor talks with one that knows what that person said. A room of agents alone (`audience.rs`)
-//! and one its settings name in `also_posts_in` take posts from each of them. So does the room of an
-//! encrypted talk, which may have to wait for an app of its person before it says anything: so would what
-//! others say there, and it stands there in the clear at once.
+//! An agent that keeps one conversation has one voice as it is, but for those opened apart: its encrypted
+//! talks (`talks`) and the rooms another network reads (`audience.rs`). What one of these writes for a room
+//! goes to the conversation that talks there as well, so nobody there waits for an app of a talk's person, nor
+//! talks with one that knows what was said in private or by another network. So does what any writes for a
+//! room another network reads. A room of agents alone and one its settings name in `also_posts_in` take posts
+//! from each of them. So does the room of an encrypted talk, which may have to wait for an app of its person
+//! before it says anything: so would what others say there, and it stands there in the clear at once.
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, wrong_state};
 use messaging_trait::{
     Address, Block, Op as Asked, Resource, Said as Words, notice_text, typed_text,
@@ -111,8 +112,8 @@ fn for_another_at(
     at: Address,
     links: &[String],
 ) -> Result<Option<Address>, Error> {
-    let is_a_talks = crate::talks::is_talk(ctx, writer);
-    if !is_a_talks && !speaks::keeps_many(ctx, agent)? {
+    let was_opened_apart = speaks::opened_for(ctx, writer)?.is_some();
+    if !was_opened_apart && !speaks::keeps_many(ctx, agent, &at.resource)? {
         return Ok(None);
     }
     if at.resource.kind != ROOM {

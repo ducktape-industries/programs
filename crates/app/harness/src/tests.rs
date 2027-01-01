@@ -3,6 +3,7 @@
 //! answers as the model would, whole or streamed; tools write as the agent, booked or in place.
 mod accounts;
 mod adapted;
+mod another_network;
 mod attached;
 mod awaited;
 mod blob_put;

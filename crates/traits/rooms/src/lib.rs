@@ -95,6 +95,10 @@ pub enum Query {
     /// kept, counts as having some. None where there is no such room.
     #[ask(Reply::HasPeople(Option<bool>))]
     HasPeople { room: String } = 2,
+    /// Whether the room is shared with another network, whose accounts read what is said there: a room
+    /// linked to one of theirs, or a direct room with one of them. No where there is no such room.
+    #[ask(Reply::SharedAcross(bool))]
+    SharedAcross { room: String } = 3,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -104,6 +108,7 @@ pub enum Reply {
     Directs(PageRows<String>) = 0,
     Rooms(PageRows<RoomName>) = 1,
     HasPeople(Option<bool>) = 2,
+    SharedAcross(bool) = 3,
 }
 
 pub trait Rooms {
@@ -122,6 +127,11 @@ pub trait Rooms {
 
     fn has_people(ctx: &QueryCtx, room: String) -> Result<Option<bool>, Error>;
 
+    /// No room is, for whoever keeps the rooms of one network alone.
+    fn shared_across(_: &QueryCtx, _: String) -> Result<bool, Error> {
+        Ok(false)
+    }
+
     fn open_direct(ctx: &ExecCtx, with: AccountNumber) -> Result<(), Error>;
 }
 
@@ -136,6 +146,7 @@ pub fn answer<R: Rooms>(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
         Query::Directs { account, page } => R::directs(ctx, account, page).map(Reply::Directs),
         Query::Named { starts, by, page } => R::named(ctx, starts, by, page).map(Reply::Rooms),
         Query::HasPeople { room } => R::has_people(ctx, room).map(Reply::HasPeople),
+        Query::SharedAcross { room } => R::shared_across(ctx, room).map(Reply::SharedAcross),
     }
 }
 

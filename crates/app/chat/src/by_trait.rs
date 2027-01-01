@@ -65,6 +65,10 @@ impl rooms_trait::Rooms for Chat {
         crate::people::sit_in(ctx, &room)
     }
 
+    fn shared_across(ctx: &QueryCtx, room: String) -> Result<bool, Error> {
+        Ok(crate::state::PEERS.has(ctx, &room))
+    }
+
     fn open_direct(ctx: &ExecCtx, with: AccountNumber) -> Result<(), Error> {
         let name = name_and_number(&ctx.called(with)?, with);
         let counterpart = with;

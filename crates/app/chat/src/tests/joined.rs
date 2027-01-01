@@ -48,6 +48,10 @@ fn has_people(chat: &Chat, room: &str) -> Option<bool> {
     <crate::program::Chat as rooms_trait::Rooms>::has_people(&chat.reads(), room.into()).unwrap()
 }
 
+fn shared_across(chat: &Chat, room: &str) -> bool {
+    <crate::program::Chat as rooms_trait::Rooms>::shared_across(&chat.reads(), room.into()).unwrap()
+}
+
 #[test]
 fn a_room_of_agents_has_people_from_when_one_sits_down_until_the_last_leaves_or_a_link_brings_them()
 {
@@ -61,13 +65,16 @@ fn a_room_of_agents_has_people_from_when_one_sits_down_until_the_last_leaves_or_
     assert_eq!(has_people(&chat, "yard"), Some(true));
     chat.ok(&BO, join("yard", false));
     assert_eq!(has_people(&chat, "yard"), Some(false));
+    assert!(!shared_across(&chat, "yard"));
     let over_a_link = crate::Peer {
         link: 7,
         channel_id: "yard".into(),
     };
     crate::state::PEERS.put(&chat.next(&ADA), &"yard".to_owned(), &over_a_link);
     assert_eq!(has_people(&chat, "yard"), Some(true));
+    assert!(shared_across(&chat, "yard"));
     assert_eq!(has_people(&chat, "nowhere"), None);
+    assert!(!shared_across(&chat, "nowhere"));
 }
 
 #[test]
