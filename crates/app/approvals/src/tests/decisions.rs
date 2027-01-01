@@ -11,6 +11,8 @@ use store::ends::WaitEnd;
 const CHAT: &str = "ducktape-industries/chat";
 const WORK: &str = "ducktape-industries/task";
 const POST: &str = "duck://net-0a1b2c3d/@ducktape-industries/chat/minutes";
+const DIRECT: &str = "duck://net-0a1b2c3d/@ducktape-industries/chat/dm-15-21";
+const ENCRYPTED: &str = "duck://net-0a1b2c3d/@ducktape-industries/chat/dm-15-21-encrypted";
 
 fn answered(chain: &MockChain, n: u64) -> Vec<(AccountNumber, Answered)> {
     let Reply::Request(Some(row)) = chain.query(PROGRAM, &Query::Request { n }).unwrap() else {
@@ -120,10 +122,15 @@ fn described(program: &str, asked: &[u8]) -> Result<Vec<u8>, Error> {
     use resource_trait::{Described, Query, Reply, What};
     let what = match Called::opened::<resource_trait::Op, Query>(asked) {
         Some(Query::Describe { what }) => what,
-        Some(Query::Access { .. }) => {
-            return Ok(abi::encode(&Reply::Access(Some(
-                resource_trait::Access::OPEN,
-            ))));
+        Some(Query::Access { id, .. }) => {
+            let readers = match id.starts_with("dm-") {
+                true => resource_trait::Readers::Peers(vec![ORTHORY, ASKER]),
+                false => resource_trait::Readers::Anyone,
+            };
+            return Ok(abi::encode(&Reply::Access(Some(resource_trait::Access {
+                readers,
+                ..resource_trait::Access::OPEN
+            }))));
         }
         _ => return Err(::program::invalid("expected a resource query")),
     };
@@ -166,6 +173,12 @@ fn conversations(_: Env, asked: &[u8]) -> Result<Vec<u8>, Error> {
         return described(&MockHost::role(messaging_trait::NAME), asked);
     };
     let reply = match query {
+        Query::Messages { at, .. } if at.resource.id.starts_with("dm-") => {
+            return Err(::program::unauthorized(format!(
+                "{} is kept to its readers: you are not one",
+                at.resource.id
+            )));
+        }
         Query::Messages {
             at,
             around: Some(seq),
@@ -193,6 +206,7 @@ fn conversations(_: Env, asked: &[u8]) -> Result<Vec<u8>, Error> {
                 .map(|at| {
                     Head {
                         newest: Some(42),
+                        sealed: Some(at.resource.id.ends_with("encrypted")),
                         ..Head::at(at)
                     }
                     .into()
@@ -382,7 +396,7 @@ fn a_task_is_one_question_even_through_another_link_and_old_words_never_answer_n
 }
 
 fn posted(chain: &MockChain, seq: u64, root: u64, notice: bool) {
-    posted_in(chain, CHAT, seq, root, notice);
+    posted_in(chain, CHAT, "minutes", seq, Some(root), notice);
 }
 
 #[test]
@@ -392,7 +406,7 @@ fn a_reply_after_a_rename_links_the_place_as_it_is_now() {
     let host = chain.host(PROGRAM);
     let ctx = host.exec(chain.env(PROGRAM));
     <Approvals as Program>::renamed(&ctx, CHAT, "other/rooms").unwrap();
-    posted_in(&chain, "other/rooms", 43, 42, false);
+    posted_in(&chain, "other/rooms", "minutes", 43, Some(42), false);
     let replies = answered(&chain, n);
     let [(ORTHORY, Answered::Said { at })] = replies.as_slice() else {
         panic!("reply expected")
@@ -400,9 +414,15 @@ fn a_reply_after_a_rename_links_the_place_as_it_is_now() {
     assert!(at.ends_with("/%40other/rooms/room/minutes/43"), "{at}");
 }
 
-fn posted_in(chain: &MockChain, program: &str, seq: u64, root: u64, notice: bool) {
-    let resource = Resource::new(program, "room", "minutes");
-    let thread = Some(root);
+fn posted_in(
+    chain: &MockChain,
+    program: &str,
+    room: &str,
+    seq: u64,
+    thread: Option<u64>,
+    notice: bool,
+) {
+    let resource = Resource::new(program, "room", room);
     let tail = messaging_trait::link::path(&Address::of(resource.clone()), thread);
     let parts: Vec<_> = tail.iter().map(String::as_str).collect();
     let address = ducklink::path(&MockHost::role(messaging_trait::NAME), &parts).unwrap();
@@ -478,6 +498,42 @@ fn only_one_question_and_a_later_reply_in_its_thread_end_the_wait() {
     assert_eq!(
         announced::end(&chain, &next.to_string()),
         Some(WaitEnd::Comes)
+    );
+}
+
+fn from(link: &str) -> Op {
+    let mut ask = question(|d| d.about = link.into());
+    let Op::AskDecision { from, .. } = &mut ask else {
+        unreachable!()
+    };
+    *from = link.into();
+    ask
+}
+
+#[test]
+fn a_decision_comes_from_a_direct_room_its_asker_is_in_and_a_reply_there_answers_it() {
+    let chain = desk();
+    let post = format!("{DIRECT}/42");
+    assert!(answer(&chain, STRANGER, from(&post)).is_err());
+    let encrypted = answer(&chain, ASKER, from(&format!("{ENCRYPTED}/42"))).unwrap_err();
+    assert!(
+        encrypted.message.contains("encrypted conversation"),
+        "{encrypted:?}"
+    );
+    let n = send(&chain, from(&post));
+    let at = format!("{DIRECT}/43");
+    let unseen = answer(&chain, ASKER, Op::AnsweredAt { n, at }).unwrap_err();
+    assert!(
+        unseen.message.contains("only its readers read"),
+        "{unseen:?}"
+    );
+    posted_in(&chain, CHAT, "dm-15-21", 43, None, false);
+    assert!(answered(&chain, n).is_empty());
+    posted_in(&chain, CHAT, "dm-15-21", 44, Some(42), false);
+    let replies = answered(&chain, n);
+    assert!(
+        matches!(replies.as_slice(), [(ORTHORY, Answered::Said { at })] if at.ends_with("/room/dm-15-21/44")),
+        "{replies:?}"
     );
 }
 

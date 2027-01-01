@@ -28,7 +28,8 @@ For example, a task called “Share the workshop schedule” might ask:
 1. Use `ask_decision` as yourself. Give `asks` on one line, `signers` the accounts who can decide,
    and `from` the exact original message on this network, not just the room or task. That post opens
    beside your name. Give `decision.about` the link to the work, such as the task. If there is none,
-   use the original post. Everything in the request and an answer typed on it is public.
+   use the original post. Everything in the request and an answer typed on it is public. The post may
+   stand in a direct room you are in, but not in an encrypted one: ask there in your own words.
 2. Give one of `decision.points` for each choice. For several, give each its own `asks`. `today`
    is what happens now. Each of `yes` and `no` has `says`, the words on the button, and `does`,
    what follows. Give `costs` where there are any. Say `undo.can.how` or `undo.cannot.why`,
@@ -43,6 +44,9 @@ For example, a task called “Share the workshop schedule” might ask:
    that person there. For an answer elsewhere or to one of several questions, the asker sends
    `answered_at` with the decision number and the exact later message by someone asked. Only its
    link is recorded. Read it. Only a clear yes is a yes. Clearing means don't ask again.
+   In a direct room approvals can't see who wrote a message, so `answered_at` is refused there. A
+   reply in the thread of your `from` post still ends the decision by itself. If they answered
+   anywhere else in that room, you have their word: take the decision back with `withdraw`.
 
 **Ask one thing at a time per person and piece of work.** If you find more to ask before the answer,
 read the open question again. Put the whole choice anew, each part they can take or leave separately,
@@ -305,6 +309,9 @@ single question and let go of the subscription when the last wait ends. Each sub
 same stored program name as its key. Conversations still announces a post there when that program
 changes names. The answer links the current address. `Response` is `Decided` with
 the yes indices, `Wrote` with the answer, `Said` with its link or `Cleared`. No agreement ahead applies.
+A post in a direct room, or in any place only some accounts read, is refused to approvals as to any other
+program. So what it checks there is what is open to all: that the post is there, that the asker is among
+the readers and that the room isn't encrypted (`origin` in `src/decisions/talk.rs`).
 Conversations is asked only where the network knows it, and the rooms trait is linked for the word it
 calls a room by and asked nothing (`ASKS_WHERE_KNOWN` lists both). So no update of approvals waits for
 conversations or chat, and without conversations only `ask_decision` is refused.

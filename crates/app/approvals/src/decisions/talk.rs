@@ -3,7 +3,7 @@
 //! two acts in the same block and keep a late announcement from answering a new question.
 use ::program::{Error, ExecCtx, Principal, QueryCtx, invalid, wrong_state};
 use messaging_trait::{Address, Message, Posted, Resource};
-use resource_trait::What;
+use resource_trait::{Readers, What};
 use subscriber_trait::Announcement;
 use subscriptions_trait::{Hears, Place};
 
@@ -12,17 +12,32 @@ use crate::{PageRequest, Request, Response, Subject};
 
 pub(crate) type Places = Vec<(Address, Option<u64>)>;
 
-fn post(ctx: &ExecCtx, link: &str, field: &str) -> Result<(Address, Message), Error> {
-    let missing = || {
-        invalid(format!(
-            "{field} must link the exact original message you can read on this network, not just a task, page or room"
-        ))
-    };
-    let Some((at, Some(seq))) = messaging_trait::named(ctx, link)? else {
-        return Err(missing());
-    };
+fn no_exact_post(field: &str) -> Error {
+    invalid(format!(
+        "{field} must link the exact original message you can read on this network, not just a task, page or room"
+    ))
+}
+
+fn named(ctx: &QueryCtx, link: &str, field: &str) -> Result<(Address, u64), Error> {
+    match messaging_trait::named(ctx, link)? {
+        Some((at, Some(seq))) => Ok((at, seq)),
+        _ => Err(no_exact_post(field)),
+    }
+}
+
+/// Who alone reads a place such as a direct room. Approvals is none of them, so it never reads a
+/// message there.
+fn kept_to(ctx: &QueryCtx, place: &Resource) -> Result<Option<Vec<u64>>, Error> {
+    let readers = resource_trait::access(ctx, place)?.map(|access| access.readers);
+    Ok(match readers {
+        Some(Readers::Peers(peers)) => Some(peers),
+        Some(Readers::Anyone) | None => None,
+    })
+}
+
+fn read(ctx: &ExecCtx, at: &Address, seq: u64, field: &str) -> Result<Message, Error> {
     let reader = ctx.reads_for().is_none().then_some(ctx.sender_account()?);
-    let message = messaging_trait::messages(
+    messaging_trait::messages(
         ctx,
         at.threaded(None),
         Some(seq),
@@ -33,8 +48,27 @@ fn post(ctx: &ExecCtx, link: &str, field: &str) -> Result<(Address, Message), Er
     .into_iter()
     .find(|m| m.seq == seq)
     .filter(|m| !m.deleted && m.place.as_ref().is_none_or(|p| !p.sealed))
-    .ok_or_else(missing)?;
-    Ok((at, message))
+    .ok_or_else(|| no_exact_post(field))
+}
+
+/// Where the post a decision came from stands. Where a place is kept to its readers, that the post is
+/// there and its asker one of them is all that approvals can see.
+fn origin(ctx: &ExecCtx, from: &str) -> Result<Address, Error> {
+    let (at, seq) = named(ctx, from, "from")?;
+    let Some(readers) = kept_to(ctx, &at.resource)? else {
+        read(ctx, &at, seq, "from")?;
+        return Ok(at);
+    };
+    if !readers.contains(&ctx.sender_account()?) {
+        return Err(no_exact_post("from"));
+    }
+    let heads = messaging_trait::heads(ctx, vec![at.resource.clone()])?;
+    if heads.iter().any(|head| head.sealed == Some(true)) {
+        return Err(invalid(
+            "from stands in an encrypted conversation, and a decision is public: ask there in your own words",
+        ));
+    }
+    Ok(at)
 }
 
 fn object(ctx: &QueryCtx, resource: &Resource) -> Result<Option<String>, Error> {
@@ -65,7 +99,7 @@ pub(crate) fn title(ctx: &QueryCtx, n: u64) -> Option<String> {
 }
 
 pub(super) fn places(ctx: &ExecCtx, from: &str, about: &str) -> Result<Places, Error> {
-    let (origin, _) = post(ctx, from, "from")?;
+    let origin = origin(ctx, from)?;
     let missing = || {
         invalid(
             "about must link the work on this network; without a task or other work use the post it came from",
@@ -197,7 +231,13 @@ fn follows(ctx: &QueryCtx, n: u64, resource: &Resource, seq: u64) -> Result<Opti
 }
 
 pub(super) fn author(ctx: &ExecCtx, n: u64, link: &str) -> Result<u64, Error> {
-    let (at, msg) = post(ctx, link, "at")?;
+    let (at, seq) = named(ctx, link, "at")?;
+    if kept_to(ctx, &at.resource)?.is_some() {
+        return Err(invalid(
+            "at stands where only its readers read, so approvals can't see who wrote it. By itself only a reply in the thread of your from post ends a decision there. If they answered anywhere else in the room you have their word: take the decision back with Withdraw, so that it no longer waits on them",
+        ));
+    }
+    let msg = read(ctx, &at, seq, "at")?;
     let is_new = match follows(ctx, n, &at.resource, msg.seq)? {
         Some(after) => after,
         None => MOVED.get(ctx, &n)?.is_some_and(|asked| msg.time > asked),
