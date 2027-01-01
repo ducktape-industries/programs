@@ -90,6 +90,10 @@ impl Shelf {
         self.canvases.ready().map_or(&[], Vec::as_slice)
     }
 
+    pub(crate) fn screens_over(&self) -> usize {
+        folders::screens_over(self.listed(), &self.folder)
+    }
+
     fn title(&self) -> String {
         match self.folder.is_empty() {
             true => say!(canvases).to_owned(),
@@ -381,15 +385,20 @@ impl Canvas {
         }
         let back =
             cx.listener(|view: &mut Canvas, _: &ClickEvent, _, cx| view.leaves_the_folder(cx));
+        // Which screens stand under a folder is known once the canvases are listed.
+        if self.shelf.canvases.ready().is_none() {
+            return design::Nav::arriving(back);
+        }
+        let over = self.shelf.screens_over();
         match self.visits.landed_on(depth) {
             true => {
                 let first = cx.listener(|view: &mut Canvas, _: &ClickEvent, _, cx| {
                     view.visits.steps_under();
                     view.opens_folder(String::new(), cx);
                 });
-                design::Nav::landed(depth, back, say!(canvases), first)
+                design::Nav::landed(over, back, say!(canvases), first)
             }
-            false => design::Nav::back(depth, back),
+            false => design::Nav::back(over, back),
         }
     }
 

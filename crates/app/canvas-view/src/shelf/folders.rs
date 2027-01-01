@@ -96,6 +96,13 @@ pub fn depth(folder: &str) -> usize {
     folder.split('/').filter(|name| !name.is_empty()).count()
 }
 
+/// How many screens over the first one the list of a folder stands, one for each level `above` climbs.
+/// The app draws the screen under a swipe by this number, so it counts screens and never parts of a path.
+pub fn screens_over(canvases: &[Rc<Listed>], folder: &str) -> usize {
+    let levels = std::iter::successors(Some(folder.to_owned()), |at| Some(above(canvases, at)));
+    levels.take_while(|at| !at.is_empty()).count()
+}
+
 fn common<'a>(held: &[&'a Rc<Listed>]) -> &'a str {
     let first = held.first().map_or("", |canvas| canvas.folder());
     held.iter().fold(first, |common, canvas| {

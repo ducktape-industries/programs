@@ -568,14 +568,15 @@ impl Canvas {
         if is_titled {
             let back = cx.listener(|view: &mut Canvas, _: &ClickEvent, _, cx| view.leave(cx));
             let depth = self.depth();
+            let over = self.shelf.screens_over() + 1;
             let nav = match self.visits.landed_on(depth) {
                 true => {
                     let show = cx.listener(|view: &mut Canvas, _: &ClickEvent, _, cx| {
                         view.show_canvases(cx)
                     });
-                    design::Nav::landed(depth, back, say!(canvases), show)
+                    design::Nav::landed(over, back, say!(canvases), show)
                 }
-                false => design::Nav::back(depth, back),
+                false => design::Nav::back(over, back),
             };
             let file = file_of(&self.path);
             return design::page("canvas/page", file, nav, &ladder, &theme)

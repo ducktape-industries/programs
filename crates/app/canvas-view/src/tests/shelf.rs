@@ -530,17 +530,23 @@ fn a_phones_back_climbs_one_level_from_a_canvas_to_its_folder_and_to_the_first_s
         "the program is the phone's to leave"
     );
     view::testing::sweep(&mut shelf.cx, |cx| {
-        for press in [within(DESIGN), at(TILL)] {
-            cx.simulate_click(&press);
+        // The app finds the screen under a swipe one below: `design` is one screen down, though its
+        // path has two parts.
+        let over = |cx: &TestAppContext| cx.interactivity("canvas/page").page;
+        assert_eq!(over(cx), Some(0));
+        for (screen, press) in [within(DESIGN), within(MENU), at(LUNCH)].iter().enumerate() {
+            cx.simulate_click(press);
             cx.run_until_parked();
+            assert_eq!(over(cx), Some(screen as u32 + 1), "{press}");
         }
         assert!(cx.find("canvas/viewer").is_some());
-        cx.simulate_back();
-        cx.run_until_parked();
-        assert!(cx.find(&at(TILL)).is_some(), "its folder stands again");
-        cx.simulate_back();
-        cx.run_until_parked();
-        assert!(cx.find("canvas/recent").is_some() && cx.back_handler().is_none());
+        for (screen, stands) in [(2, at(LUNCH)), (1, within(MENU)), (0, within(DESIGN))] {
+            cx.simulate_back();
+            cx.run_until_parked();
+            assert_eq!(over(cx), Some(screen), "{stands}");
+            assert!(cx.find(&stands).is_some(), "{stands}");
+        }
+        assert!(cx.back_handler().is_none());
     });
 }
 
