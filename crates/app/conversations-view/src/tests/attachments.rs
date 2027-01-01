@@ -1284,6 +1284,51 @@ fn a_phone_hands_a_tapped_video_to_the_device_viewer_with_the_pictures_beside_it
 }
 
 #[test]
+fn a_phone_opens_a_tapped_video_without_waiting_for_another_beside_it_and_says_so() {
+    use view::methods::FilePreview;
+    let another = conversations::message::Attachment {
+        path: "/chat/general/m4/another.mp4".into(),
+        name: "another.mp4".into(),
+        ..clip()
+    };
+    let line = vec![another, tape(), clip()];
+    for (files, tapped, over, handed) in [
+        (
+            line,
+            "chat-message-m4-gallery/2",
+            "chat-message-m4-gallery/2/opening",
+            vec!["tape.png", "clip.mp4"],
+        ),
+        (
+            vec![clip()],
+            "chat-message-m4-block-0/screen",
+            "chat-message-m4-block-0/opening",
+            vec!["clip.mp4"],
+        ),
+    ] {
+        let (mut cx, _view, _) = opened_carrying(files);
+        on_a_phone(&mut cx);
+        cx.host().handle::<FilePreview>(|_| Ok(true));
+        cx.simulate_click(tapped);
+        cx.run_until_parked();
+        assert!(cx.find(over).is_none(), "the viewer was closed");
+        cx.host().never::<FilePreview>();
+        for _ in 0..2 {
+            cx.simulate_click(tapped);
+            cx.run_until_parked();
+            assert!(cx.find(over).is_some(), "{tapped} says that it opens");
+        }
+        let sent = cx.host().requests::<FilePreview>();
+        assert_eq!(sent.len(), 2, "one that opens is not asked for again");
+        let names: Vec<&str> = (sent[1].files.iter())
+            .map(|file| file.name.as_str())
+            .collect();
+        assert_eq!(names, handed);
+        assert_eq!(sent[1].selected as usize, handed.len() - 1);
+    }
+}
+
+#[test]
 fn what_plays_in_a_frame_stops_once_the_frame_is_out_of_sight() {
     let (mut cx, view, _) = opened_carrying(vec![clip()]);
     cx.simulate_click("chat-message-m4-block-0/play");

@@ -75,6 +75,7 @@ fn video(
             }
         })
     };
+    let is_opening = chat.is_opening(file);
     let stands = watching.played.stands();
     let (piece, said) = match (watched.is_some(), stands) {
         (false, _) => ("chat-gallery/poster", words::PLAY),
@@ -94,6 +95,7 @@ fn video(
         .on_click(press)
         .child(screen)
         .when(stands, |screen| screen.child(played(ladder, theme)))
+        .children(is_opening.then(|| super::opening("chat-gallery", theme, ladder)))
         .into_any_element()
 }
 

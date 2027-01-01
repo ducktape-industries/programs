@@ -64,6 +64,26 @@ fn not_drawn(name: &str, theme: &Theme) -> Div {
         .overflow_hidden()
 }
 
+/// What stands over a file while the device's viewer waits for the whole of it.
+fn opening(id: &str, theme: &Theme, ladder: &Ladder) -> Stateful<Div> {
+    let said = div()
+        .id("said")
+        .px(design::space::SM)
+        .py(design::space::XS)
+        .bg(theme.surface)
+        .text_color(theme.foreground)
+        .text_type(ladder.secondary)
+        .child(words::OPENING);
+    div()
+        .id(format!("{id}/opening"))
+        .absolute()
+        .inset_0()
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(design::spinner_after(said, theme))
+}
+
 fn standing(
     id: String,
     place: InPlace,
@@ -126,35 +146,14 @@ fn itself(
         let (name, theme) = (file.name.clone(), *theme);
         let touch = ladder.touch;
         let is_up = !is_on_its_way(file);
-        let opening = chat
-            .opening
-            .as_ref()
-            .is_some_and(|opening| opening.key == key);
+        let is_opening = chat.is_opening(file);
         let open = {
             let (from, file) = ((id.clone(), holder), file.clone());
             cx.listener(move |chat, _: &ClickEvent, _, cx| {
                 chat.see(from.clone(), vec![file.clone()], 0, None, touch, cx)
             })
         };
-        let note = opening.then(|| {
-            let said = div()
-                .id("said")
-                .px(design::space::SM)
-                .py(design::space::XS)
-                .bg(theme.surface)
-                .text_color(theme.foreground)
-                .text_type(ladder.secondary)
-                .child(words::OPENING);
-            let said = design::spinner_after(said, &theme);
-            div()
-                .id(format!("{id}/opening"))
-                .absolute()
-                .inset_0()
-                .flex()
-                .items_center()
-                .justify_center()
-                .child(said)
-        });
+        let note = is_opening.then(|| opening(&id, &theme, ladder));
         let size = view::picture::fit(drawing.size, (FILE_W.into(), PICTURE_H.into()));
         let drawn = drawn(drawing.from, size, || ObjectFit::Contain, name, theme);
         let (film, played) = (format!("{id}/film"), files.picture_played(&key));
@@ -192,7 +191,7 @@ fn itself(
             .max_w_full()
             .role(Role::Button)
             .aria_label(words::open(&file.name))
-            .when(opening || !is_up, |button| button.aria_busy(true))
+            .when(is_opening || !is_up, |button| button.aria_busy(true))
             .focusable()
             .when(is_up, |button| button.on_click(open).consumes_click())
             .child(picture)
@@ -351,9 +350,11 @@ fn itself(
         let line = play_line(format!("{id}/watched"), piece, &watching.played, does)?;
         line.under(FILE_W.into(), ladder, theme, cx)
     });
-    let line = line.map(|line| {
-        let under_the_screen = div().absolute().top_0().left_0().w_full().h(PICTURE_H);
-        under_the_screen.child(line)
+    let over_the_screen = || div().absolute().top_0().left_0().w_full().h(PICTURE_H);
+    let line = line.map(|line| over_the_screen().child(line));
+    let note = chat.is_opening(file).then(|| {
+        let note = opening(&id, theme, ladder);
+        over_the_screen().child(note)
     });
     match screen {
         Some(screen) => div()
@@ -365,6 +366,7 @@ fn itself(
             .child(screen)
             .child(row)
             .children(line)
+            .children(note)
             .into_any_element(),
         None => row.id(id).into_any_element(),
     }

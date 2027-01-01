@@ -820,7 +820,7 @@ A single picture and a gallery share the same modal, on a desktop and on a phone
 [`gallery-view`](../../sdk/gallery-view/README.md) draws it, out of the picture's place and back, and says what a
 person can do in it. The files its pages show are Chat's (`attach::gallery::Attached`), and so is a page with
 no picture (`ui::attachment::gallery`). A press on a video, or on a file that is no picture, goes to a
-phone's device viewer with the whole gallery, as every sent picture does on a phone that cannot read a
+phone's device viewer with the pictures beside it, as every sent picture does on a phone that cannot read a
 picture's colours: `Conversation::see` is the one place that says which.
 
 A picture staged in a composer opens in the same modal from a press on it there, in a room, a thread
@@ -833,7 +833,7 @@ device, and opens once its locked copy is read back. The press changes nothing i
 × over the picture's corner takes it out of the draft and opens nothing. Each picture keeps room above and to the right for its own × and its press, so
 it stays clear of the next card and of the edge of the scroller even when the pictures wrap.
 
-A video the host plays is treated as a picture is: it joins its message's gallery beside the pictures, drawn as its paused first picture, and a press on that tile or on a lone video's screen opens it in the same modal, where it plays and a press pauses or resumes it. Only pictures zoom. Stepping off the video or closing the modal stops it, and one video plays at a time, so the card under the modal stays still. A lone video's Play button still plays it in its card. A phone hands a video to its device viewer, from its tile, its card or its page of the modal, where it stands as its first picture. Which file plays as a video is `attach::plays_video`, the one rule the gallery's grouping (`markup`), its tiles and the card all read; where a video plays (`Place`) is part of the one `watching` state.
+A video the host plays is treated as a picture is: it joins its message's gallery beside the pictures, drawn as its paused first picture, and a press on that tile or on a lone video's screen opens it in the same modal, where it plays and a press pauses or resumes it. Only pictures zoom. Stepping off the video or closing the modal stops it, and one video plays at a time, so the card under the modal stays still. A lone video's Play button still plays it in its card. A phone hands a video to its device viewer, from its tile, its card or its page of the modal, where it stands as its first picture. That viewer takes whole files, so the video says that it opens until all of it is here, and only the pictures of its message go along (`Conversation::handed_on`): nobody waits for a video they did not press. Which file plays as a video is `attach::plays_video`, the one rule the gallery's grouping (`markup`), its tiles and the card all read; where a video plays (`Place`) is part of the one `watching` state.
 
 How far a video or a GIF is stands on a line that is dragged to take it elsewhere (`design::play_line`): under a
 video that plays in its card, under a GIF that is alone in its message, and at the foot of the modal with Play and

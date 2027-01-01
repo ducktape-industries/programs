@@ -4,8 +4,9 @@ use crate::pressed_on::Holder;
 use crate::{
     Conversation,
     attach::{
-        Enlarged, FileKey, Opening, Picture, Place, Unread,
+        Enlarged, FileKey, Opening, Picture, Place,
         files::{Files, Landed},
+        key_of,
     },
     composer::{
         Target,
@@ -138,7 +139,13 @@ impl Conversation {
 
     pub(crate) fn opens(&self, files: &[Attachment], selected: usize, touch: bool) -> bool {
         let is_up = !files.iter().any(is_on_its_way);
-        is_up && (self.shows_whole(files, selected, touch) || self.gallery_ready(files))
+        let hands_on = || self.handed_on(files, selected).is_some();
+        is_up && (self.shows_whole(files, selected, touch) || hands_on())
+    }
+
+    /// Whether the device's viewer waits for the whole of `file`.
+    pub(crate) fn is_opening(&self, file: &Attachment) -> bool {
+        (self.opening.as_ref()).is_some_and(|opening| opening.key == key_of(file))
     }
 
     pub(crate) fn see(
@@ -189,13 +196,27 @@ impl Conversation {
         })
     }
 
-    fn gallery_ready(&self, files: &[Attachment]) -> bool {
+    /// The file pressed and the pictures beside it, with its place among them, once it is known where its bytes are. The
+    /// device's viewer takes whole files and opens only once it has them all, so a film beside the one pressed stays
+    /// behind: a person would wait for it, and pay their connection for it.
+    fn handed_on(&self, files: &[Attachment], selected: usize) -> Option<PreviewFiles> {
         let held = self.files();
-        files.iter().all(|file| {
-            let ready = (held.shown(file)).is_some_and(|shown| shown.chunks.is_some());
-            let failed = matches!(held.unread(file), Some(Unread::Absent | Unread::Failed));
-            ready || failed
-        })
+        let (mut items, mut place) = (Vec::new(), None);
+        for (at, file) in files.iter().enumerate() {
+            let is_pressed = at == selected;
+            let goes = is_pressed || held.picture(file).is_some();
+            let Some(blobs) = held.chunks(file).filter(|_| goes) else {
+                continue;
+            };
+            if is_pressed {
+                place = Some(items.len() as u32);
+            }
+            items.push(SaveFile {
+                name: file.name.clone(),
+                blobs,
+            });
+        }
+        Some(PreviewFiles::new(items, place?))
     }
 
     pub(crate) fn preview_gallery(
@@ -207,29 +228,14 @@ impl Conversation {
         let Some(file) = files.get(selected) else {
             return;
         };
-        if !self.gallery_ready(&files) {
+        if self.is_opening(file) {
             return;
         }
-        let key = (file.path.clone(), file.snapshot);
-        if self
-            .opening
-            .as_ref()
-            .is_some_and(|opening| opening.key == key)
-        {
+        let Some(handed) = self.handed_on(&files, selected) else {
             return;
-        }
-        let held = self.files();
-        let items = files
-            .iter()
-            .map(|file| SaveFile {
-                name: file.name.clone(),
-                blobs: held.chunks(file).unwrap_or_default(),
-            })
-            .collect();
-        drop(held);
-        let ask = cx
-            .host()
-            .ask::<FilePreview>(PreviewFiles::new(items, selected as u32));
+        };
+        let key = key_of(file);
+        let ask = cx.host().ask::<FilePreview>(handed);
         let selected_key = key.clone();
         let task = cx.spawn(async move |this, cx| {
             let answer = ask.await;

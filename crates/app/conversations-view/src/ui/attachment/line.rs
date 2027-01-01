@@ -100,11 +100,14 @@ fn tile(
             cx.notify();
         })
     };
+    let is_opening = chat.is_opening(file);
+    let note = is_opening.then(|| super::opening(&line.tile(at), theme, ladder));
     let drawing = chat.drawing(file);
     let is_picture = drawing.is_some();
     let wide = wide(drawing.as_ref().map(|drawing| drawing.size));
     let stands = chat.files().tile(file);
     let state = stands.said().filter(|_| !is_picture);
+    let is_coming = !opens && !matches!(stands, Tile::Missing | Tile::Failed);
     let heard = words::with_state(&words::open(&file.name), state.as_deref());
     let shown = match drawing {
         Some(drawing) => pictured(chat, line, at, drawing, theme),
@@ -115,6 +118,7 @@ fn tile(
         .when_some(super::link_to(chat, file), |tile, address| {
             tile.resource(address)
         })
+        .relative()
         .flex_none()
         .w(px(wide))
         .h(px(HIGH))
@@ -130,9 +134,10 @@ fn tile(
         .focus_visible(|style| style.border_2().border_color(theme.accent))
         .on_key_down(steps)
         .consumes_keys(["left", "right"])
-        .when(!opens, |tile| tile.aria_busy(true))
+        .when(is_opening || is_coming, |tile| tile.aria_busy(true))
         .when(opens, |tile| tile.consumes_click().on_click(open))
-        .child(shown);
+        .child(shown)
+        .children(note);
     match holder.filter(|_| chat.opens_over()) {
         Some(holder) => {
             let picture = PressedOn::Picture((file.path.clone(), file.snapshot));
