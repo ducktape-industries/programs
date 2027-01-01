@@ -76,13 +76,14 @@ pub(crate) fn seed(
 
 /// Narrow both copies during a rename. What the vote let the program need and its code can do without now is
 /// optional from here on, since that asks for less. The other way stays as voted: only a vote makes what was
-/// optional a condition of running.
+/// optional a condition of running, and only a vote adds a power, but for the one a voted shell holds.
 pub(crate) fn within(ctx: &ExecCtx, program: &String, asks: &StatedHalo) -> Result<(), Error> {
     let powers = [&asks.grants[..], &asks.optional].concat();
     let before = running_with(ctx, program)?;
     let following = FOLLOWING.get(ctx, program)?;
     for id in std::iter::once(program).chain(following.as_ref()) {
         let offered = optional(ctx, id)?;
+        let confined = held_in_a_shell(&gave::asked_for(ctx, id)?, asks);
         let mut stays = offered.clone();
         stays.retain(|power| powers.contains(power));
         if let Some(held) = GRANTS.get(ctx, id)? {
@@ -97,12 +98,24 @@ pub(crate) fn within(ctx: &ExecCtx, program: &String, asks: &StatedHalo) -> Resu
                 GRANTS.put(ctx, id, &row);
             }
         }
+        stays.extend(missing(confined.as_slice(), &stays));
+        stays.sort();
         if stays != offered {
             write_optional(ctx, id, &stays);
         }
         gave::within(ctx, id, &powers, &asks.targets)?;
     }
     told_of_less(ctx, program, before)
+}
+
+/// A network that lets a program run any command lets it run those a computer keeps to its folders, which is
+/// less of the same. Code that asks for that beside its shell, or in place of it, waits for no vote: until
+/// one came, a computer new to the network would be given the program with no way to run anything. What it
+/// does on a computer is still its owner's word.
+fn held_in_a_shell(voted: &[Capability], asks: &StatedHalo) -> Option<Capability> {
+    let runs_any = voted.contains(&Capability::Shell);
+    let asks_for_less = asks.optional.contains(&Capability::Confined);
+    (runs_any && asks_for_less).then_some(Capability::Confined)
 }
 
 /// No new installation inherits even a slot or folder left under a previous name.

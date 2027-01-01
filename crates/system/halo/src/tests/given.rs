@@ -350,6 +350,40 @@ fn a_power_that_came_unnamed_ends_with_the_version_that_does_not_ask_for_it_by_n
 }
 
 #[test]
+fn a_program_let_run_any_command_comes_to_a_new_computer_with_those_kept_to_its_folders() {
+    let any_command = (
+        row(&[Workdir, Shell]),
+        vec![Shell, Confined],
+        Confined,
+        Shell,
+    );
+    let sandboxed = (row(&[Workdir, Process]), Vec::new(), Workdir, Workdir);
+    for (voted, may, there, on_an_older_core) in [any_command, sandboxed] {
+        let chain = surplus::listening();
+        COMPUTE_CODE.set(code_that_states(&chain, stated(&voted.grants, &[])));
+        enacted(&chain, &granting(COMPUTE, Some(voted))).unwrap();
+        surplus::set(&chain, 10, stated(&[Workdir], &[Confined, Shell]));
+        chain.at(11, 0);
+        surplus::heard(&chain, 10);
+        assert_eq!(optional(&chain, COMPUTE), may);
+        let told = || {
+            let gives = does(&chain, COMPUTE).gives.0.unwrap();
+            gives.read().unwrap()
+        };
+        describe(&chain, NODE, vec![Process, Workdir, Shell]).unwrap();
+        assert!(told().has(on_an_older_core));
+        assert!(!told().has(Confined));
+        reads_rows(&chain);
+        gives(&chain, OPERATOR_KEY, NODE, COMPUTE, &told()).unwrap();
+        assert!(has(&chain, 0).contains(&there));
+        assert!(
+            !has(&chain, 0).contains(&Shell),
+            "its owner has yet to say so"
+        );
+    }
+}
+
+#[test]
 fn what_a_landing_left_on_an_older_core_ends_once_that_computer_reads_its_rows() {
     let chain = surplus::listening();
     places(&chain, OPERATOR_KEY, NODE, COMPUTE, &BUILDS, nobody_new()).unwrap();

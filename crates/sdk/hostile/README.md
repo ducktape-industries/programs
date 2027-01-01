@@ -51,7 +51,7 @@ tests of whoever stands on that road hold the list to what became of it:
   nothing else. `to_identity_between_strangers` also tries the warning for `AddKeyInvited`, `ActAs`, `ActFor`
   and `DoAgreed` without a live invite or delegation. The app asks before it could know whether those would
   work. Identity tests the grant itself with an invite or an entrusted op in its own tests.
-- halo: a power the code stopped naming takes a new vote and the owner's yes again (`crates/system/halo/src/tests/may.rs`).
+- halo: a power the code stopped naming takes a new vote and the owner's yes again, and `confined` the owner's yes alone where the program still has a voted `shell` (`crates/system/halo/src/tests/may.rs`, `given.rs`).
   A version that wants to write to the network as the computer, to one more program so, or to connect to other
   computers gets none of it before the computer's owner agrees (`in_its_name.rs` there), and no program has what its
   neighbours on the computer were given (`given.rs`).
