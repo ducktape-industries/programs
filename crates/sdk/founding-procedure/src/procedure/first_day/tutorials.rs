@@ -83,7 +83,7 @@ fn track_tasks(day: Day<'_>, links: &Links) -> Page {
             say!(a_finished_task, network),
             say!(when_chief_needs_a_decision).to_owned(),
             pictures::REPLIES.shown(say!(picture_of_the_replies)),
-            say!(a_question_you_missed).to_owned(),
+            say!(a_question_in_now).to_owned(),
             pictures::NOW.shown(say!(picture_of_now)),
             say!(a_question_in_tasks).to_owned(),
             pictures::WAITING.shown(say!(picture_of_a_waiting_task)),

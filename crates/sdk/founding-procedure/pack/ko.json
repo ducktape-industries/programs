@@ -4,20 +4,20 @@
     "연결해도 상대 팀은 내 페이지, 파일, 다른 채널을 볼 수 없고, {network} 워크스페이스에서 아무것도 승인할 수 없습니다. 공유 채널에서 내 에이전트에게 질문할 수는 있습니다. 에이전트는 다른 팀이 부탁해도 {network} 워크스페이스를 바꾸지 말라는 지시를 받습니다. 하고 싶은 일이 있으면 직접 부탁하세요."
   ],
   "a_finished_task": [
-    "Already done? Finished tasks leave **Workspace**. Open **Tasks** under **Resources** and search for a word from the title. This finds tasks across {network}, including finished ones.",
-    "이미 끝났나요? 끝난 할 일은 ‘작업 공간’에서 사라집니다. ‘앱’에서 ‘할 일’을 열고 제목에 있는 단어로 검색하세요. 끝난 일까지 {network} 워크스페이스의 모든 할 일에서 찾아 줍니다."
+    "Once chief finishes, the task leaves **Workspace**. Open **Tasks** under **Resources** and search for a word from the title to find it again. The search covers all of {network}, including finished tasks.",
+    "chief가 일을 마치면 할 일은 ‘작업 공간’에서 사라집니다. 다시 보려면 ‘앱’에서 ‘할 일’을 열고 제목에 있는 단어로 검색하세요. 끝난 일까지 {network} 워크스페이스의 모든 할 일에서 찾아 줍니다."
   ],
   "a_provider_not_listed": [
-    "Is the provider missing? Look in **[Software]({software})** for its app and add it. For Gemini, that's **Google models**.",
-    "찾는 공급자가 없나요? [‘소프트웨어’]({software})에서 그 공급자의 앱을 찾아 추가하세요. Gemini라면 ‘Google models’입니다."
+    "If the provider isn't listed, look in **[Software]({software})** for its app and add it. For Gemini, that's **Google models**.",
+    "찾는 공급자가 목록에 없으면 [‘소프트웨어’]({software})에서 그 공급자의 앱을 찾아 추가하세요. Gemini라면 ‘Google models’입니다."
+  ],
+  "a_question_in_now": [
+    "On a computer, the line above **Desk** in the sidebar shows how many things need your attention. Press that line to open **Now**. Choose the question to compare the options.",
+    "컴퓨터에서는 사이드바의 ‘데스크’ 위에 내 답을 기다리는 일이 몇 건인지 나옵니다. 그 줄을 누르면 ‘활동 현황’이 열립니다. 거기서 질문을 누르면 선택지를 비교할 수 있습니다."
   ],
   "a_question_in_tasks": [
     "You can also open the waiting task in **Tasks** and follow the link to the question.",
     "‘할 일’에서 기다리고 있는 할 일을 열고 질문 링크를 따라가도 됩니다."
-  ],
-  "a_question_you_missed": [
-    "Missed the message? On a computer, the line above **Desk** in the sidebar tells you how many things are waiting for you. Press it to see the question in **Now**. Choose the question to compare the options.",
-    "메시지를 놓쳤나요? 컴퓨터에서는 사이드바의 ‘데스크’ 위에 답을 기다리는 일이 몇 건인지 나옵니다. 그 줄을 누르면 ‘활동 현황’에 질문이 보입니다. 질문을 누르면 선택지를 비교할 수 있습니다."
   ],
   "account": [
     "Account",
@@ -96,8 +96,8 @@
     "{program} 프로그램의 응답을 읽을 수 없습니다: {why}"
   ],
   "answer_the_question": [
-    "Choose an option or send a reply in your own words. You only need to answer once. Chief picks up the task where it left off and updates the checklist below your notes to match your answer.",
-    "선택지를 고르거나 직접 답을 적어 보내세요. 한 번만 답하면 됩니다. 그러면 chief가 멈춘 곳부터 일을 이어 가고, 메모 아래의 체크리스트를 내 답에 맞게 고칩니다."
+    "These all lead to the same decision, so you only need to answer once. You can choose an option or reply in your own words. Chief then uses your answer to update the checklist below your notes.",
+    "어디에서 열어도 같은 질문이라 한 번만 답하면 됩니다. 선택지를 골라도 되고 직접 답을 적어도 됩니다. 그러면 chief가 내 답에 맞게 메모 아래의 체크리스트를 고칩니다."
   ],
   "answer_this_founding_does_not_read": [
     "Ducktape couldn't read the reply from the computer during setup.",
@@ -116,8 +116,8 @@
     "아래 단계를 직접 하지 않아도 됩니다. **#founders** 채널에서 chief에게 부탁하세요.\n\n> 가게 오픈 준비를 할 일로 만들어 줘. 채널을 하나 만들고, 이 메모를 거기 페이지에 옮겨 체크리스트로 정리해 줘. 금요일에 문을 열고, 메뉴는 정했고, 메뉴판은 아직 인쇄하지 않았어.\n\nchief가 모두 만들고 링크를 보내 줍니다. 어디에 무엇이 있는지 익히고 싶다면 한 번은 직접 해 보세요."
   ],
   "ask_how_it_is_going": [
-    "Don't want to look for it? Ask chief in **#founders**:\n\n> How is the checklist coming along? Is anything waiting for me?",
-    "직접 찾지 않아도 됩니다. **#founders** 채널에서 chief에게 물어보세요.\n\n> 체크리스트는 어디까지 됐어? 내가 답해야 할 것이 있어?"
+    "For a quick update, you can ask chief in **#founders**:\n\n> Let me know how the checklist is coming along and if you need anything from me.",
+    "지금 상황만 간단히 알고 싶으면 **#founders** 채널에서 chief에게 물어보세요.\n\n> 체크리스트가 어디까지 됐는지, 내가 답해야 할 것이 있는지 알려 줘."
   ],
   "ask_who_makes_your_apps": [
     "## Ask the people who make your apps\n\nTo ask the team at {linked} about an app, choose **Turn on** below. If you're the only person who approves changes, that one press is enough. If your agents reply in the shared channel, they use your AI account.",
@@ -232,8 +232,8 @@
     "계속하려면 이 칸을 채워 주세요."
   ],
   "find_the_task": [
-    "## Find the task\n\nOpen **Workspace**. New channels and shared pages you create with **+** appear at the end of the main list. If you create one from a folder's menu, it appears in that folder instead.\n\nFind the channel where you asked for the checklist. Its name opens the chat. Press the arrow beside it to see the open tasks that started there, then choose the checklist task.\n\nRead the latest update at the top of the task. If you want to change the instructions, tell chief in the task conversation.",
-    "## 할 일 찾기\n\n‘작업 공간’을 여세요. ‘+’로 만든 채널과 공유 페이지는 목록 맨 끝에 나타납니다. 폴더의 메뉴에서 만들면 그 폴더 안에 나타납니다.\n\n체크리스트를 부탁한 채널을 찾으세요. 이름을 누르면 대화가 열립니다. 옆에 있는 화살표를 누르면 그 채널에서 시작해 아직 끝나지 않은 할 일이 보입니다. 거기서 체크리스트 할 일을 고르세요.\n\n할 일 맨 위에는 지금 어디까지 했는지 적혀 있습니다. 부탁한 내용을 바꾸고 싶으면 할 일의 대화에서 chief에게 말하세요."
+    "## Find the task\n\nOpen **Workspace** and look for the channel where you asked for the checklist. New channels and shared pages you create with **+** appear at the end of the main list. If you used a folder's menu, look inside that folder.\n\nPress the arrow beside the channel name to see its open tasks, then choose the checklist task. You can always return to the chat by choosing the channel name.\n\nYou'll find chief's latest update at the top of the task. If your plans change, you can let chief know in the task conversation.",
+    "## 할 일 찾기\n\n‘작업 공간’을 열고 체크리스트를 부탁한 채널을 찾으세요. ‘+’로 만든 채널과 공유 페이지는 목록 맨 끝에 나타납니다. 폴더의 메뉴에서 만들었다면 그 폴더 안을 보세요.\n\n채널 이름 옆에 있는 화살표를 누르면 아직 끝나지 않은 할 일이 보입니다. 거기서 체크리스트 할 일을 고르세요. 채널 이름을 누르면 언제든 대화로 돌아갈 수 있습니다.\n\n할 일 맨 위에는 chief가 지금 어디까지 했는지 적혀 있습니다. 계획이 바뀌면 할 일의 대화에서 chief에게 알려 주세요."
   ],
   "finding_agents_a_place": [
     "Finding your agents a place to work",
@@ -252,8 +252,8 @@
     "메모는 있는데 무엇부터 할지 모르겠나요? {network} 워크스페이스의 에이전트 **chief**에게 메모를 체크리스트로 정리해 달라고 하세요. 그 페이지에서 바로 하나씩 체크하며 해 나갈 수 있습니다."
   ],
   "give_chief_the_task": [
-    "## Give chief the task\n\nOpen your new channel. Type `@` and choose **chief**. Add this request, paste the page link at the end and send the message:\n\n> Open a task to turn these notes into a checklist and send me the task link here. On the page, leave my notes in place and add the steps below them, in order, with a checkbox for each one. If something is not decided yet, ask me.\n\nOpen the task link in chief's reply to follow the work. If chief asks a question in the task, answer it there.\n\nWhen chief finishes, open the original page link in the channel. Your notes should still be there, with a checklist underneath. You can edit the steps or tick one off right on the page.\n\nAlready have a question for chief? You can also ask in **#founders** without typing `@`. To follow up, reply in the same thread.",
-    "## chief에게 일 맡기기\n\n새로 만든 채널을 여세요. `@`를 입력하고 **chief**를 고르세요. 아래 부탁을 이어서 적고, 맨 끝에 페이지 링크를 붙여 넣어 보내세요.\n\n> 이 메모를 체크리스트로 정리하는 할 일을 만들고 그 링크를 여기에 보내 줘. 페이지에 적힌 메모는 그대로 두고, 그 아래에 해야 할 일을 순서대로 적고 하나하나 체크박스를 달아 줘. 아직 정하지 않은 것이 있으면 나한테 물어봐 줘.\n\nchief의 답에 있는 할 일 링크를 열면 진행 상황을 볼 수 있습니다. chief가 할 일에서 질문하면 거기에 답하세요.\n\n일이 끝나면 채널에 올린 페이지 링크를 다시 여세요. 메모는 그대로 있고 그 아래에 체크리스트가 생겼을 것입니다. 페이지에서 바로 내용을 고치거나 끝낸 일을 체크할 수 있습니다.\n\nchief에게 물어볼 것이 있나요? **#founders** 채널에서는 `@`를 입력하지 않고 물어봐도 됩니다. 더 물어보려면 같은 스레드에 답글을 다세요."
+    "## Give chief the task\n\nOpen your new channel. Type `@` and choose **chief**. Add this request, paste the page link at the end and send the message:\n\n> Open a task to turn these notes into a checklist and send me the task link here. On the page, leave my notes in place and add the steps below them, in order, with a checkbox for each one. If something is not decided yet, ask me.\n\nOpen the task link in chief's reply to follow the work. If chief asks a question in the task, answer it there.\n\nWhen chief finishes, open the original page link in the channel. Your notes should still be there, with a checklist underneath. You can edit the steps or tick one off right on the page.\n\nYou can also ask chief something in **#founders** without typing `@`. To follow up, reply in the same thread.",
+    "## chief에게 일 맡기기\n\n새로 만든 채널을 여세요. `@`를 입력하고 **chief**를 고르세요. 아래 부탁을 이어서 적고, 맨 끝에 페이지 링크를 붙여 넣어 보내세요.\n\n> 이 메모를 체크리스트로 정리하는 할 일을 만들고 그 링크를 여기에 보내 줘. 페이지에 적힌 메모는 그대로 두고, 그 아래에 해야 할 일을 순서대로 적고 하나하나 체크박스를 달아 줘. 아직 정하지 않은 것이 있으면 나한테 물어봐 줘.\n\nchief의 답에 있는 할 일 링크를 열면 진행 상황을 볼 수 있습니다. chief가 할 일에서 질문하면 거기에 답하세요.\n\n일이 끝나면 채널에 올린 페이지 링크를 다시 여세요. 메모는 그대로 있고 그 아래에 체크리스트가 생겼을 것입니다. 페이지에서 바로 내용을 고치거나 끝낸 일을 체크할 수 있습니다.\n\n**#founders** 채널에서는 `@`를 입력하지 않고도 chief에게 물어볼 수 있습니다. 더 물어보려면 같은 스레드에 답글을 다세요."
   ],
   "give_it_a_sign_in_or_a_key": [
     "Under **Name**, use a label like \"Work\" rather than your email address. Everyone in {network} sees it. If you have a choice of computers, pick one you trust to keep your sign-in or key. Never share a key, sign-in code or return address in chat.\n\n**With a subscription** such as Claude or ChatGPT, choose **Continue** and sign in on the provider's page. Paste the code or final address into the **Code** field in Ducktape and choose **Finish**.\n\n**With an API key** such as a Gemini key from Google, paste it into the **API key** field and choose **Add**.\n\nReturn to **AI accounts** and look for **Ready** beside the account. Adding it doesn't change any agent's model.",
@@ -284,8 +284,8 @@
     "사이드바 하단에서 본인 이름을 누르고 ‘사람 초대…’를 선택하세요. 한 명을 초대할 수 있는 링크나 QR 코드가 표시됩니다."
   ],
   "keep_the_page_with_the_conversation": [
-    "## Keep the page with the conversation\n\nPosting a page link doesn't move the page. To put it under the channel, type `@` in the channel, choose **chief** and send this request with the page link:\n\n> In Workspace, move this page under this channel. Leave everything else where it is.\n\nWhen chief replies, expand the channel in **Workspace**. Choose the page title to open your notes. The original link in chat still works.",
-    "## 페이지를 대화 곁에 두기\n\n채널에 링크를 올려도 페이지가 그 채널로 옮겨지지는 않습니다. 페이지를 채널 아래에 두려면 채널에서 `@`를 입력하고 **chief**를 고른 다음 페이지 링크와 함께 이렇게 부탁하세요.\n\n> ‘작업 공간’에서 이 페이지를 이 채널 아래로 옮겨 줘. 다른 것은 그대로 둬.\n\nchief가 답하면 ‘작업 공간’에서 그 채널을 펼치세요. 페이지 제목을 누르면 메모가 열립니다. 채팅에 올린 링크도 그대로 쓸 수 있습니다."
+    "## Keep the page with the conversation\n\nSharing a page link in chat leaves the page in its original spot. To make your notes easy to find later, you can ask chief to move the page under the channel. Type `@` in the channel, choose **chief** and send this message with the page link:\n\n> Please move this page under this channel in Workspace and leave everything else where it is.\n\nWhen chief replies, expand the channel in **Workspace**. Choose the page title to open your notes. The original link in chat still works.",
+    "## 페이지를 대화 곁에 두기\n\n채팅에 페이지 링크를 올려도 페이지는 원래 자리에 그대로 있습니다. 나중에 메모를 쉽게 찾고 싶으면 chief에게 페이지를 채널 아래로 옮겨 달라고 하세요. 채널에서 `@`를 입력하고 **chief**를 고른 다음 페이지 링크와 함께 이렇게 보내면 됩니다.\n\n> ‘작업 공간’에서 이 페이지를 이 채널 아래로 옮겨 줘. 다른 것은 그대로 둬.\n\nchief가 답하면 ‘작업 공간’에서 그 채널을 펼치세요. 페이지 제목을 누르면 메모가 열립니다. 채팅에 올린 링크도 그대로 쓸 수 있습니다."
   ],
   "letting_agents_intro": [
     "Agents can work on computers. To add your own computer, a sandbox or a cloud virtual machine (VM) to {network}, ask an agent. Tell it which computer and what you want it to do.",
@@ -596,8 +596,8 @@
     "요청 보기"
   ],
   "sent_to_the_wrong_person": [
-    "Sent it to the wrong person? If the invite hasn't been used, open **Members** and choose **Withdraw invite**.",
-    "다른 사람에게 잘못 보냈나요? 아직 아무도 쓰지 않았다면 ‘멤버’를 열고 ‘초대 취소’를 누르세요."
+    "If you sent it to the wrong person and the invite hasn't been used yet, open **Members** and choose **Withdraw invite**.",
+    "다른 사람에게 잘못 보냈는데 아직 아무도 쓰지 않았다면 ‘멤버’를 열고 ‘초대 취소’를 누르세요."
   ],
   "serve_the_web_app": [
     "make the web app available",
@@ -712,8 +712,8 @@
     "워크스페이스의 할 일 찾아보기"
   ],
   "track_tasks_intro": [
-    "Is the checklist from [{title}]({page}) ready? You asked for it in chat, but the work happens in a **task**. Open it to see what you asked for, who's working on it and what they've done so far.\n\nYou can close the chat. The task keeps track of what's left so the agent can see the job through, even if it has to stop and wait for you.",
-    "[{title}]({page})에서 부탁한 체크리스트는 다 되었나요? 부탁은 채팅에서 했지만 일은 **할 일**에서 진행됩니다. 할 일을 열면 무엇을 부탁했는지, 누가 맡았는지, 지금까지 무엇을 했는지 볼 수 있습니다.\n\n채팅은 닫아도 됩니다. 남은 일이 할 일에 적혀 있어서, 에이전트는 중간에 멈춰 내 답을 기다리더라도 일을 끝까지 마칠 수 있습니다."
+    "In [{title}]({page}), you asked chief to turn your notes into a checklist. The **task** brings your request and chief's updates together, so you can see what's done and what still needs your input.\n\nYou can close the chat while chief works. If a decision comes up, chief can wait for your answer and pick up where it left off.",
+    "[{title}]({page})에서 chief에게 메모를 체크리스트로 정리해 달라고 했습니다. 그 부탁과 chief가 알려 온 진행 상황은 **할 일**에 함께 모입니다. 그래서 무엇이 끝났고 무엇에 내 답이 필요한지 한곳에서 볼 수 있습니다.\n\nchief가 일하는 동안 채팅은 닫아도 됩니다. 정해야 할 것이 생기면 chief는 내 답을 기다렸다가 멈춘 곳부터 이어 갑니다."
   ],
   "try_again": [
     "Try again",
@@ -824,8 +824,8 @@
     "컴퓨터에서 사용할 수 있는 기능을 아직 확인하지 못했습니다"
   ],
   "when_chief_needs_a_decision": [
-    "## When chief needs a decision\n\nIf chief needs you to make a decision, you'll see the question in the task or in chat. In the channel, choose **Open thread** below your request to read chief's reply.",
-    "## chief가 내 결정을 기다릴 때\n\n결정할 것이 있으면 chief는 할 일이나 채팅에서 물어봅니다. 채널에서는 내가 보낸 부탁 아래의 ‘스레드 열기’를 누르면 chief의 답을 읽을 수 있습니다."
+    "## When chief needs a decision\n\nYou'll see chief's question in the task or in chat. In the channel, choose **Open thread** below your request to read chief's reply.",
+    "## chief가 내 결정을 기다릴 때\n\nchief의 질문은 할 일이나 채팅에서 볼 수 있습니다. 채널에서는 내가 보낸 부탁 아래의 ‘스레드 열기’를 누르면 chief의 답을 읽을 수 있습니다."
   ],
   "when_they_arrive": [
     "## When they arrive\n\nOnce your teammate opens the invite in the Ducktape app and chooses a name, look for that name in **Members**. If the link doesn't open the app, they can choose **Join with an invite** in Ducktape and paste the link there.\n\nIf you have agents, new members can ask them for help on your AI account. That can include [running commands on a computer]({page}) you've let an agent use.\n\nAn invitation doesn't give someone your right to approve changes to {network}, like adding an app.",
