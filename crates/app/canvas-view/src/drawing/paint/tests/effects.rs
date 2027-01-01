@@ -340,6 +340,50 @@ fn a_frame_dragged_over_another_keeps_as_many_pictures() {
     assert_eq!(all.len(), 21);
 }
 
+/// Past the edge of a frame that lies on nothing there is nothing to blur. So near it a blur would be
+/// half clear, and the words it is laid over seen through it.
+#[test]
+fn a_pane_by_the_edge_of_a_frame_by_itself_hides_what_it_blurs() {
+    let blur = |shape: &mut RectangleNodeRec| {
+        let radius = 20.;
+        shape.effects.backdrop_blur = Some(FeBackdropBlur {
+            blur: FeBlur::Gaussian(FeGaussianBlur { radius }),
+            active: true,
+        });
+    };
+    let glass = |shape: &mut RectangleNodeRec| {
+        shape.effects.glass = Some(FeLiquidGlass {
+            light_intensity: 0.5,
+            light_angle: 45.,
+            refraction: 1.,
+            depth: 14.,
+            dispersion: 0.,
+            blur_radius: 20.,
+            active: true,
+        });
+    };
+    let fills = |left: f32, look: &dyn Fn(&mut RectangleNodeRec), ground: Option<CGColor>| {
+        let pane = rectangle("pane", [left, 350., 100., 100.], |shape| look(shape));
+        let frame = container("f", [0., 0., 1200., 800.], |frame| {
+            frame.fills = solid(INK);
+        });
+        let drawing = drawing_of(frame.with([pane]));
+        let beneath = drawing.lies_on(ground, []);
+        view::testing::lower::<(), _>(|_| drawing.paint(1., None, None, &beneath));
+        let prints = drawing.laid.prints.borrow();
+        let mut written = prints.values().flat_map(|kept| &kept.written).flatten();
+        let written = written.next().expect("the pane is a picture");
+        let file = String::from_utf8(written.file(written.reach, 1.)).unwrap();
+        assert!(file.contains("<feGaussianBlur "), "{file}");
+        file.contains(r#"result="filled""#)
+    };
+    for look in [&blur as &dyn Fn(&mut RectangleNodeRec), &glass] {
+        assert!(fills(8., look, None), "by the edge");
+        assert!(!fills(550., look, None), "far from it");
+        assert!(!fills(8., look, Some(CGColor::RED)), "on a ground");
+    }
+}
+
 /// The app would cut off what is in sight of layers that stand in each other and begin far off, as
 /// those of a pane far down a card in a frame do.
 #[test]

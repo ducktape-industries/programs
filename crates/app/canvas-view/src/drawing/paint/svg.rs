@@ -851,11 +851,8 @@ impl Page<'_> {
     ) -> Option<Piece> {
         let Set { effects, faint, .. } = *set;
         let mut all = self.shadows(edge, effects);
-        if let Some(radii) = set.radii {
-            all = Piece::over(
-                all,
-                self.seen_through(edge, effects, set.bounds, Some(radii)),
-            );
+        if set.radii.is_some() {
+            all = Piece::over(all, self.seen_through(edge, set, set.bounds));
         }
         let mut paint = self.filled(edge, fills, area);
         let mut grains = effects
@@ -909,11 +906,16 @@ impl Page<'_> {
             height: laid.map_or(0., |laid| laid.height),
         };
         let here = AffineTransform::identity();
+        let Painter {
+            drawing, beneath, ..
+        } = self.painter;
+        let mut open = drawing.pictured.open.iter();
         let mut set = Set {
             effects,
             faint,
             bounds: area,
             radii: None,
+            is_edged: beneath.ground.is_none() && open.any(|(other, _)| *other == id),
         };
         if Lettering::of(node).is_some() {
             return self.letters(id, node, &set);
@@ -1027,7 +1029,7 @@ impl Page<'_> {
         let whole = Edge::lettered(&written);
         let mut all = match written.is_empty() {
             true => return None,
-            false => self.seen_through(&whole, looks.effects, whole.reach.area(), None),
+            false => self.seen_through(&whole, looks, whole.reach.area()),
         };
         for letters in written {
             let run = letters.run;
@@ -1455,6 +1457,8 @@ struct Set<'a> {
     bounds: Rectangle,
     /// How round its corners are to glass. None for letters, which have neither glass nor grain.
     radii: Option<[f32; 4]>,
+    /// Whether what it shows of what is under it goes past the frame, where nothing is.
+    is_edged: bool,
 }
 
 pub fn opacity(node: &Node) -> f32 {

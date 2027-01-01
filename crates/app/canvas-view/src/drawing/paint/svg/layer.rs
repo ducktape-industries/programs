@@ -13,7 +13,7 @@ pub(super) const UNDER: &str = "<under/>";
 const MOST: usize = 64;
 
 /// Makes all there is of something as it is seen where it is not clear.
-const SOLID: &str =
+pub(super) const SOLID: &str =
     r#"<feComponentTransfer><feFuncA type="linear" slope="255"/></feComponentTransfer>"#;
 
 /// What the element of a layer has where it may say how much of the layer is needed, before the

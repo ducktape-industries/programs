@@ -4,7 +4,7 @@
 //! The app makes the pixels of a filter for all the filter covers, in sight or not, and they are what
 //! a picture costs. So a page only notes its filters, and each is written down for what of the
 //! picture is made ([`Filter::write`]).
-use super::layer::UNDER;
+use super::layer::{SOLID, UNDER};
 use super::*;
 use grida::cg::fe::NoiseEffectColors;
 use grida::cg::fe::{FeGaussianBlur, FeLiquidGlass, FeNoiseEffect, FeProgressiveBlur};
@@ -183,6 +183,15 @@ fn most(blur: &FeBlur) -> f32 {
         true => one.max(other),
         false => 0.,
     }
+}
+
+/// What a filter blurred last, filled up where there is something in `of`, which it is a blur of. Past
+/// the edge of a frame that lies on nothing there is nothing to blur, so a blur gets clear near it,
+/// and what it is laid over would be seen through it, sharp.
+fn filled(of: &str) -> String {
+    format!(
+        r#"<feOffset result="clear"/>{SOLID}<feComposite in2="{of}" operator="in" result="full"/><feMerge result="filled"><feMergeNode in="clear"/><feMergeNode in="full"/></feMerge>"#
+    )
 }
 
 impl Page<'_> {
@@ -525,7 +534,13 @@ impl Page<'_> {
     }
 
     /// What lies behind a shape, blurred by `blur` where the shape is.
-    fn behind(&mut self, edge: &Edge, blur: &FeBlur, bounds: Rectangle) -> Option<Piece> {
+    fn behind(
+        &mut self,
+        edge: &Edge,
+        blur: &FeBlur,
+        bounds: Rectangle,
+        is_edged: bool,
+    ) -> Option<Piece> {
         if most(blur) <= 0. {
             return None;
         }
@@ -543,7 +558,11 @@ impl Page<'_> {
         };
         let over = edge.reach.out(looks);
         let blurred = self.filtered(&under, over, far, |page, turn, over| {
-            page.blur(blur, bounds, turn, over)
+            let mut what = page.blur(blur, bounds, turn, over);
+            if is_edged && matches!(blur, FeBlur::Gaussian(_)) {
+                what.push_str(&filled("SourceGraphic"));
+            }
+            what
         });
         let clip = self.clip(edge, Some(over));
         Some(Piece::through(
@@ -562,6 +581,7 @@ impl Page<'_> {
         glass: &FeLiquidGlass,
         bounds: Rectangle,
         radii: [f32; 4],
+        is_edged: bool,
     ) -> Option<Piece> {
         let turn = self.turn().unwrap_or_else(AffineTransform::identity);
         let size = [bounds.width, bounds.height];
@@ -593,6 +613,10 @@ impl Page<'_> {
                 glass.blur_radius / far
             );
             source = "blurred";
+            if is_edged {
+                what.push_str(&filled("under"));
+                source = "filled";
+            }
         }
         // Where the maps stand: they are drawn as the box is turned, in a box that is not.
         let [left, top, ..] = over.0;
@@ -649,20 +673,17 @@ impl Page<'_> {
         Some(Piece::through(markup, bare, edge.reach, looks))
     }
 
-    /// What lies behind a shape, as the node shows it.
-    pub fn seen_through(
-        &mut self,
-        edge: &Edge,
-        effects: &LayerEffects,
-        bounds: Rectangle,
-        radii: Option<[f32; 4]>,
-    ) -> Option<Piece> {
+    /// What lies behind a shape in `bounds`, as the node shows it.
+    pub fn seen_through(&mut self, edge: &Edge, set: &Set<'_>, bounds: Rectangle) -> Option<Piece> {
+        let Set {
+            effects, is_edged, ..
+        } = *set;
         let glass = effects.glass.as_ref().filter(|glass| glass.active);
-        if let Some((glass, radii)) = glass.zip(radii) {
-            return self.glass(edge, glass, bounds, radii);
+        if let Some((glass, radii)) = glass.zip(set.radii) {
+            return self.glass(edge, glass, bounds, radii, is_edged);
         }
         let blur = effects.backdrop_blur.as_ref().filter(|blur| blur.active)?;
-        self.behind(edge, &blur.blur, bounds)
+        self.behind(edge, &blur.blur, bounds, is_edged)
     }
 
     pub fn grain(&mut self, edge: &Edge, noise: &FeNoiseEffect) -> Piece {
