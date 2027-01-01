@@ -117,7 +117,7 @@ know of it decides the road it takes.
 - Forge's `main` is this repository's one branch of record, and `.forge/workflows` says what holds it
   (docs/development.md § Building). A change opened or given a new head runs `lint.toml` (rustfmt,
   clippy, one view compiled for wasm32, the lock files of `examples` and `fuzz`, the licenses and names every crate
-  states, and no known hole in a library it adds to a lock), so its author sees a red before anyone reviews it.
+  states, and no known hole in a library it adds to a lock, nor one a crate newly takes that nobody maintains), so its author sees a red before anyone reviews it.
   Forge's merge line runs `gates.toml` (every crate's tests) on
   the change's squash. What `lint.toml` said at the change's head stands for the squash, and a squash whose
   head still runs it waits for that, ahead of the lints of changes nobody merges yet. So ask to merge as soon as
