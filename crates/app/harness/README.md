@@ -99,8 +99,10 @@ moves by itself as its work is said to be another size, unless `ChangeModel` cho
 
 An agent changes itself the same way, by writing its own file.
 
-For an agent to hear every message of a chat room, and not only those that tag it or answer it, its
-manager chooses that for it with conversations' `ChooseForMany`, or the agent itself with `Listen`.
+For an agent to hear what people write in a chat room, and not only what tags it or answers it, its
+manager chooses that for it with conversations' `ChooseForMany`, or the agent itself with `Listen`. It then
+hears what a person writes at the room's top level, unless that goes to another agent: what tags one reaches that
+one alone, and what tags none reaches one agent, the one bound there or else one of those that listen.
 The file's `listen` names rooms too, but only for a room it has no choice in yet: a choice made
 stands over the file.
 
@@ -291,7 +293,15 @@ Every message says when the agent heard it, one of harness's own too: `time=`, i
   Until `Await` is sent the task watches nothing, whatever its title or NOW say.
 - **When a person tells you to hold on or to wait**: task's `Hold` keeps the task still, asks nothing of
   them, and tells you once they speak there (task's guide, `## Wait for something`).
-- **When someone writes in a room**: conversations' `Listen`, there.
+- **When someone writes in a room**: conversations' `Listen`, there. It wakes you unless the message goes to
+  another agent: one it tags, one with a conversation bound there, or another that listens and answered there last.
+- **When you are to look after something from now on**, such as a shop, a project or a whole network: nobody may
+  tell you what goes wrong in it, so nothing above wakes you for it. Have yourself woken to look at the whole of
+  it, not only at what you know to be open, and often enough to be there before whoever needs it (**Every day**,
+  above). At each look read what was said in its rooms since the last one: the list of rooms says when each was
+  last spoken in, and a room's messages which of them an agent could not answer. See what was to happen by itself
+  and did not, what is due before the next look, and whether the one it falls to is there. For what must always
+  hold, a promise or a trigger wakes you, where the network has them.
 - **When something changes that nobody finishes**, such as a file or a branch: the same way, with
   `Await` on its link. The wait ends at the first change, so `Await` it again to hear of the next.
   What has no link to wait on, look at again now and then, with a `NoteToSelf` booked each time.
@@ -358,9 +368,9 @@ manager narrows that with the change `answers` of identity's `SetAccount`: to on
   and moves to another account of its provider (`## The context window`).
 - `server_tools` (a list of `web_search` and `web_fetch`; default empty): the tools the provider
   runs itself that the model is offered. A name given twice counts once.
-- `listen` (a list of room ids; default empty): rooms whose every top-level message the
-  agent hears, of the program at the `rooms` role. Harness sets that as the agent's hearing choice in each named
-  room that has none yet (`help-*` names every open room whose id starts with `help-`, which that program lists by the
+- `listen` (a list of room ids; default empty): rooms of the program at the `rooms` role where the agent
+  hears what people write at the top level, unless that goes to another agent. Harness sets that as the
+  agent's hearing choice in each named room that has none yet (`help-*` names every open room whose id starts with `help-`, which that program lists by the
   trait's `Named`; none where no program fills the role); from then on the choice made there, with
   conversations' `Listen`, stands. It is read as each turn of the agent begins, so a room opened later
   is heard from its next turn on: tag it there once to give it that turn.

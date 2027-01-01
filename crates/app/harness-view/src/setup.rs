@@ -32,7 +32,7 @@ pub(crate) struct SetupDraft {
     pub max_tokens: TextField,
     pub thinking: Option<Thinking>,
     pub server_tools: Vec<ServerTool>,
-    // the channel ids it hears every message of
+    // the ids of the rooms it listens in
     pub listen: Vec<String>,
     pub rooms: TextField,
     #[serde(skip)]

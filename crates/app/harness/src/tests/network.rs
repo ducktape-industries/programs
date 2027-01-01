@@ -1034,6 +1034,25 @@ fn an_agent_reads_its_direct_room_through_its_tools() {
 }
 
 #[test]
+fn an_agents_list_of_rooms_says_when_each_was_last_spoken_in() {
+    let world = schemed();
+    let said_at = world.chain.env(PROGRAM).time;
+    let every = ("rooms", "chat_channels", json!({}));
+    let by_name = ("named", "chat_channels", json!({ "name": "general" }));
+    let thread = called(&world, &[every, by_name]);
+    for call in ["rooms", "named"] {
+        let read = json_result(&world.chain, thread, call);
+        let rooms = read["channels"].as_array().unwrap();
+        let of = |id: &str| rooms.iter().find(|room| room["id"] == id);
+        let general = of("general").unwrap_or_else(|| panic!("{read}"));
+        assert_eq!(general["last_said"], tool_answers::utc(said_at), "{read}");
+        if let Some(quiet) = of("closed") {
+            assert_eq!(quiet["last_said"], Value::Null, "{read}");
+        }
+    }
+}
+
+#[test]
 fn an_agent_that_reads_a_room_is_told_which_message_another_left_unanswered_and_why() {
     let world = schemed();
     let chain = &world.chain;

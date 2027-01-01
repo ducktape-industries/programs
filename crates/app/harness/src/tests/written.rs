@@ -48,13 +48,13 @@ fn an_agent_that_writes_itself_a_rule_reads_which_rooms_it_hears_and_how_to_hear
     runs_from(&world, &scout(), pin_of(PROVIDER));
     let thread = world.opened("m1", RULE, Some(WINDOW));
     let note = adds_a_rule(&world, 3, thread);
-    assert!(note.contains("what you listen to: none yet."), "{note}");
+    assert!(note.contains("where you listen: none yet."), "{note}");
     for part in ["\"listening\":true", ::conversations::PROGRAM] {
         assert!(note.contains(part), "{part}: {note}");
     }
     chooses_in_general(&world, None);
     let note = adds_a_rule(&world, 5, thread);
-    assert!(note.contains("what you listen to: general"), "{note}");
+    assert!(note.contains("where you listen: general"), "{note}");
 }
 
 #[test]
@@ -76,7 +76,7 @@ fn what_a_settings_file_names_to_no_effect_is_said_as_it_is_written() {
         "opens_with names /shared/gone.md, and nothing of it is told: no file is there",
         "listen names orders to no effect: no room has that id yet",
         "listen names general to no effect: what was chosen there since stands",
-        "what you listen to: none yet.",
+        "where you listen: none yet.",
     ] {
         assert!(note.contains(said), "{said}: {note}");
     }
@@ -94,7 +94,7 @@ fn rooms_named_by_how_their_ids_start_are_said_to_be_heard_from_the_next_turn_on
     let note = adds_a_rule(&world, 3, thread);
     for said in [
         "listen names pond@*, which is read as each turn of the agent begins",
-        "what you listen to: pond@*.",
+        "where you listen: pond@*.",
     ] {
         assert!(note.contains(said), "{said}: {note}");
     }

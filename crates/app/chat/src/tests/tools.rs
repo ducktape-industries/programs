@@ -59,8 +59,9 @@ fn three_rooms() -> Chat {
 }
 
 #[test]
-fn a_room_is_listed_with_its_owner_and_the_seat_of_whom_the_call_asks_about() {
+fn a_room_is_listed_with_its_owner_its_last_word_and_the_seat_of_whom_the_call_asks_about() {
     let chat = three_rooms();
+    chat.standing(&[("j-071", 7, 1_798_790_400_000)]);
     let (answer, _) = tool(&chat, ToolQuery::Channels(every_room()));
     assert_eq!(answer["next"], Value::Null);
     let of_bo = json!({
@@ -70,8 +71,10 @@ fn a_room_is_listed_with_its_owner_and_the_seat_of_whom_the_call_asks_about() {
         "member": true,
         "members_only": true,
         "archived": false,
+        "last_said": "2027-01-01T08:00:00Z",
     });
     assert_eq!(answer["channels"][2], of_bo);
+    assert_eq!(answer["channels"][1]["last_said"], Value::Null);
     let seated = |member| ChannelsArgs {
         member: Some(member),
         ..every_room()

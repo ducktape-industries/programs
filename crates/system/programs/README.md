@@ -1239,7 +1239,8 @@ way than its links write it: `07` beside `7` would be a second conversation abou
  }
 ```
 
-- **`hearing`** has the agent hear every message there. Without it, the agent hears those that tag it.
+- **`hearing`** has the agent hear what people write there, unless that goes to another agent. Without it, the agent
+  hears what tags it.
 - **`apart`** has the agent keep a conversation of its own for this thing alone: it knows what was said about it before
   and mixes in no other. Leave it out where one that knows all of them serves better. An agent whose settings say
   `single_conversation`, as those of a network's first agent often do, mixes them whatever you answer, so have another

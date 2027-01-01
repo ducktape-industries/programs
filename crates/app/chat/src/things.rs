@@ -115,7 +115,11 @@ fn last_spoken_in_first(
     Ok(listing.reply_descending(newest_first))
 }
 
-fn spoken_at(ctx: &QueryCtx, rooms: &[ChannelId]) -> Result<BTreeMap<ChannelId, u64>, Error> {
+/// When each of these rooms was last spoken in, its threads counted; one where nobody spoke is left out.
+pub(crate) fn spoken_at(
+    ctx: &QueryCtx,
+    rooms: &[ChannelId],
+) -> Result<BTreeMap<ChannelId, u64>, Error> {
     if rooms.is_empty() {
         return Ok(BTreeMap::new());
     }

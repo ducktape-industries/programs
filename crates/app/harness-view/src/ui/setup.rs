@@ -1,5 +1,5 @@
 //! The front-matter editor both trees draw where an agent's setup shows: the model and its
-//! provider, thinking, max output, the server tools, the rooms it hears every message of (a finder
+//! provider, thinking, max output, the server tools, the rooms it listens in (a finder
 //! adds more), and compact_at, then Cancel and Save.
 use harness_contract::ServerTool;
 use view::Div;
@@ -201,7 +201,7 @@ fn rooms(view: &Agents, cx: &mut Context<Agents>, theme: &Theme, ladder: &Ladder
                 ladder,
                 theme,
             )
-            .caption(say!(rooms_it_hears_every_message)),
+            .caption(say!(rooms_it_listens_in)),
         )
         .children(rows)
         .children(more)

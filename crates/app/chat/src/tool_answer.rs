@@ -57,12 +57,14 @@ fn channels(ctx: &QueryCtx, reader: &Reader, args: ChannelsArgs) -> Result<(Valu
         None => BTreeSet::new(),
     };
     let names = Names::of(ctx, rooms.iter().map(|info| &info.channel.owner));
+    let ids: Vec<String> = rooms.iter().map(|info| info.channel.id.clone()).collect();
+    let spoken = crate::things::spoken_at(ctx, &ids)?;
     let listed: Vec<Value> = rooms
         .iter()
         .filter_map(|info| {
             let member = seats.contains(&info.channel.id);
             let is_listed = args.member.is_none_or(|asked| asked == member);
-            is_listed.then(|| room(&names, info, member))
+            is_listed.then(|| room(&names, info, member, spoken.get(&info.channel.id)))
         })
         .collect();
     let is_whole = args.cursor.is_none() && more.is_none();
@@ -70,7 +72,7 @@ fn channels(ctx: &QueryCtx, reader: &Reader, args: ChannelsArgs) -> Result<(Valu
     Ok((listed_page("channels", listed, &more), none_so_named))
 }
 
-fn room(names: &Names, info: &ChannelInfo, member: bool) -> Value {
+fn room(names: &Names, info: &ChannelInfo, member: bool, spoken_at: Option<&u64>) -> Value {
     json!({
         "id": info.channel.id,
         "name": info.channel.name,
@@ -78,6 +80,7 @@ fn room(names: &Names, info: &ChannelInfo, member: bool) -> Value {
         "member": member,
         "members_only": info.channel.members_only(),
         "archived": info.channel.archived,
+        "last_said": spoken_at.map(|time| tool_answers::utc(*time)),
     })
 }
 

@@ -2259,9 +2259,9 @@
     "Room rules removed",
     "대화방 규칙을 지웠습니다"
   ],
-  "rooms_it_hears_every_message": [
-    "The rooms it hears every message of: a press adds one or drops it.",
-    "모든 메시지를 받을 대화방을 선택하세요. 다시 누르면 선택이 해제됩니다."
+  "rooms_it_listens_in": [
+    "The rooms where it hears what tags no agent too: a press adds one or drops it.",
+    "에이전트를 부르지 않고 쓴 메시지도 받을 대화방을 선택하세요. 다시 누르면 선택이 해제됩니다."
   ],
   "rooms_name": [
     "a room's name",

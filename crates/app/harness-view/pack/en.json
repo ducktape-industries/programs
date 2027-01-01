@@ -528,7 +528,7 @@
     "room": "Room",
     "room_for_more_work": "Ready for more work",
     "room_rules_cleared": "Room rules removed",
-    "rooms_it_hears_every_message": "The rooms it hears every message of: a press adds one or drops it.",
+    "rooms_it_listens_in": "The rooms where it hears what tags no agent too: a press adds one or drops it.",
     "rooms_name": "a room's name",
     "rules_count": "{count, plural, one {# instruction} other {# instructions}}",
     "rules_of_a_room": "Room instructions",

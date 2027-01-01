@@ -1,11 +1,13 @@
 //! What an agent hears of each room is its choice there, kept by whoever keeps the conversations:
-//! its `listen` seeds each room it names once with every message (`help-*` every open room whose id
-//! starts `help-`). Whoever writes an agent's settings file is told what the agent hears so.
+//! its `listen` has it listen in each room it names, once (`help-*` in every open room whose id starts
+//! `help-`). Whoever writes an agent's settings file is told what the agent hears so.
 use ::program::within::{ask, filled_by, filler};
 use ::program::{Error, ExecCtx, QueryCtx, unexpected_reply};
 use harness_contract::rooms::room;
 use identity_role::AccountNumber;
 use messaging_trait::{Address, Hears, Op, Resource, Which};
+
+use crate::turn::UNTAGGED_IN_A_ROOM;
 use rooms_trait::{By, Query, Reply};
 use store::PageRequest;
 
@@ -171,7 +173,7 @@ fn what_it_hears(ctx: &QueryCtx, agent: AccountNumber, by_listen: Vec<String>) -
         None => "listen there now".to_owned(),
     };
     format!(
-        "You hear every message of a direct room with you, of a place a conversation of yours is bound to, and of what you listen to: {rooms}. In any other room you hear only what tags you or answers you, so what this file says of things people write there does nothing until you listen there. Is it about such a room (network_search finds one by its name)? Then {listens}"
+        "You hear what people write in a direct room with you, in a place a conversation of yours is bound to, and where you listen: {rooms}. Where other agents hear too, what tags one of them reaches that one alone, and {UNTAGGED_IN_A_ROOM}. In any other room you hear only what tags you or answers you, so what this file says of things people write there does nothing until you listen there. Is it about such a room (network_search finds one by its name)? Then {listens}"
     )
 }
 
@@ -192,7 +194,7 @@ fn what_one_would_hear(by_listen: &[String]) -> String {
         false => by_listen.join(", "),
     };
     format!(
-        "An agent run from this file hears every message of a direct room with it and of the rooms it listens in, and listen above names {named}. In any other room it hears only what tags it or answers it, so what this file says of things people write there does nothing until the room's id stands in listen, or, once the agent has chosen for itself there, its manager chooses for it there"
+        "An agent run from this file hears what people write in a direct room with it and in the rooms it listens in, and listen above names {named}. Where other agents hear too, what tags one of them reaches that one alone, and {UNTAGGED_IN_A_ROOM}. In any other room it hears only what tags it or answers it, so what this file says of things people write there does nothing until the room's id stands in listen, or, once the agent has chosen for itself there, its manager chooses for it there"
     )
 }
 
@@ -227,7 +229,7 @@ fn does_nothing(
     })
 }
 
-/// Where the agent hears every message by its own choice, the first `TOLD` of them, and whether there
+/// Where the agent listens by its own choice, the first `TOLD` of them, and whether there
 /// may be others.
 fn listened(ctx: &QueryCtx, agent: AccountNumber) -> Result<(Vec<Resource>, bool), Error> {
     let heard = messaging_trait::heard_by(ctx, agent, PageRequest::every())?;
