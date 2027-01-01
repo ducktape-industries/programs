@@ -587,7 +587,7 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::Tasks(PageResponse<TaskRow>))]
-    #[tool_query(description = "The tasks that ask an account something it has yet to give, an answer or a review, by number, a page at a time: what is waiting for them, each task once (waits says what). A task only kept still until they speak is not among them (holds).", example = crate::examples::awaited_by)]
+    #[tool_query(description = "The tasks that ask an account something it has yet to give, an answer or a review, by number, a page at a time: what is waiting for them, each task once (waits says what). A task only kept still until they speak is not among them (holds). Nor is what waits for them elsewhere: what they are asked to sign or decide is in approvals' waiting_for, and code they are asked to review in forge's review_requests.", example = crate::examples::awaited_by)]
     AwaitedBy {
         account: AccountNumber,
         page: PageRequest,

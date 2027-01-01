@@ -92,7 +92,8 @@ after number 4180, each one in words with the link it opens.
 
 It answers your own account alone. Keep `through` from the answer and ask from there next time. What waits on a
 person's answer is `Asks`, which only they may read; to find what holds up somebody else, ask the programs, which
-answer anyone: approvals' `WaitingFor` for signatures and decisions, task's `AwaitedBy` for reviews.
+answer anyone: approvals' `WaitingFor` for what they are asked to sign or decide, task's `AwaitedBy` for the tasks
+that ask them something, and forge's `ReviewRequests` for code they are asked to review. Other programs may keep more.
 
 ## Tell people what your program does
 

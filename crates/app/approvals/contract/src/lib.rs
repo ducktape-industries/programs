@@ -342,7 +342,7 @@ pub enum Query {
         change: Box<notifier_trait::Reported>,
     },
     #[ask(Reply::Requests(PageRows<OpenRequest>))]
-    #[tool_query(description = "What waits for somebody's signature or decision: the open requests they have not answered, oldest first a page at a time, each one's number, asker, why and block. Its target is in Request.", example = crate::examples::waiting_for)]
+    #[tool_query(description = "What waits for somebody's signature or decision: the open requests they have not answered, oldest first a page at a time, each one's number, asker, why and block. Its target is in Request. Not all that waits for them: a task that asks them something is in task's awaited_by, and code they are asked to review in forge's review_requests.", example = crate::examples::waiting_for)]
     WaitingFor {
         signer: AccountNumber,
         page: PageRequest,

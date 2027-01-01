@@ -26,7 +26,7 @@ example of each to edit.
 | asked | ask |
 |---|---|
 | how is the invoice work going | `search` with `invoice`, then `waits` for what holds it up and `newest_steps` for what happened |
-| what is waiting for me | `awaited_by` with their account |
+| what is waiting for me | `awaited_by` with their account, then approvals' `waiting_for` (what they are asked to sign or decide) and forge's `review_requests` (code they are asked to review); other programs may keep more |
 | what am I in the middle of, what did I ask for | `involved` |
 | what got done this week | `finished` for one account, `finished_between` for everyone |
 | what is everyone doing | `newest_in_status` with `active` |

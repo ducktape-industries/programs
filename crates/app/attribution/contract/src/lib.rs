@@ -197,7 +197,7 @@ pub enum Query {
         page: PageRequest,
     },
     #[ask(Reply::Asks(Vec<(ProgramId, Open<PanelRow>)>))]
-    #[tool_query(description = "What waits on one account's own answer now, in every program that keeps such a list, Due before the rest, newest first in each group and at most rows per program: who asks, the question whole, since when, the link that opens it, and press, the op that answers it in one press; null where it has to be opened and read first. To the account alone.", example = crate::examples::asks)]
+    #[tool_query(description = "What waits on one account's own answer now, in every program that keeps such a list, Due before the rest, newest first in each group and at most rows per program: who asks, the question whole, since when, the link that opens it, and press, the op that answers it in one press; null where it has to be opened and read first. To the account alone: for somebody else ask approvals' waiting_for, task's awaited_by and forge's review_requests, and other programs may keep more.", example = crate::examples::asks)]
     Asks { of: PanelsFor },
     #[ask(Reply::ToldSince(ToldPage))]
     #[tool_query(description = "What one account was told after change `after`, oldest first and finished as Told answers it, at most limit a page (null: 20): what am I to know since I last looked. One taken back since has no words, and quiet ones are left out. Go on with through as after while more is true. To the account alone.", example = crate::examples::told_since)]

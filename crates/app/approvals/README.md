@@ -147,7 +147,8 @@ A person with a terminal answers with the `ducktape` command; an agent asked to 
 ## Find a request again
 
 `Request { n }` reads a decision or signature request. `SentBy { by }` lists what an account asked,
-`WaitingFor { signer }` what waits for somebody, `Answers { signer }` what they answered. The earlier
+`WaitingFor { signer }` what waits for somebody's answer here (more may wait for them in task's
+`AwaitedBy` and forge's `ReviewRequests`), `Answers { signer }` what they answered. The earlier
 `Approval`, `Asked`, `Waiting` and `History` only list signature requests: their replies cannot carry
 a decision, even in a list. Follow `next` even on an empty page. One that is wrong or no longer needed is taken back with `Withdraw` before anybody presses it, and the
 right one asked anew. A task that depends on a request waits for its link (task's `Await`).
