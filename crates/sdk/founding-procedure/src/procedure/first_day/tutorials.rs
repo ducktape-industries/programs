@@ -55,7 +55,7 @@ pub fn pages(day: Day<'_>, links: &Links, switches: Option<&Switches<'_>>) -> [P
         add_people(day, links),
         computers(day, links),
         letting_agents_work(day, links),
-        try_two_tasks(links),
+        try_two_tasks(day, links),
     ]
 }
 
@@ -182,7 +182,7 @@ fn approve_a_request(day: Day<'_>, links: &Links) -> Page {
             say!(approve_intro).to_owned(),
             say!(what_a_request_says).to_owned(),
             say!(try_a_small_request, status),
-            say!(request_steps, network = day.network),
+            say!(request_steps, network = day.network, status),
             fence(queries, vec![sending, now]),
             say!(clearing_the_status, profile = links.profile),
         ],
@@ -198,13 +198,13 @@ fn receiving_updates(day: Day<'_>, links: &Links, switches: Option<&Switches<'_>
             let linked = switches.linked();
             vec![
                 Some(say!(updates_come_from, network, linked)),
-                Some(say!(updates_are_off_at_first).to_owned()),
                 in_software(say!(updates_until_then, network)),
+                Some(say!(updates_take_trust, network, linked)),
                 Some(switches.updates()),
-                Some(say!(updates_when_on, network, linked)),
-                in_software(say!(updates_that_still_wait, network)),
+                Some(say!(how_updates_stand, network, linked)),
+                in_software(say!(updates_that_still_wait).to_owned()),
                 Some(say!(updates_bring_nothing_else, network, linked)),
-                in_software(say!(updates_to_review_first).to_owned()),
+                in_software(say!(updates_to_review_first, network, linked)),
                 Some(say!(
                     updates_when_off,
                     network,
@@ -217,7 +217,12 @@ fn receiving_updates(day: Day<'_>, links: &Links, switches: Option<&Switches<'_>
         None => vec![
             Some(say!(updates_from_nobody, network)),
             in_software(say!(updates_until_then, network)),
-            Some(say!(updates_from_one_you_connect, title, page = connecting)),
+            Some(say!(
+                updates_from_one_you_connect,
+                network,
+                title,
+                page = connecting
+            )),
         ],
     };
     let parts: Vec<String> = parts.into_iter().flatten().collect();
@@ -232,17 +237,18 @@ fn connecting(day: Day<'_>, links: &Links, switches: Option<&Switches<'_>>) -> P
         say!(connecting_shares, title = updates, page = links.updates),
     ];
     if let Some(switches) = switches {
-        let linked = switches.linked();
         parts.extend([
-            say!(a_good_first_one, network, linked),
+            say!(ask_who_makes_your_apps, network, linked = switches.linked()),
             switches.chat(),
-            say!(chat_when_on, network, linked),
+            say!(chat_when_on, linked = switches.linked()),
             say!(chat_when_off).to_owned(),
         ]);
-        if let Some(request) = &links.phone_request {
-            parts.push(say!(phone_notices_come_through, network, linked));
-            parts.push(switches.phone_notices(request));
-        }
+    }
+    parts.push(say!(copy_code).to_owned());
+    if let Some((switches, request)) = switches.zip(links.phone_request.as_deref()) {
+        let linked = switches.linked();
+        parts.push(say!(phone_notices_come_through, network, linked));
+        parts.push(switches.phone_notices(request));
     }
     parts.push(say!(connect_to_another, network));
     parts.push(say!(end_a_connection).to_owned());
@@ -260,22 +266,16 @@ fn add_people(day: Day<'_>, links: &Links) -> Page {
     let people = metric(&say!(people_right_now, network), read("/people"));
     let download = Publisher::unless_named().download();
     let message = say!(message_for_them, network, download);
-    let allowing = say!(letting_agents_work);
     page(
         PEOPLE,
         say!(add_people),
         [
             fence(queries, vec![people]),
-            say!(how_to_invite).to_owned(),
-            say!(what_to_tell_them, network),
+            say!(how_to_invite, network),
+            say!(what_to_tell_them).to_owned(),
             as_is!("```text\n{}\n```", message),
-            say!(leave_out_the_last_sentence).to_owned(),
-            say!(
-                what_they_can_do,
-                network,
-                title = allowing,
-                page = links.letting_agents_work
-            ),
+            say!(sent_to_the_wrong_person).to_owned(),
+            say!(when_they_arrive, network, page = links.letting_agents_work),
         ],
     )
 }
@@ -289,15 +289,15 @@ fn computers(day: Day<'_>, links: &Links) -> Page {
         say!(computers),
         [
             say!(computers_keep_it, network),
-            say!(what_computers_do, network),
-            say!(if_the_first_breaks, network),
-            say!(what_a_computer_may_do, network, nodes),
+            say!(see_whats_running, network),
+            say!(keep_a_second_copy, network),
+            say!(who_can_use_a_computer, network, nodes),
             say!(
-                where_agents_come_in,
+                does_an_agent_need_it,
                 title = allowing,
                 page = links.letting_agents_work
             ),
-            say!(how_to_add_a_computer, nodes),
+            say!(how_to_add_a_computer, network, nodes),
         ],
     )
 }
@@ -317,8 +317,8 @@ fn letting_agents_work(day: Day<'_>, links: &Links) -> Page {
         [
             say!(letting_agents_intro).to_owned(),
             say!(what_you_allow, network),
-            say!(turn_workspace_on, network, nodes),
-            say!(see_it_work).to_owned(),
+            say!(choose_an_agent, network, nodes),
+            say!(check_the_free_space).to_owned(),
             asking,
             say!(open_a_folder).to_owned(),
             say!(turn_workspace_off).to_owned(),
@@ -326,14 +326,15 @@ fn letting_agents_work(day: Day<'_>, links: &Links) -> Page {
     )
 }
 
-fn try_two_tasks(links: &Links) -> Page {
+fn try_two_tasks(day: Day<'_>, links: &Links) -> Page {
+    let Day { network, .. } = day;
     let card = |link: &str| format!("<{link}>");
     page(
         TASKS,
         say!(try_two_tasks),
         [
-            say!(what_a_task_is).to_owned(),
-            say!(first_task, task = say!(write_a_welcome)),
+            say!(what_a_task_is, network),
+            say!(first_task, network, task = say!(write_a_welcome)),
             card(&links.welcome),
             say!(second_task, task = say!(choose_your_picture)),
             card(&links.picture),

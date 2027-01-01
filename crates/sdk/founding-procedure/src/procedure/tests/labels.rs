@@ -1,6 +1,6 @@
 //! The first day's words send a founder to a button by the label it shows, in English and in Korean.
 //! A view that words one otherwise is named here, with the sentence that has to follow it. A label that
-//! goes on with a value, as in "Updates from {from} come", names no button.
+//! goes on, as in "Updates from {from} come" or "Follow the progress note", names no button.
 
 use std::collections::BTreeMap;
 
@@ -8,7 +8,18 @@ const SHOWN: [(&str, &[&str]); 12] = [
     ("app/approvals-view", &["Approve", "Decline"]),
     (
         "app/crosspond-view",
-        &["Connect…", "Crosspond", "Disconnect…", "Who can connect"],
+        &[
+            "Ask to connect",
+            "Connect…",
+            "Copy it here",
+            "Copy one here…",
+            "Crosspond",
+            "Disconnect…",
+            "Get what’s new",
+            "Messages",
+            "Repositories",
+            "Who can connect",
+        ],
     ),
     (
         "app/harness-view",
@@ -18,10 +29,12 @@ const SHOWN: [(&str, &[&str]); 12] = [
         "app/members-view",
         &[
             "Members",
+            "Copy invite link",
             "Edit status",
             "Clear status",
             "Invite someone…",
             "Make invite",
+            "Withdraw invite",
         ],
     ),
     ("app/network-view", &["Members", "Updates from"]),
@@ -30,9 +43,11 @@ const SHOWN: [(&str, &[&str]); 12] = [
         &[
             "Add a computer",
             "Change",
+            "Make computer invite",
             "Make full node invite",
             "Make invite",
             "Nodes",
+            "Save",
             "Your computers",
         ],
     ),
@@ -45,7 +60,7 @@ const SHOWN: [(&str, &[&str]); 12] = [
     ("app/software-view", &["Choose where it runs", "Software"]),
     (
         "app/task-view",
-        &["Brief", "Details", "Done", "Mark done", "Who does it"],
+        &["Brief", "Details", "Mark done", "Who does it"],
     ),
     ("sdk/json-render", &["Send as you"]),
 ];
@@ -59,8 +74,12 @@ fn worded(at: &str) -> Vec<[String; 2]> {
 }
 
 fn names(said: &str, label: &str) -> bool {
+    let goes_on = [" {", " the "];
     let mut found = said.match_indices(label);
-    found.any(|(at, _)| !said[at + label.len()..].starts_with(" {"))
+    found.any(|(at, _)| {
+        let rest = &said[at + label.len()..];
+        !goes_on.iter().any(|next| rest.starts_with(next))
+    })
 }
 
 #[test]

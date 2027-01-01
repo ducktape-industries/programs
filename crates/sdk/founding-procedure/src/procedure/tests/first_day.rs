@@ -457,7 +457,7 @@ fn a_pack_without_phone_notices_or_the_software_page_loses_what_is_said_of_it_al
         let desk = &fake.chain.borrow().desk;
         assert_eq!(desk.pages.len(), 9, "without {missing}");
         let (_, connecting) = desk.page(CONNECTING);
-        let notifies = connecting.contains("**Notifications on your phone**");
+        let notifies = connecting.contains("## Get phone notifications while Ducktape is closed");
         assert_eq!(notifies, missing != push);
         let (_, receiving) = desk.page(RECEIVING);
         assert_eq!(receiving.contains("Software"), missing != UPDATES);
