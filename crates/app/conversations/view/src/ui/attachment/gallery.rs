@@ -11,14 +11,27 @@ use gallery_view::{Action, Saving, Viewing};
 use view::design::{Ladder, PlayAct, play_line};
 use view::prelude::*;
 
+/// The mark over a video that stands, saying a press plays it: its glyph on a ground of its own,
+/// since the picture under it may be any colour.
 pub(super) fn played(ladder: &Ladder, theme: &Theme) -> impl IntoElement + use<> {
+    let disc = div()
+        .flex()
+        .items_center()
+        .justify_center()
+        .size(design::rem(40.))
+        .rounded_full()
+        .border_1()
+        .border_color(theme.border_strong)
+        .bg(theme.background)
+        .text_color(theme.foreground)
+        .child(design::icon("play", ladder.icon));
     div()
         .absolute()
         .inset_0()
         .flex()
         .items_center()
         .justify_center()
-        .child(design::icon("circle-play", ladder.icon).text_color(theme.foreground))
+        .child(disc)
 }
 
 fn card(
@@ -260,5 +273,21 @@ impl Viewing for Conversation {
             let label = words::OPEN_IN_FILES;
             button("chat-picture/open", label, ladder, theme, open).into_any_element()
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_play_mark_stands_on_a_ground_of_its_own() {
+        for theme in [Theme::light(), Theme::dark()] {
+            let (node, styles, _) =
+                view::testing::lower::<(), _>(|_| played(&view::design::POINTER, &theme));
+            let disc = &styles[node.children()[0].style().expect("a styled node")];
+            assert_eq!(disc.background, Some(theme.background.into()));
+            assert_eq!(disc.text.color, Some(theme.foreground));
+        }
     }
 }

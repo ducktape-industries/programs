@@ -366,17 +366,36 @@ pub(super) fn video_screen(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyE
         .focusable()
         .on_click(press)
         .child(played.of_a_video(video(piece, film), heard).size_full())
-        .when(stands, |screen| {
-            let plays = design::icon("circle-play", k.ladder.icon).text_color(theme.foreground);
-            let middle = div().absolute().inset_0().flex();
-            screen.child(middle.items_center().justify_center().child(plays))
-        });
+        .when(stands, |screen| screen.child(play_mark(k)));
     div()
         .relative()
         .w_full()
         .child(screen)
         .children(line)
         .into_any_element()
+}
+
+/// The mark over a video that stands, saying a press plays it: its glyph on a ground of its own,
+/// since the picture under it may be any colour.
+fn play_mark(k: &Kit) -> Div {
+    let disc = div()
+        .flex()
+        .items_center()
+        .justify_center()
+        .size(design::rem(40.))
+        .rounded_full()
+        .border_1()
+        .border_color(k.theme.border_strong)
+        .bg(k.theme.background)
+        .text_color(k.theme.foreground)
+        .child(design::icon("play", k.ladder.icon));
+    div()
+        .absolute()
+        .inset_0()
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(disc)
 }
 
 /// How far what a file's page shows has played: a row of its own on the page, and in a card a line that
@@ -394,4 +413,23 @@ pub(super) fn how_far(
     let row = line.in_a_row(&k.ladder, &k.theme);
     let row = div().flex().w_full().pt(design::space::XS).child(row);
     Some(row.into_any_element())
+}
+
+#[cfg(test)]
+mod play_mark_tests {
+    use super::*;
+
+    #[test]
+    fn the_play_mark_stands_on_a_ground_of_its_own() {
+        for theme in [Theme::light(), Theme::dark()] {
+            let k = Kit {
+                theme,
+                ladder: view::design::POINTER,
+            };
+            let (node, styles, _) = view::testing::lower::<(), _>(|_| play_mark(&k));
+            let disc = &styles[node.children()[0].style().expect("a styled node")];
+            assert_eq!(disc.background, Some(theme.background.into()));
+            assert_eq!(disc.text.color, Some(theme.foreground));
+        }
+    }
 }
