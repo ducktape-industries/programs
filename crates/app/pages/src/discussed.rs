@@ -13,7 +13,7 @@ use notifier_trait::{Change, Words};
 
 use crate::state::{BLOCKS, PAGES, TRANSLATIONS};
 
-use crate::{PageId, Place, TRANSLATION, rules, translations};
+use crate::{PageId, Place, TRANSLATION, rules, translation_path, translations};
 
 const EDIT: &str = "edit";
 const EDITED: &str = "Edited";
@@ -85,7 +85,8 @@ fn page_of(kind: &str, id: &str) -> Option<PageId> {
 }
 
 fn translation_of(kind: &str, id: &str) -> Option<(PageId, String)> {
-    translations::named(&link_path(kind, id).filter(|_| kind == TRANSLATION)?)
+    let names_a_translation = kind == TRANSLATION;
+    translations::named_by_id(id).filter(|_| names_a_translation)
 }
 
 fn access_to_a_translation(
@@ -220,7 +221,10 @@ fn link_path(kind: &str, id: &str) -> Option<Vec<String>> {
             let (page, n) = id.split_once(".v")?;
             vec![page, "v", n]
         }
-        TRANSLATION => id.split('/').collect(),
+        TRANSLATION => {
+            let (page, language) = translations::named_by_id(id)?;
+            return Some(translation_path(page, &language));
+        }
         _ => return None,
     };
     Some(parts.into_iter().map(str::to_owned).collect())

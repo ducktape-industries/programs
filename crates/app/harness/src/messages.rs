@@ -185,6 +185,11 @@ pub(crate) fn described(ctx: &QueryCtx, at: &Address) -> Result<Option<Described
     described.map(spelled).transpose()
 }
 
+pub(crate) fn link_path(ctx: &QueryCtx, resource: &Resource) -> Option<Vec<String>> {
+    let described = described(ctx, &Address::of(resource.clone())).ok()??;
+    Some(described.label?.path)
+}
+
 pub(crate) fn listen(
     ctx: &ExecCtx,
     agent: AccountNumber,

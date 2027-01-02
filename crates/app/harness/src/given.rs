@@ -309,7 +309,7 @@ fn held_by(ctx: &QueryCtx, agent: AccountNumber, place: &str) -> Option<Stage> {
     let Some(Place::Resource { resource, .. }) = Place::of_key(place) else {
         return None;
     };
-    let path: Vec<&str> = resource.id.split('/').collect();
+    let path = crate::messages::link_path(ctx, &resource)?;
     let asked = json!({ QUERY: { "paths": [path], "page": { "limit": 1 } } });
     let program = crate::place_names::program_now(ctx, &resource.program).ok()?;
     let answer = crate::tools::interface::asked_as(ctx, agent, &program, &asked).ok()?;

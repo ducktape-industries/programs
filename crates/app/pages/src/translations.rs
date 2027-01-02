@@ -4,9 +4,7 @@
 use std::collections::BTreeMap;
 
 use ::program::within::ask_where_known;
-use ::program::{
-    AccountNumber, Error, ExecCtx, Principal, QueryCtx, invalid, unauthorized, wrong_state,
-};
+use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, invalid, unauthorized, wrong_state};
 use agents_trait::{Which, Whom};
 use identity_role::AsksAccount as _;
 use language::known;
@@ -21,8 +19,8 @@ use crate::state::{BLOCKS, KEEPERS, TRANSLATED, TRANSLATIONS, TranslatedRow, Tra
 use crate::{
     BlockId, Marked, NotTaken, PageBlock, PageId, PageLanguage, PartToTranslate, Place,
     TRANSLATION, ToTranslate, Translated, TranslatedBlock, TranslatedPart, TranslatedWords,
-    TranslationAsked, called, discussed, hash_shown, is_put_into_languages, rules, taken_over,
-    translation_named, translation_path, words_hash,
+    TranslationAsked, called, discussed, hash_shown, is_put_into_languages, notes, rules,
+    taken_over, translation_named, translation_path, words_hash,
 };
 
 const BYTES_READ_AT_ONCE: usize = 12_000;
@@ -41,9 +39,17 @@ pub(crate) fn named(tail: &[String]) -> Option<(PageId, String)> {
     Some((page, known::tag(language)?))
 }
 
+fn id(page: PageId, language: &str) -> String {
+    format!("{page}.{language}")
+}
+
+pub(crate) fn named_by_id(id: &str) -> Option<(PageId, String)> {
+    let (page, language) = id.split_once('.')?;
+    Some((page.parse().ok()?, known::tag(language)?))
+}
+
 pub(crate) fn resource(page: PageId, language: &str) -> Resource {
-    let id = translation_path(page, language).join("/");
-    Resource::new(crate::PROGRAM, TRANSLATION, &id)
+    Resource::new(crate::PROGRAM, TRANSLATION, &id(page, language))
 }
 
 /// The blocks of a page there are to put into a language, in the order they stand, and what of them
@@ -126,7 +132,7 @@ fn asks(
     let reading = Reading::of(ctx, page, language)?;
     if reading.left().next().is_none() {
         if stood.as_ref().is_some_and(|stood| stood.is_under_way) {
-            settle(ctx, (page, language), &reading, stood);
+            settle(ctx, (page, language), &reading, stood)?;
         }
         return Ok(None);
     }
@@ -151,8 +157,10 @@ fn asks(
     if was_known {
         discussed::access_changed(ctx, resource(page, language));
     }
-    if agent != by {
-        tell(ctx, page, language, &row, agent, by)?;
+    let given_to = Some(agent).filter(|agent| *agent != by);
+    notes::tell_given(ctx, by, (TRANSLATION, id(page, language)), given_to)?;
+    if given_to.is_some() {
+        tell(ctx, page, language, &row, agent)?;
     }
     Ok(Some(agent))
 }
@@ -222,10 +230,9 @@ fn tell(
     language: &str,
     row: &TranslationRow,
     agent: AccountNumber,
-    reader: AccountNumber,
 ) -> Result<(), Error> {
     let program = ctx.env().program.to_string();
-    let group = format!("{TRANSLATION}.{page}.{language}");
+    let group = format!("{TRANSLATION}.{}", id(page, language));
     let notice = Notice {
         kind: TRANSLATION.to_owned(),
         group: group.clone(),
@@ -246,7 +253,7 @@ fn tell(
             text: Some(text),
             by: None,
         },
-        author: Some(Principal::Account(reader)),
+        author: None,
     };
     messaging_trait::post(ctx, post);
     Ok(())
@@ -289,7 +296,7 @@ pub(crate) fn translate(
     let left = reading.left().count() as u64;
     let is_under_way = stood.as_ref().is_some_and(|stood| stood.is_under_way);
     match (left, has_taken | is_under_way) {
-        (0, true) => settle(ctx, (page, &language), &reading, stood),
+        (0, true) => settle(ctx, (page, &language), &reading, stood)?,
         (_, true) => {
             let row = stood.unwrap_or_default();
             TRANSLATIONS.put(ctx, &(page, language), &row);
@@ -370,7 +377,7 @@ fn settle(
     (page, language): (PageId, &str),
     reading: &Reading,
     stood: Option<TranslationRow>,
-) {
+) -> Result<(), Error> {
     let was_under_way = stood.as_ref().is_some_and(|stood| stood.is_under_way);
     let is_kept = |id: &BlockId| reading.blocks.iter().any(|block| block.id == *id);
     for block in reading.kept.keys().filter(|id| !is_kept(id)) {
@@ -382,9 +389,11 @@ fn settle(
         ..stood.unwrap_or_default()
     };
     TRANSLATIONS.put(ctx, &(page, language.to_owned()), &row);
-    if was_under_way {
+    if let Some(asked) = row.asked.filter(|_| was_under_way) {
+        notes::tell_given(ctx, asked.by, (TRANSLATION, id(page, language)), None)?;
         discussed::access_changed(ctx, resource(page, language));
     }
+    Ok(())
 }
 
 pub(crate) fn to_translate(

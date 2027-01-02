@@ -129,6 +129,7 @@ mod thinking;
 mod tool_continuation;
 mod tool_totals;
 mod transcript;
+mod translated;
 mod two_writers;
 mod under_way;
 mod unkept_tools;

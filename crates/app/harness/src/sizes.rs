@@ -18,7 +18,7 @@ fn said(ctx: &QueryCtx, place: &str) -> Option<Size> {
         return None;
     };
     let program = crate::place_names::program_now(ctx, &resource.program).ok()?;
-    let path = resource.id.split('/').map(str::to_owned).collect();
+    let path = crate::messages::link_path(ctx, &resource)?;
     store::sizes::asked(ctx, &program, path).ok()?
 }
 

@@ -130,6 +130,8 @@ protocol = { path = "../../sdk/protocol" }
 conversations = { path = "../conversations" }
 files = { path = "../files" }
 forge = { path = "../forge" }
+# gives an agent a page to put into another language
+pages = { path = "../pages" }
 # the objects a push to forge carries
 gitcore = { workspace = true }
 # a program that keeps each talk to two people, as an agent's runner meets it

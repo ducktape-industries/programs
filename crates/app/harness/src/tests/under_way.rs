@@ -176,9 +176,20 @@ impl resource_trait::Resources for Yard {
 
     fn describe(
         _: &QueryCtx,
-        _: resource_trait::What,
+        what: resource_trait::What,
     ) -> Result<Option<resource_trait::Described>, Error> {
-        Ok(None)
+        let resource_trait::What::Object { kind, id, .. } = what else {
+            return Ok(None);
+        };
+        let at = messaging_trait::Resource::new(YARD, &kind, &id);
+        Ok(Some(resource_trait::Described {
+            at: messaging_trait::Address::of(at),
+            seq: None,
+            label: Some(resource_trait::Label {
+                title: id.clone(),
+                path: vec![id],
+            }),
+        }))
     }
 }
 

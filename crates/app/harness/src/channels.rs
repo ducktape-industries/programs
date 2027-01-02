@@ -119,10 +119,8 @@ fn works_on(ctx: &QueryCtx, network: &str, place: &Place) -> Option<String> {
         Place::Resource { .. } | Place::Part { .. } => place.resource(),
         Place::Channel { .. } | Place::Thread { .. } => return None,
     };
-    let label = crate::messages::described(ctx, &Address::of(resource.clone()))
-        .ok()??
-        .label?;
-    let path = crate::messages::path_in(ctx, &resource, &label.path)?;
+    let path = crate::messages::link_path(ctx, &resource)?;
+    let path = crate::messages::path_in(ctx, &resource, &path)?;
     Some(format!("duck://{network}/{path}"))
 }
 

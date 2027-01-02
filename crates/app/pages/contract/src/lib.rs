@@ -642,7 +642,7 @@ pub enum Query {
         sender: ::program::Principal,
     } = 20,
     #[ask(Reply::Label(Option<resource_trait::Label>))]
-    #[tool_query(description = "What an object of pages is called, and the parts of the link that opens it: a page <page>, a block <page>.<block>, a version <page>.v<n> or a translation <page>/in/<language>, each by its page's title. Null for a missing or removed page, and for one in a personal folder to anyone but its owner.", example = crate::examples::label)]
+    #[tool_query(description = "What an object of pages is called, and the parts of the link that opens it: a page <page>, a block <page>.<block>, a version <page>.v<n> or a translation <page>.<language>, each by its page's title. Null for a missing or removed page, and for one in a personal folder to anyone but its owner.", example = crate::examples::label)]
     Label { kind: String, id: String } = 21,
     #[deprecated(note = "pages holds no comments: ask whoever keeps its conversations for them")]
     #[ask(Reply::Held(crate::Held))]
@@ -677,7 +677,7 @@ pub enum Query {
         list: PageRequest,
     } = 27,
     #[ask(Reply::Place(Option<resource_trait::Address>))]
-    #[tool_query(description = "For conversations: the conversation place an object pages tells attribution about sits at: a page <page> and a version <page>.v<n> at the page's own conversation, a block <page>.<block> at the page's [block:<block>] part, where its comments are, and a translation <page>/in/<language> at its own; null for a removed or missing page or block, and for a page kept in a personal folder to any reader but its keeper, conversations and the chain.", example = crate::examples::place_of)]
+    #[tool_query(description = "For conversations: the conversation place an object pages tells attribution about sits at: a page <page> and a version <page>.v<n> at the page's own conversation, a block <page>.<block> at the page's [block:<block>] part, where its comments are, and a translation <page>.<language> at its own; null for a removed or missing page or block, and for a page kept in a personal folder to any reader but its keeper, conversations and the chain.", example = crate::examples::place_of)]
     PlaceOf { kind: String, id: String } = 28,
     #[ask(Reply::Editing(PageResponse<crate::Editor>))]
     #[tool_query(description = "As editing, for the blocks given alone, in the order asked. For a view that reads again what a block of the chain wrote.", example = crate::examples::editing_of)]

@@ -1,5 +1,5 @@
-//! Every account a version or a block tells through the notifications role: the accounts a
-//! block's or a version note's marks mention.
+//! Every account pages tells through the notifications role: those a block's or a version note's
+//! marks mention, and the agent a page is given to, to put into a language.
 use std::collections::BTreeSet;
 
 use ::program::{AccountNumber, Error, ExecCtx};
@@ -59,16 +59,30 @@ fn attribute(
     sender: AccountNumber,
     object: Object,
     relations: Vec<Relation>,
-) -> Result<(), Error> {
-    let actor = Actor::Account(sender);
-    let made = Strength::of_act_by(&actor, true);
+    made: Strength,
+) {
     let told = relations.into_iter();
     let report = Report {
         object,
-        actor,
+        actor: Actor::Account(sender),
         relations: told.map(|related| related.noted(Some(made))).collect(),
     };
     notifications_trait::report(ctx, vec![report]);
+}
+
+pub(crate) fn tell_given(
+    ctx: &ExecCtx,
+    by: AccountNumber,
+    (kind, id): (&str, String),
+    agent: Option<AccountNumber>,
+) -> Result<(), Error> {
+    let relations = agent.map(|recipient| Relation {
+        recipient,
+        reason: Reason::Assignment,
+        detail: Vec::new(),
+    });
+    let relations = relations.into_iter().collect();
+    attribute(ctx, by, Object::new(kind, id)?, relations, Strength::Quiet);
     Ok(())
 }
 
@@ -87,7 +101,8 @@ pub(crate) fn tell_mentioned(
         return Ok(());
     }
     let object = Object::new(kind, id)?;
-    attribute(ctx, sender, object, mentions(recipients))
+    attribute(ctx, sender, object, mentions(recipients), Strength::Alert);
+    Ok(())
 }
 
 pub(crate) fn tell_block_mentions(
@@ -106,5 +121,6 @@ pub(crate) fn tell_block_mentions(
         return Ok(());
     }
     let object = Object::new(BLOCK, format!("{page}.{block}"))?;
-    attribute(ctx, sender, object, mentions(relations))
+    attribute(ctx, sender, object, mentions(relations), Strength::Alert);
+    Ok(())
 }

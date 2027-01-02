@@ -1216,8 +1216,8 @@ that keeps the talk and one that takes replies, start a new conversation.
 
 An agent whose settings file has `sizes` works on each thing with the model the file names for the kind of work left in
 it: `large` while its design is open, `middle` when it has to be built, `small` when it has to be landed. The size is
-the fact of the program the work is at: harness asks it by the contract `store::sizes` (`LinkSizes`), of the place the
-conversation was opened for, and knows no such program by name. A place whose program has no such query, or says none,
+the fact of the program the work is at: harness asks it by the contract `store::sizes` (`LinkSizes`), of the link
+of the place the conversation was opened for, and knows no such program by name. A place whose program has no such query, or says none,
 leaves the conversation on the file's own keys, and so do a room, a thread and a place added to a conversation later
 (`src/sizes.rs`).
 
@@ -2079,7 +2079,9 @@ it up, and stays bound there. That the work is over the place itself tells: whoe
 conversations announces that its access changed, and where its posting is then `Closed` and its
 program's `LinkStandings` says it is over, every conversation bound there closes, given the work or
 not, or lets go of the place where something else is left for it, as with `CloseBound` above
-(`given::place_changed`, `given::goes_on_after`). A room
+(`given::place_changed`, `given::goes_on_after`). `LinkStandings` and `LinkSizes` are asked by the link the
+program itself says the resource opens at (its `Label`'s `path`, `messages::link_path`), since a resource's id need
+not spell one: a page's translation is `7.ko` and opens at `7/in/ko`. A room
 that is archived says nothing of work, so nothing closes with it. Whatever else happens at the resource its program says there: a
 notice whose text tags the agent gives it the turn, in the conversation that hears the place.
 `Give`, `TakeBack` and `Covers`, by which a task program made before that told harness itself, do

@@ -4,10 +4,12 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use ::program::implements::Called;
-use ::program::{Env, Error, MockHost, Principal, Program, Sibling, code};
+use ::program::{Env, Error, MockHost, Program, Sibling, code};
 use abi::open::Open;
 use agents_trait::{AskableAgent, Query as Asked, Which, Whom, Work};
 use messaging_trait::{Post, Said};
+use notifications_trait::Report;
+use notifier_trait::{Actor, Reason};
 use resource_trait::{Access, Posting};
 use store::standings::{LinkStandings, Stage};
 
@@ -98,6 +100,10 @@ fn by(account: u64) -> Env {
         .map(|(role, program)| (role.to_owned(), program.clone()))
         .chain([
             (agents_trait::NAME.to_owned(), AGENTS.to_owned()),
+            (
+                notifications_trait::NAME.to_owned(),
+                attribution::PROGRAM.to_owned(),
+            ),
             (abi::role::CROSSPOND.to_owned(), LINKS.to_owned()),
         ])
         .collect();
@@ -170,15 +176,21 @@ impl World {
     }
 
     fn notices(&self) -> Vec<Post> {
-        let emitted = self.host.take_emitted().into_iter();
-        let told = emitted.filter_map(|emitted| {
-            Called::opened::<messaging_trait::Op, messaging_trait::Op>(&emitted.message.payload)
-        });
-        let posts = told.filter_map(|told| match told {
-            messaging_trait::Op::Post(post) => Some(post),
-            _ => None,
-        });
-        posts.collect()
+        self.tells().0
+    }
+
+    fn tells(&self) -> (Vec<Post>, Vec<Report>) {
+        let (mut posts, mut reports) = (Vec::new(), Vec::new());
+        for emitted in self.host.take_emitted() {
+            let payload = &emitted.message.payload;
+            let said = Called::opened::<messaging_trait::Op, messaging_trait::Op>(payload);
+            if let Some(messaging_trait::Op::Post(post)) = said {
+                posts.push(post);
+            }
+            let told = Called::opened::<notifications_trait::Op, notifications_trait::Op>(payload);
+            reports.extend(told.into_iter().flat_map(notifications_trait::Op::reported));
+        }
+        (posts, reports)
     }
 
     fn reads(&self, reader: u64, query: Query) -> Result<Reply, Error> {
@@ -239,7 +251,7 @@ impl World {
 
     fn talked_about(&self) -> Option<Access> {
         let ctx = self.host.query(by(READER));
-        <Pages as resource_trait::Resources>::access(&ctx, TRANSLATION, "8/in/ko").unwrap()
+        <Pages as resource_trait::Resources>::access(&ctx, TRANSLATION, "8.ko").unwrap()
     }
 
     fn edits(&self, edit: BlockEdit) {
@@ -319,16 +331,24 @@ fn a_page_comes_part_by_part_and_an_edit_leaves_the_other_parts_standing() {
 }
 
 #[test]
-fn whoever_made_the_page_is_asked_in_the_readers_name_and_only_once_while_at_it() {
+fn whoever_made_the_page_is_given_it_by_the_reader_and_asked_only_once_while_at_it() {
     let world = world();
     world.made_by(TECH, PAGE, Place::Shared);
     assert_eq!(world.asks(READER).unwrap(), Some(TECH));
-    let told = world.notices();
+    let (told, given) = world.tells();
     let [first] = told.as_slice() else {
         panic!("one ask is one notice: {told:?}");
     };
-    assert_eq!(first.author, Some(Principal::Account(READER)));
-    assert_eq!(first.at.resource.id, "8/in/ko");
+    assert_eq!(first.author, None, "pages' own, or nobody hears of it");
+    assert_eq!(first.at.resource.id, "8.ko");
+    let [given] = given.as_slice() else {
+        panic!("one ask is given once: {given:?}");
+    };
+    assert_eq!(given.object.id(), first.at.resource.id);
+    assert_eq!(given.actor, Actor::Account(READER));
+    let to = given.relations.iter();
+    let to: Vec<_> = to.map(|to| (to.recipient, to.reason.clone())).collect();
+    assert_eq!(to, [(TECH, Reason::Assignment)]);
     let Said::Notice { notice, .. } = &first.said else {
         panic!("{first:?}");
     };
@@ -351,8 +371,13 @@ fn an_edit_after_it_was_whole_is_asked_for_again_though_the_agent_still_ends_its
     world.made_by(TECH, PAGE, Place::Shared);
     world.asks(READER).unwrap();
     let parts = world.to_do(PAGE).parts;
-    world.sends(TECH, PAGE, in_korean(&parts)).unwrap();
     world.notices();
+    world.sends(TECH, PAGE, in_korean(&parts)).unwrap();
+    let (_, given) = world.tells();
+    let [over] = given.as_slice() else {
+        panic!("it is taken off the agent once: {given:?}");
+    };
+    assert!(over.relations.is_empty());
     world.agents.borrow_mut().at_work = vec![TECH];
     assert_eq!(world.asks(READER).unwrap(), None, "nothing is left");
     assert!(world.notices().is_empty());

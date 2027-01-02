@@ -362,6 +362,10 @@ that another account had it sent as its sender (`in_person`), whatever that pers
 says it as itself (`src/in_person.rs`). A program that relays the words of its own op's sender (`Relay`)
 asks the same first, as quickchat's `Ask` and task's `Answer` do.
 
+A notice a program leaves in the name of whoever acted (the `messaging` trait's `Post` with an `author`), such as
+chat's that somebody joined, is a line in the timeline and is told to nobody, whomever it `concerns` or tags: it is
+placed as a `Relay`. One that is to reach somebody is the program's own, with no author.
+
 People write `<@N>` in what another program keeps as markdown too, such as a change's description. Its view
 draws the account's name there with `document::mentions_named`, over the blocks it parsed itself.
 
