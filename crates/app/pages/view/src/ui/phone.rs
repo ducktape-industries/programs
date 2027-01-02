@@ -121,7 +121,7 @@ fn page_menu(view: &Pages, cx: Cx, k: &Kit) -> Option<AnyElement> {
             view.put_page_menu_away(cx);
             view.show_its_links(cx);
         }));
-        row(more::OUTSIDE, ui::CALLED, ui::GLYPH, shows)
+        row(more::OUTSIDE, ui::CALLED, more::OUTSIDE_GLYPH, shows)
     });
     let remove = view.may_remove().then(|| {
         let asks: Press = Box::new(cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| {
@@ -253,7 +253,7 @@ fn unread(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
 
 fn page(view: &Pages, doc: &Doc, cx: Cx, k: &Kit) -> AnyElement {
     let theme = k.theme;
-    let title = doc.called();
+    let title = view.on_paper().unwrap_or(doc).called();
     let acts = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.open_page_menu(cx));
     let discussion =
         cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.show_side(Side::Discussion, cx));
@@ -269,8 +269,13 @@ fn page(view: &Pages, doc: &Doc, cx: Cx, k: &Kit) -> AnyElement {
         Some(why) => page.caption(why.to_owned()),
         None => page,
     };
+    let page = match super::languages::button(view, cx, k) {
+        Some(globe) => page.trailing(globe),
+        None => page,
+    };
     page.trailing(super::talk_line::button(view, k, discussion))
         .children(super::removing(view, cx, k))
+        .children(super::languages::line(view, cx, k))
         .children(view.outside_line(cx, k))
         .children(view.call_line(cx, k))
         .children(super::nobody(view, cx, k))
@@ -295,7 +300,7 @@ fn under_the_page(view: &Pages, cx: Cx, k: &Kit) -> Option<AnyElement> {
             .bg(k.theme.surface)
             .into_any_element()
     });
-    let row = view.open_page.focus.row().filter(|_| !view.only_reads());
+    let row = view.open_page.focus.row().filter(|_| !view.only_shows());
     linking.or_else(|| row.map(|row| keyboard_bar(view, row, cx, k)))
 }
 

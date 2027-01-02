@@ -27,6 +27,8 @@ mod history;
 mod in_place;
 mod inline;
 mod keys;
+mod language_names;
+mod languages;
 mod linking;
 mod lists;
 mod more;
@@ -228,6 +230,8 @@ pub struct Pages {
     #[serde(skip)]
     pub(crate) asks_again: Option<Task<()>>,
     #[serde(default)]
+    pub(crate) languages: BTreeMap<pages_contract::PageId, String>,
+    #[serde(default)]
     pub(crate) wide: bool,
     #[serde(default)]
     pub(crate) unfolded: BTreeSet<pages_contract::PageId>,
@@ -327,6 +331,7 @@ impl Default for Pages {
             heads: None,
             unanswered: BTreeSet::new(),
             asks_again: None,
+            languages: BTreeMap::new(),
             wide: false,
             unfolded: BTreeSet::new(),
             tree_pick: None,
@@ -437,7 +442,12 @@ impl Pages {
     }
 
     fn settle(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let moved = self.doc.as_mut().and_then(Doc::take_moved);
+        self.settle_language(window, cx);
+        let original = self.doc.as_mut().and_then(Doc::take_moved);
+        let moved = match self.open_page.language.paper() {
+            Some(paper) => paper.take_moved(),
+            None => original,
+        };
         if let Some(moved) = &moved {
             self.settle_headings(moved);
             self.find_again(moved);

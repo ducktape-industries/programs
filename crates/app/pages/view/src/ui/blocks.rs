@@ -56,7 +56,7 @@ const DIGIT_PX: f64 = 10.;
 const HOST_LINE: f32 = 1.618;
 
 pub(crate) fn paper(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
-    let (Some(doc), Some(Drawn { state, laid })) = (&view.doc, view.open_page.listed.drawn())
+    let (Some(doc), Some(Drawn { state, laid })) = (view.on_paper(), view.open_page.listed.drawn())
     else {
         return div().id("pages-paper");
     };
@@ -65,7 +65,7 @@ pub(crate) fn paper(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
     let marks = Rc::new(marks);
     let reads = Reads::of(view, doc, (&laid, &marks), k);
     let moved = cx.processor(
-        |view: &mut Pages, (was, now): (Rc<Reads>, Rc<Reads>), _, _| match &view.doc {
+        |view: &mut Pages, (was, now): (Rc<Reads>, Rc<Reads>), _, _| match view.on_paper() {
             Some(doc) => now.moved_since(&was, doc),
             None => RowsMoved::All,
         },
@@ -121,10 +121,9 @@ pub(crate) fn paper(view: &Pages, cx: Cx, k: &Kit) -> Stateful<Div> {
         .capture_any_mouse_down(pressed)
         .capture_any_mouse_up(released)
         .when(!view.only_reads(), |paper| {
-            paper
-                .on_own_shortcut(COMMENT, comments)
-                .on_file_drop(dropped)
+            paper.on_own_shortcut(COMMENT, comments)
         })
+        .when(!view.only_shows(), |paper| paper.on_file_drop(dropped))
         .child(rows)
         .child(follows::read_line("pages-read", ROWS, k.theme.primary))
         .when(!leaving.is_empty(), |paper| {
@@ -144,7 +143,7 @@ fn tops(view: &Pages, index: usize, line: Line) -> bool {
     let Line::Block(id) = line else {
         return false;
     };
-    let row = view.doc.as_ref().and_then(|doc| doc.row(id));
+    let row = view.on_paper().and_then(|doc| doc.row(id));
     index == 1 && row.is_some_and(|row| matches!(row.block.kind, Kind::Image { .. }))
 }
 
@@ -185,7 +184,7 @@ fn tells_its_place(
 }
 
 fn leaves(view: &Pages, left: &Leaving, marks: &Marks, cx: Cx, k: &Kit) -> Option<AnyElement> {
-    let doc = view.doc.as_ref()?;
+    let doc = view.on_paper()?;
     let rows = left.lines.iter().filter_map(|line| match line {
         Line::Block(id) => doc.row(*id),
         _ => None,
@@ -211,7 +210,7 @@ fn leaves(view: &Pages, left: &Leaving, marks: &Marks, cx: Cx, k: &Kit) -> Optio
 }
 
 fn drawn_line(view: &Pages, line: Line, marks: &Marks, cx: Cx, k: &Kit) -> AnyElement {
-    let row = |id| view.doc.as_ref().and_then(|doc| doc.row(id));
+    let row = |id| view.on_paper().and_then(|doc| doc.row(id));
     let (row, at) = match line {
         Line::Block(id) => (row(id), 0),
         Line::Table(id, line) => (row(id), row(id).map_or(0, |row| row.line_at(line))),
@@ -278,7 +277,7 @@ fn placed(
     cx: Cx,
     k: &Kit,
 ) -> AnyElement {
-    let row = |id| view.doc.as_ref().and_then(|doc| doc.row(id));
+    let row = |id| view.on_paper().and_then(|doc| doc.row(id));
     let joined = match line {
         Line::Table(id, line) => row(id).is_some_and(|row| row.line_at(line) > 0),
         Line::Block(_) | Line::End => false,
@@ -305,7 +304,7 @@ fn placed(
         .children(asked)
         .children(drop_line(view, line, k));
     in_the_column(line, column)
-        .when(!view.only_reads(), |line_of| {
+        .when(!view.only_shows(), |line_of| {
             line_of.on_file_drop(takes_files(line, cx))
         })
         .into_any_element()
@@ -323,7 +322,7 @@ fn takes_files(
 /// Shows where files dragged over a line would be put, under all of what the line is of. It is the
 /// last thing the line holds, over the rest and nothing to the pointer.
 fn drop_line(view: &Pages, line: Line, k: &Kit) -> Option<Div> {
-    let doc = view.doc.as_ref().filter(|_| !view.only_reads())?;
+    let doc = view.doc.as_ref().filter(|_| !view.only_shows())?;
     let edge = k.theme.primary;
     let over = div().absolute().inset_0().border_color(edge.opacity(0.));
     let over = match line {
@@ -335,7 +334,7 @@ fn drop_line(view: &Pages, line: Line, k: &Kit) -> Option<Div> {
 }
 
 fn end(view: &Pages, cx: Cx) -> AnyElement {
-    if view.only_reads() {
+    if view.only_shows() {
         return div().h(END_H).into_any_element();
     }
     let end =
@@ -369,7 +368,11 @@ fn reveal_mark(view: &Pages, row: &Row, line: usize) -> Option<Stateful<Div>> {
 
 fn changed_bar(view: &Pages, row: &Row, line: usize, k: &Kit) -> Option<Stateful<Div>> {
     let changed = &view.open_page.history.changed;
-    let is_changed = blocks_on_line(row, line).any(|block| changed.contains_key(&block));
+    let behind = view.open_page.language.behind();
+    let is_changed = blocks_on_line(row, line).any(|block| {
+        let is_behind = behind.is_some_and(|behind| behind.contains(&block));
+        changed.contains_key(&block) | is_behind
+    });
     let bar = || {
         div()
             .id(named_by_line(row, line, "-changed"))
@@ -388,7 +391,7 @@ const fn rem(px: f64) -> view::Rems {
 }
 
 fn selection_key(view: &mut Pages, event: &KeyDownEvent, window: &mut Window, cx: Cx) {
-    let writes = !view.only_reads();
+    let writes = !view.only_shows();
     if let Some(way) = crate::undo::asked_by(event).filter(|_| writes) {
         return view.take_back(way, window, cx);
     }
@@ -611,7 +614,7 @@ fn inside(
     let pressed = view.open_page.folding == Some(row.id);
     let slides_within = view.open_page.listed.slides_within();
     let lets_go = slides_within.is_some_and(|line| {
-        let doc = view.doc.as_ref();
+        let doc = view.on_paper();
         doc.and_then(|doc| doc.line_of(row.id)) == Some(line)
     });
     let held = (row.children.iter().enumerate()).filter(|_| open);
@@ -917,7 +920,7 @@ fn offers_comment(view: &Pages, id: u64, k: &Kit) -> bool {
     if !k.ladder.touch {
         return true;
     }
-    let row = view.doc.as_ref().and_then(|doc| doc.row(id));
+    let row = view.on_paper().and_then(|doc| doc.row(id));
     let takes_the_caret = row.is_some_and(|row| row.block.kind.takes_the_caret());
     let would_wrap_them_anew = takes_the_caret & !k.margins_hold_faces;
     (view.open_page.in_hand == Some(id)) & !would_wrap_them_anew
@@ -1040,7 +1043,7 @@ fn lead(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> Option<AnyElement> {
                     ElementId::Name(format!("pages-check-{id}").into()),
                     words::or_kind(&row.field.text(), &row.block.kind),
                     row.block.checked,
-                    !view.only_reads(),
+                    !view.only_shows(),
                     &k.ladder,
                     &theme,
                     check,
@@ -1101,12 +1104,12 @@ fn fence_key(view: &Pages, row: u64) -> String {
 
 fn fence(view: &Pages, row: &Row, lang: &str, code: AnyElement, cx: Cx, k: &Kit) -> AnyElement {
     let is_in_hand = view.open_page.focus.row() == Some(row.id);
-    let source = match (view.only_reads(), is_in_hand) {
+    let source = match (view.only_shows(), is_in_hand) {
         (true, _) => Source::Read,
         (false, true) => Source::Edited,
         (false, false) => Source::Editable,
     };
-    let code = match view.only_reads() {
+    let code = match view.only_shows() {
         true => {
             let boxed = div().p(space::MD).bg(k.theme.surface).child(code);
             boxed.into_any_element()
@@ -1273,7 +1276,7 @@ fn body(view: &Pages, row: &Row, (depth, marks): (usize, &Marks), cx: Cx, k: &Ki
         kind => {
             let id = row.id;
             let boxed = div().id(words_box(id)).flex_1().min_w_0();
-            let boxed = match view.only_reads() {
+            let boxed = match view.only_shows() {
                 true => boxed.child(as_its_kind(block_to_read(view, row, cx, k), row, k)),
                 false => {
                     let came = cx.listener(move |view: &mut Pages, within: &bool, _, cx| {
@@ -1594,7 +1597,7 @@ fn column_edges(view: &Pages, id: u64, table: &Rc<Table>, cx: Cx, k: &Kit) -> An
     let last = widths.len().saturating_sub(1);
     let columns = widths.iter().enumerate().map(|(column, width)| {
         let inner = column < last;
-        let edge = match view.only_reads() {
+        let edge = match view.only_shows() {
             true => at_the_end_of_its_column(edge_line(inner, k)),
             false => column_edge((id, column), inner, table, cx, k),
         };
@@ -1796,7 +1799,7 @@ fn table_line(
                 })
                 .px(space::SM)
                 .py(space::XS);
-            let boxed = match view.only_reads() {
+            let boxed = match view.only_shows() {
                 true => {
                     let said = said.get(column).map(|said| (said, None));
                     let said = said.map(|said| words_to_read(view, at, said, cx, k).w_full());
@@ -2022,7 +2025,7 @@ fn picture_place(view: &Pages, block: u64, stopped: Option<&str>, cx: Cx, k: &Ki
         None => (words::NO_PICTURE_YET.said(), theme.muted),
     };
     let part = |part: &str| ElementId::Name(format!("pages-image-{block}-{part}").into());
-    let chooses = (!view.only_reads()).then(|| {
+    let chooses = (!view.only_shows()).then(|| {
         let picks = cx.listener(move |view: &mut Pages, _: &ClickEvent, _, cx| {
             view.picks_pictures(To::Place(block), cx)
         });

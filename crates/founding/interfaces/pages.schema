@@ -19,6 +19,17 @@
       }
     ],
     [
+      "(Vec<String>, Option<Standing>)",
+      {
+        "tuple": {
+          "elements": [
+            "Vec<String>",
+            "Option<Standing>"
+          ]
+        }
+      }
+    ],
+    [
       "(Vec<String>, Option<String>)",
       {
         "tuple": {
@@ -1866,6 +1877,25 @@
       }
     ],
     [
+      "LinkStandings",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "paths",
+                "Vec<Vec<String>>"
+              ],
+              [
+                "page",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "LinkThings",
       {
         "struct": {
@@ -2729,6 +2759,25 @@
       }
     ],
     [
+      "NotTaken",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "block",
+                "u64"
+              ],
+              [
+                "why",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Notice",
       {
         "struct": {
@@ -3412,6 +3461,84 @@
       }
     ],
     [
+      "On",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Account",
+              "On__Account"
+            ],
+            [
+              1,
+              "Words",
+              "On__Words"
+            ],
+            [
+              2,
+              "Accounts",
+              "On__Accounts"
+            ],
+            [
+              3,
+              "Link",
+              "On__Link"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "On__Account",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "u64"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "On__Accounts",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<u64>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "On__Link",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "On__Words",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "String"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op",
       {
         "enum": {
@@ -3483,11 +3610,40 @@
               "Op__BringBack"
             ],
             [
+              27,
+              "AskTranslation",
+              "Op__AskTranslation"
+            ],
+            [
+              28,
+              "Translate",
+              "Op__Translate"
+            ],
+            [
               255,
               "ByTrait",
               "TraitsByName"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Op__AskTranslation",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "u64"
+              ],
+              [
+                "language",
+                "String"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -3698,6 +3854,29 @@
               [
                 "shown",
                 "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Translate",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "u64"
+              ],
+              [
+                "language",
+                "String"
+              ],
+              [
+                "parts",
+                "Vec<TranslatedPart>"
               ]
             ]
           }
@@ -4074,6 +4253,26 @@
       }
     ],
     [
+      "Option<Standing>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Standing"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<String>",
       {
         "enum": {
@@ -4088,6 +4287,46 @@
               1,
               "Some",
               "String"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<TranslatedWords>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "TranslatedWords"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<TranslationAsked>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "TranslationAsked"
             ]
           ]
         }
@@ -4256,6 +4495,33 @@
       }
     ],
     [
+      "PageLanguage",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "language",
+                "String"
+              ],
+              [
+                "left",
+                "u64"
+              ],
+              [
+                "whole",
+                "Option<u64>"
+              ],
+              [
+                "asked",
+                "Option<TranslationAsked>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageRequest",
       {
         "struct": {
@@ -4268,6 +4534,29 @@
               [
                 "limit",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<(Vec<String>, Option<Standing>)>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<(Vec<String>, Option<Standing>)>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
               ]
             ]
           }
@@ -4631,6 +4920,25 @@
       }
     ],
     [
+      "PageRows<PageLanguage>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<PageLanguage>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageRows<RemovedPage>",
       {
         "struct": {
@@ -4707,6 +5015,25 @@
       }
     ],
     [
+      "PageRows<TranslatedBlock>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<TranslatedBlock>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Part",
       {
         "struct": {
@@ -4719,6 +5046,37 @@
               [
                 "id",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PartToTranslate",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "block",
+                "u64"
+              ],
+              [
+                "kind",
+                "Kind"
+              ],
+              [
+                "of",
+                "String"
+              ],
+              [
+                "text",
+                "String"
+              ],
+              [
+                "before",
+                "Option<String>"
               ]
             ]
           }
@@ -5078,6 +5436,26 @@
               47,
               "RemovedBy",
               "Query__RemovedBy"
+            ],
+            [
+              48,
+              "ToTranslate",
+              "Query__ToTranslate"
+            ],
+            [
+              49,
+              "Translated",
+              "Query__Translated"
+            ],
+            [
+              50,
+              "Translations",
+              "Query__Translations"
+            ],
+            [
+              51,
+              "LinkStandings",
+              "Query__LinkStandings"
             ]
           ]
         }
@@ -5417,6 +5795,18 @@
           "fields": {
             "unnamed_fields": [
               "LinkPreviews"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__LinkStandings",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "LinkStandings"
             ]
           }
         }
@@ -5768,6 +6158,67 @@
               [
                 "place",
                 "Place"
+              ],
+              [
+                "list",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__ToTranslate",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "u64"
+              ],
+              [
+                "language",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Translated",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "u64"
+              ],
+              [
+                "language",
+                "String"
+              ],
+              [
+                "list",
+                "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Translations",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "u64"
               ],
               [
                 "list",
@@ -6169,6 +6620,26 @@
               41,
               "RemovedBy",
               "Reply__RemovedBy"
+            ],
+            [
+              42,
+              "ToTranslate",
+              "Reply__ToTranslate"
+            ],
+            [
+              43,
+              "Translated",
+              "Reply__Translated"
+            ],
+            [
+              44,
+              "Translations",
+              "Reply__Translations"
+            ],
+            [
+              45,
+              "LinkStandings",
+              "Reply__LinkStandings"
             ]
           ]
         }
@@ -6367,6 +6838,18 @@
       }
     ],
     [
+      "Reply__LinkStandings",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<(Vec<String>, Option<Standing>)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__LinkThings",
       {
         "struct": {
@@ -6559,6 +7042,42 @@
       }
     ],
     [
+      "Reply__ToTranslate",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "ToTranslate"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Translated",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<TranslatedBlock>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Translations",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<PageLanguage>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__Unread",
       {
         "struct": {
@@ -6650,6 +7169,14 @@
               [
                 "Reword",
                 "Vec<String>"
+              ],
+              [
+                "AskTranslation",
+                "Option<u64>"
+              ],
+              [
+                "Translate",
+                "Translated"
               ]
             ]
           }
@@ -7094,6 +7621,112 @@
       }
     ],
     [
+      "Stage",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Unstarted",
+              "Stage__Unstarted"
+            ],
+            [
+              1,
+              "UnderWay",
+              "Stage__UnderWay"
+            ],
+            [
+              2,
+              "Waiting",
+              "Stage__Waiting"
+            ],
+            [
+              3,
+              "Over",
+              "Stage__Over"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Stage__Over",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "word",
+                "String"
+              ],
+              [
+                "tone",
+                "Tone"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Stage__UnderWay",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Stage__Unstarted",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "word",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Stage__Waiting",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "on",
+                "On"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Standing",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "stage",
+                "Stage"
+              ],
+              [
+                "since",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Stateful<Op, Query, Reply, Returns<Op>, Tables<ducktape-industries/pages>>",
       {
         "struct": {
@@ -7450,6 +8083,14 @@
                 "()"
               ],
               [
+                "translated/",
+                "TranslatedRow"
+              ],
+              [
+                "translation/",
+                "TranslationRow"
+              ],
+              [
                 "keeper/",
                 "u64"
               ],
@@ -7509,6 +8150,87 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "ToTranslate",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "parts",
+                "Vec<PartToTranslate>"
+              ],
+              [
+                "left",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Tone",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Quiet",
+              "Tone__Quiet"
+            ],
+            [
+              1,
+              "Good",
+              "Tone__Good"
+            ],
+            [
+              2,
+              "Warning",
+              "Tone__Warning"
+            ],
+            [
+              3,
+              "Danger",
+              "Tone__Danger"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Tone__Danger",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Tone__Good",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Tone__Quiet",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Tone__Warning",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -7628,6 +8350,167 @@
       }
     ],
     [
+      "Translated",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "not_taken",
+                "Vec<NotTaken>"
+              ],
+              [
+                "left",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "TranslatedBlock",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "block",
+                "u64"
+              ],
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "of",
+                "String"
+              ],
+              [
+                "words",
+                "Option<TranslatedWords>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "TranslatedPart",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "block",
+                "u64"
+              ],
+              [
+                "of",
+                "String"
+              ],
+              [
+                "text",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "TranslatedRow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "of",
+                "[u8; 32]"
+              ],
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "words",
+                "Option<TranslatedWords>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "TranslatedWords",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "text",
+                "String"
+              ],
+              [
+                "marks",
+                "Vec<Marked>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "TranslationAsked",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "agent",
+                "u64"
+              ],
+              [
+                "by",
+                "u64"
+              ],
+              [
+                "time",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "TranslationRow",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "asked",
+                "Option<TranslationAsked>"
+              ],
+              [
+                "times",
+                "u64"
+              ],
+              [
+                "is_under_way",
+                "bool"
+              ],
+              [
+                "whole",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Unread",
       {
         "struct": {
@@ -7655,6 +8538,19 @@
       {
         "sequence": {
           "elements": "(Vec<String>, Option<Open<Thing>>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<(Vec<String>, Option<Standing>)>",
+      {
+        "sequence": {
+          "elements": "(Vec<String>, Option<Standing>)",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -7898,6 +8794,19 @@
       }
     ],
     [
+      "Vec<NotTaken>",
+      {
+        "sequence": {
+          "elements": "NotTaken",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Open<FoundLink>>",
       {
         "sequence": {
@@ -7950,10 +8859,36 @@
       }
     ],
     [
+      "Vec<PageLanguage>",
+      {
+        "sequence": {
+          "elements": "PageLanguage",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Part>",
       {
         "sequence": {
           "elements": "Part",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<PartToTranslate>",
+      {
+        "sequence": {
+          "elements": "PartToTranslate",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -8084,6 +9019,32 @@
       {
         "sequence": {
           "elements": "Titled",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<TranslatedBlock>",
+      {
+        "sequence": {
+          "elements": "TranslatedBlock",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<TranslatedPart>",
+      {
+        "sequence": {
+          "elements": "TranslatedPart",
           "length_range": {
             "end": 4294967295,
             "start": 0

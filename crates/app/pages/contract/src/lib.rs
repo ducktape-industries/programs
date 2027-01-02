@@ -8,6 +8,7 @@ pub mod markdown;
 pub mod order;
 pub mod presence;
 pub mod text;
+mod translation;
 
 pub use ::program::AccountNumber;
 use abi::open::Open;
@@ -16,6 +17,7 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 pub use presence::Presence;
 pub use store::{PageRequest, PageResponse, PageRows};
 pub use text::{Marked, Splice, Style};
+pub use translation::*;
 
 pub const PROGRAM: &str = "ducktape-industries/pages";
 
@@ -475,7 +477,7 @@ pub struct Unread {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "Documents people and agents write, read and comment on together: specs, reports, plans, minutes, notes, how-tos. Reach for it whenever somebody will read something through, edit it or come back to it, rather than for a long message or a file, and look here first for what people here have written down: {\"search\": {\"place\": \"shared\", \"text\": \"<one or two of its words>\"}} finds a page by its title or its words, {\"blocks\": {\"page\": <n>}} reads it. To write one, create_page and then write_markdown; to change words that stand, reword; to tick a to-do off, move or remove, edit. Everyone on the network reads a page, but for one in somebody's personal folder, which its owner alone writes and reads, so no agent makes one for a person. Which folder a page stands in is hierarchy's, its comments are conversations' (kind page, id its number). Its guide goes through whole pieces of work: ## Write a page, ## Write so that people read it through, ## Change what stands on a page, ## See what changed, ## Show a page to somebody with no account."
+    "Documents people and agents write, read and comment on together: specs, reports, plans, minutes, notes, how-tos. Reach for it whenever somebody will read something through, edit it or come back to it, rather than for a long message or a file, and look here first for what people here have written down: {\"search\": {\"place\": \"shared\", \"text\": \"<one or two of its words>\"}} finds a page by its title or its words, {\"blocks\": {\"page\": <n>}} reads it. To write one, create_page and then write_markdown; to change words that stand, reword; to tick a to-do off, move or remove, edit. Everyone on the network reads a page, but for one in somebody's personal folder, which its owner alone writes and reads, so no agent makes one for a person. Which folder a page stands in is hierarchy's, its comments are conversations' (kind page, id its number). Its guide goes through whole pieces of work: ## Write a page, ## Write so that people read it through, ## Change what stands on a page, ## See what changed, ## Read a page in another language, ## Show a page to somebody with no account."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
@@ -533,6 +535,14 @@ pub enum Op {
     } = 25,
     #[tool_op(ends = at_once, description = "Bring back a page that was removed, with all that was written on it, its versions, comments and links. The workspace puts it where it sat, with the pages it held, but for one that somebody has filed elsewhere since; where that place is gone it is Ungrouped, or, for a page of a personal folder, last in its owner's. removed lists the pages an account may bring back: the ones it may remove. A page that stands stays as it is, and is not refused.", example = crate::examples::bring_back)]
     BringBack { page: PageId } = 26,
+    #[tool_op(ends = at_once, description = "Ask for a page in another language, for somebody who reads it: the agent that made the page is asked, or, where a person did or that agent doesn't answer you, the first agent that does, and it puts the blocks that are left into the language with translate, a few at a time. What was put into it before stands, and only blocks written or changed since are left. language is its tag, like ja, pt-BR or zh-Hant, in any spelling. Answers the account asked, or null where nothing is left: translated reads it. Your own number means that the work is yours: go on with to_translate. While the agent asked last is still at it nobody is asked again. link_standings with [page, in, language] says whether it is done. The page stays as it was written. Refused for a page in a personal folder, which no agent reads, and where no agent answers you. Any account that reads the page.", returns = Option<AccountNumber>, example = crate::examples::ask_translation)]
+    AskTranslation { page: PageId, language: String } = 27,
+    #[tool_op(ends = at_once, description = "Put blocks of a page into another language, beside the page, which stays as it was written. Each part names its block, the of that to_translate gave with its words, and text, the words in the language as markdown within a line, or null where they read the same there. Links, <@N> and `code` stay as they stand in the part's text. Send the parts in the order they stand, four or five in an op and one op right after another: whoever reads the page in that language sees each as it lands. A part sent again takes the place of the one before. Answers how many blocks are left and every part that was not kept, with why, such as words that changed since you read them; the others stand. At 0 the page is whole in the language. Whoever may edit the page, and the agent asked for it with ask_translation.", returns = crate::Translated, example = crate::examples::translate)]
+    Translate {
+        page: PageId,
+        language: String,
+        parts: Vec<TranslatedPart>,
+    } = 28,
 }
 
 #[derive(
@@ -619,7 +629,7 @@ pub enum Query {
         page: PageId,
     } = 15,
     #[ask(Reply::LinkPreviews(::store::labels::Labels))]
-    #[tool_query(description = "What links into pages are called, by the parts after the program: [page], [page, block], [page, block, comments], [page, v, n] and [page, run, n] each read as the page's title; null for a page that is missing or removed, or a path that names none. One unless page says more; go on with next.", example = crate::examples::link_previews)]
+    #[tool_query(description = "What links into pages are called, by the parts after the program: [page], [page, block], [page, block, comments], [page, v, n] and [page, run, n] each read as the page's title, and [page, in, language] as that with the language; null for a page that is missing or removed, or a path that names none. One unless page says more; go on with next.", example = crate::examples::link_previews)]
     LinkPreviews(::store::labels::LinkPreviews) = 18,
     #[ask(Reply::Discussable(Option<resource_trait::before::Access>))]
     #[tool_query(description = "For conversations: a page's access, or none where pages has no such page. For a page kept in a personal folder only its keeper, conversations and the chain are answered; any other reader gets none.", example = crate::examples::discussable)]
@@ -632,7 +642,7 @@ pub enum Query {
         sender: ::program::Principal,
     } = 20,
     #[ask(Reply::Label(Option<resource_trait::Label>))]
-    #[tool_query(description = "What an object of pages is called, and the parts of the link that opens it: a page <page>, a block <page>.<block> or a version <page>.v<n>, each by its page's title. Null for a missing or removed page, and for one in a personal folder to anyone but its owner.", example = crate::examples::label)]
+    #[tool_query(description = "What an object of pages is called, and the parts of the link that opens it: a page <page>, a block <page>.<block>, a version <page>.v<n> or a translation <page>/in/<language>, each by its page's title. Null for a missing or removed page, and for one in a personal folder to anyone but its owner.", example = crate::examples::label)]
     Label { kind: String, id: String } = 21,
     #[deprecated(note = "pages holds no comments: ask whoever keeps its conversations for them")]
     #[ask(Reply::Held(crate::Held))]
@@ -667,7 +677,7 @@ pub enum Query {
         list: PageRequest,
     } = 27,
     #[ask(Reply::Place(Option<resource_trait::Address>))]
-    #[tool_query(description = "For conversations: the conversation place an object pages tells attribution about sits at: a page <page> and a version <page>.v<n> at the page's own conversation, a block <page>.<block> at the page's [block:<block>] part, where its comments are; null for a removed or missing page or block, and for a page kept in a personal folder to any reader but its keeper, conversations and the chain.", example = crate::examples::place_of)]
+    #[tool_query(description = "For conversations: the conversation place an object pages tells attribution about sits at: a page <page> and a version <page>.v<n> at the page's own conversation, a block <page>.<block> at the page's [block:<block>] part, where its comments are, and a translation <page>/in/<language> at its own; null for a removed or missing page or block, and for a page kept in a personal folder to any reader but its keeper, conversations and the chain.", example = crate::examples::place_of)]
     PlaceOf { kind: String, id: String } = 28,
     #[ask(Reply::Editing(PageResponse<crate::Editor>))]
     #[tool_query(description = "As editing, for the blocks given alone, in the order asked. For a view that reads again what a block of the chain wrote.", example = crate::examples::editing_of)]
@@ -698,7 +708,7 @@ pub enum Query {
         change: Box<notifier_trait::Reported>,
     } = 35,
     #[ask(Reply::Place(Option<resource_trait::Address>))]
-    #[tool_query(description = "For conversations: the conversation place a page link's tail names, read from the tail alone: a page <page> is the page's own conversation, a block <page>/<block>, or its comments <page>/<block>/comments, the page's [block:<block>] part; null for a version, a run or any other tail. It says nothing of whether the page or the block is there.", example = crate::examples::link_place)]
+    #[tool_query(description = "For conversations: the conversation place a page link's tail names, read from the tail alone: a page <page> is the page's own conversation, a block <page>/<block>, or its comments <page>/<block>/comments, the page's [block:<block>] part, a page in a language <page>/in/<language> the translation's own; null for a version, a run or any other tail. It says nothing of whether the page or the block is there.", example = crate::examples::link_place)]
     LinkPlace { tail: Vec<String> } = 36,
     #[ask(Reply::Presence(Option<Open<crate::Presence>>))]
     #[tool_query(description = "The live room where the people on a page now say which block they are on, and whether account lets the others see its own; null for a page that is missing, removed or in a personal folder, which shows nobody. Who is there is in the room's live tracks and never on chain.", example = crate::examples::presence)]
@@ -741,6 +751,22 @@ pub enum Query {
     #[ask(Reply::RemovedBy(Option<AccountNumber>))]
     #[tool_query(description = "The account that removed page and alone may bring it back (bring_back); null for a page that stands and for a number no page has. What a reader asks whose page has gone, to know whether it was their own doing: Removed lists every page an account removed. A page removed in a personal folder is its owner's to ask about.", example = crate::examples::removed_by)]
     RemovedBy { page: PageId } = 47,
+    #[ask(Reply::ToTranslate(crate::ToTranslate))]
+    #[tool_query(description = "What of a page is yet to be put into a language, for whoever does it with translate: the next blocks in the order they stand, some 12,000 bytes of them, each with its kind, its words as markdown, the of to send back with them, and, where it was put into the language before its words changed, how it read there (before), so that only what changed has to. left counts all that are left, those answered with them: ask again until it is 0. Blocks that read the same in every language, such as code, pictures and bare numbers, are not among them.", example = crate::examples::to_translate)]
+    ToTranslate { page: PageId, language: String } = 48,
+    #[ask(Reply::Translated(PageRows<TranslatedBlock>))]
+    #[tool_query(description = "A page in another language: each block that was put into it, by number, with who did it and its words there, their marks over UTF-8 bytes of them. words is null where the block's own words changed since, so show those; of names the words the block has now, to send with better ones by translate. blocks has the page itself, where each block stands and what it is, and every block that is not named here reads as it does there. Nobody is asked for anything by this: ask_translation does that.", example = crate::examples::translated)]
+    Translated {
+        page: PageId,
+        language: String,
+        list: PageRequest,
+    } = 49,
+    #[ask(Reply::Translations(PageRows<PageLanguage>))]
+    #[tool_query(description = "The languages a page was put into or is being put into: for each, how many blocks are left (0: it reads whole as the page stands now, more: the page changed since or nobody finished), when it last was whole, in milliseconds and null for never, and the agent asked for it last, by whom and when.", example = crate::examples::translations)]
+    Translations { page: PageId, list: PageRequest } = 50,
+    #[ask(Reply::LinkStandings(::store::standings::Standings))]
+    #[tool_query(description = "How what a link names stands: a page in a language, [page, in, language], is under way from the time an agent was asked for it until nothing is left to put into the language, and over then. Null for a language nobody asked for and for any other link into pages, since a page is never finished.", example = crate::examples::link_standings)]
+    LinkStandings(::store::standings::LinkStandings) = 51,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -783,6 +809,10 @@ pub enum Reply {
     LinkThings(::store::things::Things) = 39,
     LinksListed(::store::things::Listed) = 40,
     RemovedBy(Option<AccountNumber>) = 41,
+    ToTranslate(ToTranslate) = 42,
+    Translated(PageRows<TranslatedBlock>) = 43,
+    Translations(PageRows<PageLanguage>) = 44,
+    LinkStandings(::store::standings::Standings) = 45,
 }
 
 #[test]
@@ -817,6 +847,8 @@ fn op_variants_only_append() {
             "CarryOn",
             "Reword",
             "BringBack",
+            "AskTranslation",
+            "Translate",
         ]
     );
 }
@@ -891,7 +923,11 @@ fn query_variants_only_append() {
             "-",
             "LinkThings",
             "LinksListed",
-            "RemovedBy"
+            "RemovedBy",
+            "ToTranslate",
+            "Translated",
+            "Translations",
+            "LinkStandings"
         ]
     );
 }
@@ -942,7 +978,11 @@ fn reply_variants_only_append() {
             "-",
             "LinkThings",
             "LinksListed",
-            "RemovedBy"
+            "RemovedBy",
+            "ToTranslate",
+            "Translated",
+            "Translations",
+            "LinkStandings"
         ]
     );
 }

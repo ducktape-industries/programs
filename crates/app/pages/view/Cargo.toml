@@ -65,6 +65,8 @@ sentences = { path = "../../../sdk/sentences" }
 calls-trait = { path = "../../../traits/calls" }
 chat = { path = "../../chat" }
 pages = { path = ".." }
+# the one way a language's tag is written, which languages.tsv has to keep to
+language = { path = "../../../lib/text/language", features = ["known"] }
 # the secret in a link, the web page the network names to open it, and the votes that open one on a closed
 # network
 base64.workspace = true

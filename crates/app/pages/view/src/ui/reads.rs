@@ -141,7 +141,7 @@ struct Look {
     wide: bool,
     ladder: Ladder,
     me: Option<u64>,
-    only_reads: bool,
+    only_shows: bool,
     chain: String,
 }
 
@@ -155,6 +155,7 @@ pub(super) struct Reads {
     marks: Rc<Marks>,
     faces: Faces,
     changed: Rc<Changed>,
+    behind: Rc<BTreeSet<BlockId>>,
     edits: BTreeMap<BlockId, Edited>,
     said: BTreeMap<BlockId, Said>,
     done: Option<Done>,
@@ -205,7 +206,7 @@ impl Reads {
                 wide: view.wide,
                 ladder: k.ladder,
                 me: view.me,
-                only_reads: view.only_reads(),
+                only_shows: view.only_shows(),
                 chain: view.chain.clone(),
             },
             margins_hold_faces: k.margins_hold_faces,
@@ -214,6 +215,7 @@ impl Reads {
             marks: Rc::clone(marks),
             faces: view.faces().clone(),
             changed: Rc::clone(&open.history.changed),
+            behind: open.language.behind().cloned().unwrap_or_default(),
             edits: told.map_or_else(BTreeMap::new, |fresh| fresh.edits.clone()),
             said: told.map_or_else(BTreeMap::new, |fresh| fresh.said.clone()),
             done: title.and_then(|title| view.done_of(title, k)),
@@ -313,6 +315,7 @@ impl Reads {
         if !Rc::ptr_eq(&was.changed, &self.changed) {
             lines.at(apart(&was.changed, &self.changed));
         }
+        lines.at(was.behind.symmetric_difference(&self.behind).copied());
         lines.at(apart(&was.edits, &self.edits));
         lines.at(apart(&was.said, &self.said));
         if (was.done != self.done) || (was.days != self.days) {

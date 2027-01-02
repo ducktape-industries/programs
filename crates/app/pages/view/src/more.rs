@@ -17,6 +17,7 @@ pub(crate) const DAY_ITEM: &str = "pages-more-menu/day";
 pub(crate) const HISTORY_ITEM: &str = "pages-more-menu/history";
 pub(crate) const REMOVE_ITEM: &str = "pages-more-menu/remove";
 pub(crate) const OUTSIDE: &str = "pages-outside";
+pub(crate) const OUTSIDE_GLYPH: &str = "link";
 pub(crate) const SHEET: &str = "pages-more-sheet";
 
 /// The ⋯ menu while open: where it hangs once its button said, and the item the keys are on.
@@ -88,7 +89,7 @@ impl Pages {
     }
 
     pub(crate) fn copy_markdown_from(&mut self, control: &'static str, cx: &mut Context<Self>) {
-        if let Some(doc) = &self.doc {
+        if let Some(doc) = self.on_paper() {
             let markdown = doc.markdown();
             design::copies(markdown, control, |view| &mut view.open_page.answers, cx);
         }

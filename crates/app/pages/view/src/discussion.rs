@@ -522,6 +522,9 @@ impl Pages {
         if let Some(doc) = &mut self.doc {
             doc.unfold_to(block);
         }
+        if let Some(paper) = self.open_page.language.paper() {
+            paper.unfold_to(block);
+        }
         self.open_page.reveals += 1;
         self.open_page.reveal = Some((block, self.open_page.reveals));
         self.turn_to(block);
@@ -560,7 +563,7 @@ impl Pages {
     }
 
     fn line_of(&self, block: BlockId) -> Option<Line> {
-        self.doc.as_ref()?.line_of(block)
+        self.on_paper()?.line_of(block)
     }
 
     pub(crate) fn people(&self) -> Vec<MentionChoice> {

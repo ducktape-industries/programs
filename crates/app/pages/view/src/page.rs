@@ -117,6 +117,8 @@ impl Pages {
             return self.visits.leads_nowhere(route, cx);
         };
         let returned = None;
+        let tail: Vec<&str> = route.trim_matches('/').split('/').collect();
+        self.opens_in_the_language_of(&tail, cx);
         self.routed = Some(target);
         self.card = Default::default();
         self.reach(Landing { target, returned }, cx);
@@ -159,7 +161,7 @@ impl Pages {
         self.visits.settle(self.where_it_stands(), cx);
         let page = self.page_stood_at();
         let title = match &self.doc {
-            Some(doc) => Some(doc.called()),
+            Some(doc) => Some(self.on_paper().unwrap_or(doc).called()),
             None if self.was_opened_to_make_a_page => Some(words::UNTITLED.to_owned()),
             None => self.listed_title(),
         };
@@ -169,7 +171,7 @@ impl Pages {
 
     pub(crate) fn settle_labels(&mut self, cx: &mut Context<Self>) {
         let mut links: Vec<String> = Vec::new();
-        if let Some(doc) = &self.doc {
+        if let Some(doc) = self.on_paper() {
             let links_of = doc.drawn().into_iter().flat_map(Row::links);
             links.extend(links_of.cloned());
         } else {
@@ -565,6 +567,7 @@ mod tests {
     mod history;
     mod in_place;
     mod korean;
+    mod languages;
     mod left;
     mod long;
     mod marks;

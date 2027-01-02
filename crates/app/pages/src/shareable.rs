@@ -11,11 +11,11 @@ use personal_trait::keeping::Keeper;
 use shareable_trait::{File, PART, Part, Shareable, Shown};
 
 use crate::markdown::{Node, bare_links, is_list, write};
+use crate::rules::Beneath;
 use crate::state::{BLOCKS, KEEPERS};
 use crate::text::{apply, carry_marks};
 use crate::{
-    BlockId, Kind, Marked, Page, PageBlock, PageId, Pages, Splice, Style, TITLE, called, notes,
-    rules,
+    BlockId, Kind, Marked, Page, PageBlock, PageId, Pages, Splice, Style, called, notes, rules,
 };
 
 const PAGE: &str = "page";
@@ -139,22 +139,12 @@ struct Drawing<'a> {
 
 impl<'a> Drawing<'a> {
     fn of(ctx: &'a QueryCtx, page: PageId) -> Result<Drawing<'a>, Error> {
-        let mut title = None;
-        let mut beneath: BTreeMap<_, Vec<PageBlock>> = BTreeMap::new();
-        for (_, block) in BLOCKS.scan(ctx, BLOCKS.prefix_of(&page))? {
-            match block.id {
-                TITLE => title = Some(block),
-                _ => beneath.entry(block.parent).or_default().push(block),
-            }
-        }
-        for siblings in beneath.values_mut() {
-            siblings.sort_by(|a, b| a.pos.cmp(&b.pos));
-        }
+        let Beneath { title, each } = rules::beneath(ctx, page)?;
         Ok(Drawing {
             ctx,
             files: files_shown(ctx)?,
             title,
-            beneath,
+            beneath: each,
             pictures: Vec::new(),
             names: BTreeMap::new(),
         })

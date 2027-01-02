@@ -115,6 +115,65 @@ pub(crate) const COPY_CODE: Words = crate::sentences::copy_code;
 pub(crate) const MORE_ACTIONS: Words = crate::sentences::more_actions;
 pub(crate) const PAGE_ACTIONS: Words = crate::sentences::page_actions;
 
+pub(crate) const LANGUAGES: Words = crate::sentences::read_in_another_language;
+pub(crate) const LANGUAGE_NAMES: Words = crate::sentences::language_names;
+pub(crate) const SEARCH_LANGUAGES: Words = crate::sentences::search_languages;
+pub(crate) const ORIGINAL: Words = crate::sentences::original;
+pub(crate) const AVAILABLE: Words = crate::sentences::language_available;
+pub(crate) const ROTTEN: Words = crate::sentences::language_rotten;
+pub(crate) const SHOW_ORIGINAL: Words = crate::sentences::show_original;
+pub(crate) const TRANSLATE_IT: Words = crate::sentences::translate_it;
+pub(crate) const ASK_AGAIN: Words = crate::sentences::ask_again_to_translate;
+pub(crate) const TO_EDIT_SHOW_ORIGINAL: Words = crate::sentences::to_edit_show_original;
+pub(crate) const NO_AGENT_TO_TRANSLATE: Words = crate::sentences::no_agent_to_translate;
+pub(crate) const NOTHING_TO_TRANSLATE: Words = crate::sentences::nothing_to_translate;
+
+pub(crate) fn asking_to_translate(language: &str) -> String {
+    say!(asking_to_translate_into, language)
+}
+
+pub(crate) fn was_asked_to_translate(agent: &str, language: &str) -> String {
+    say!(was_asked_to_translate_into, agent, language)
+}
+
+pub(crate) fn is_translating(agent: &str, language: &str) -> String {
+    say!(is_translating_into, agent, language)
+}
+
+pub(crate) fn goes_on_translating(agent: &str, time: Option<&str>) -> String {
+    match time {
+        Some(time) => say!(goes_on_translating_at, agent, time),
+        None => say!(goes_on_translating_once_there_is_room, agent),
+    }
+}
+
+pub(crate) fn goes_on_translating_later(agent: &str) -> String {
+    say!(goes_on_translating_later, agent)
+}
+
+pub(crate) fn stopped_translating(agent: &str) -> String {
+    say!(stopped_translating, agent)
+}
+
+pub(crate) fn translated_by(language: &str, names: &str, is_short: bool) -> String {
+    match is_short {
+        true => say!(language_by, language, names),
+        false => say!(language_translated_by, language, names),
+    }
+}
+
+pub(crate) fn parts_translated(done: u64, of: u64) -> String {
+    say!(parts_translated, done, of)
+}
+
+pub(crate) fn parts_changed_since(count: u64) -> String {
+    say!(parts_changed_since, count)
+}
+
+pub(crate) fn not_in_language_yet(language: &str) -> String {
+    say!(not_in_language_yet, language)
+}
+
 pub(crate) const WIDE: Words = crate::sentences::wide_page;
 pub(crate) const DELETE_PAGE: Words = crate::sentences::delete_page;
 pub(crate) const DELETE_ASK: Words = crate::sentences::delete_this_page_you_can;

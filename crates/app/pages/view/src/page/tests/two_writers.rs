@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 
 use pages::{BlockEdit, BlockId, Kind, Op, PageRequest, Splice, Style};
-use program::{Env, MockHost, Program};
+use program::{Env, MockHost, Program, Sibling};
 use view::methods::{ClipboardFiles, HostWidget, Pasted};
 use view::wire::{Node, WidgetCommand};
 
@@ -71,10 +71,31 @@ impl Net {
         )
     }
 
+    pub(super) fn seats(&self, role: &str, program: Sibling) {
+        self.0
+            .borrow_mut()
+            .siblings
+            .insert(role.to_owned(), program);
+    }
+
+    pub(super) fn a_block_later(&self) {
+        self.1.set(self.1.get() + 1);
+    }
+
     fn env(&self, by: u64) -> Env {
+        let env = MockHost::env(pages::PROGRAM).signed([by as u8; 32], Some(by));
+        let beside = self.0.borrow();
+        let seated = beside
+            .siblings
+            .keys()
+            .map(|role| (role.clone(), role.clone()));
+        let filled = env.roles.iter();
+        let filled = filled.map(|(role, program)| (role.to_owned(), program.clone()));
         Env {
             height: self.1.get(),
-            ..MockHost::env(pages::PROGRAM).signed([by as u8; 32], Some(by))
+            time: self.1.get(),
+            roles: filled.chain(seated).collect(),
+            ..env
         }
     }
 

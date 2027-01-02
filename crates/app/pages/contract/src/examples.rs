@@ -1,6 +1,9 @@
 //! A working value of each pages op and query, as `#[tool_op]` and `#[tool_query]` name them:
 //! what an agent edits rather than build one from the schema.
-use crate::{BlockEdit, Marked, Op, PageId, PageRequest, Place, Query, Rewording, Style};
+use crate::{
+    BlockEdit, Marked, Op, PageId, PageRequest, Place, Query, Rewording, Style, TranslatedPart,
+    translation_path,
+};
 
 const PAGE: PageId = 190_412_077_315;
 
@@ -383,6 +386,72 @@ pub(crate) fn link_things() -> Query {
 
 pub(crate) fn links_listed() -> Query {
     Query::LinksListed(::store::things::LinksListed {
+        page: PageRequest::first(20),
+    })
+}
+
+fn japanese() -> String {
+    "ja".to_owned()
+}
+
+pub(crate) fn ask_translation() -> Op {
+    Op::AskTranslation {
+        page: PAGE,
+        language: japanese(),
+    }
+}
+
+pub(crate) fn translate() -> Op {
+    Op::Translate {
+        page: PAGE,
+        language: japanese(),
+        parts: vec![
+            TranslatedPart {
+                block: 0,
+                of: "5d0f8c1e".into(),
+                text: Some("ケーキの届け方".into()),
+            },
+            TranslatedPart {
+                block: 1,
+                of: "a34be207".into(),
+                text: Some(
+                    "**15時**までのご注文は[翌朝](https://example.org/van)お届けします。".into(),
+                ),
+            },
+            TranslatedPart {
+                block: 2,
+                of: "0c97d1aa".into(),
+                text: None,
+            },
+        ],
+    }
+}
+
+pub(crate) fn to_translate() -> Query {
+    Query::ToTranslate {
+        page: PAGE,
+        language: japanese(),
+    }
+}
+
+pub(crate) fn translated() -> Query {
+    Query::Translated {
+        page: PAGE,
+        language: japanese(),
+        list: PageRequest::first(100),
+    }
+}
+
+pub(crate) fn translations() -> Query {
+    Query::Translations {
+        page: PAGE,
+        list: PageRequest::first(20),
+    }
+}
+
+pub(crate) fn link_standings() -> Query {
+    Query::LinkStandings(::store::standings::LinkStandings {
+        paths: vec![translation_path(PAGE, "ja")],
         page: PageRequest::first(20),
     })
 }

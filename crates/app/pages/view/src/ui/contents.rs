@@ -63,7 +63,7 @@ fn at(slot: Slot) -> &'static str {
 }
 
 fn drawn(view: &Pages, cx: Cx, k: &Kit) -> (AnyElement, Option<AnyElement>) {
-    let doc = view.doc.as_ref();
+    let doc = view.on_paper();
     let entries = Rc::clone(&view.open_page.headings);
     let read = doc.and_then(|doc| {
         let laid = doc.laid();

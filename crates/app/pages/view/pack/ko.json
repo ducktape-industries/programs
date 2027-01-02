@@ -27,9 +27,17 @@
     "{are_none}. A page shows PNG, JPEG, GIF, WebP and BMP.",
     "{are_none}. PNG, JPEG, GIF, WebP, BMP 이미지만 표시할 수 있습니다."
   ],
+  "ask_again_to_translate": [
+    "Ask again",
+    "다시 부탁하기"
+  ],
   "ask_or_say_something": [
     "Ask or say something about this page",
     "이 페이지에 대해 묻거나 말해 보세요"
+  ],
+  "asking_to_translate_into": [
+    "Asking an agent to translate this into {language}",
+    "에이전트에게 {language} 번역을 부탁하고 있습니다"
   ],
   "at_in_parent": [
     "{at}, in {parent}",
@@ -211,6 +219,18 @@
     "Freeze as v{n}",
     "버전 저장: v{n}"
   ],
+  "goes_on_translating_at": [
+    "{agent} goes on at {time}, when its AI account has room again",
+    "AI 계정이 사용 한도에 닿아 {agent, particle, 이/가} {time}에 이어서 번역합니다"
+  ],
+  "goes_on_translating_later": [
+    "{agent} is waiting for something and goes on by itself",
+    "{agent, particle, 이/가} 다른 일을 기다리고 있고, 끝나면 이어서 번역합니다"
+  ],
+  "goes_on_translating_once_there_is_room": [
+    "{agent} goes on once an AI account can answer again",
+    "AI 계정이 다시 답할 수 있게 되면 {agent, particle, 이/가} 이어서 번역합니다"
+  ],
   "head_of_column_column": [
     "Head of column {column}",
     "{column}열 머리글"
@@ -251,6 +271,10 @@
     "In your own words",
     "요청 내용 직접 쓰기"
   ],
+  "is_translating_into": [
+    "{agent} is translating this into {language}",
+    "{agent, particle, 이/가} {language}로 번역하고 있습니다"
+  ],
   "it_was_deleted_or_its": [
     "It was deleted, or its link is wrong.",
     "페이지가 지워졌거나 링크가 잘못됐습니다."
@@ -258,6 +282,10 @@
   "italic": [
     "Italic",
     "기울임"
+  ],
+  "items_under_title": [
+    "Items under {title}",
+    "{title} 아래 항목"
   ],
   "keep_this_page_as_board": [
     "Keep this page as the board for our next release: what is left to do, who has it and what is stuck, as lists that read the workspace live where they can, then a checklist I can tick and a draft of the release notes. Keep it current as work lands. Ask me here which release it is.",
@@ -282,6 +310,26 @@
   "keep_what_you_write_here": [
     "keep what you write here",
     "여기에 쓰는 내용을 저장하려면"
+  ],
+  "language_available": [
+    "Available",
+    "번역 있음"
+  ],
+  "language_by": [
+    "{language}, by {names}",
+    "{language}, {names} 번역"
+  ],
+  "language_names": [
+    "ar Arabic, bn Bengali, bg Bulgarian, zh-Hans Chinese (Simplified), zh-Hant Chinese (Traditional), hr Croatian, cs Czech, da Danish, nl Dutch, en English, et Estonian, fil Filipino, fi Finnish, fr French, de German, el Greek, he Hebrew, hi Hindi, hu Hungarian, id Indonesian, it Italian, ja Japanese, ko Korean, lv Latvian, lt Lithuanian, ms Malay, mn Mongolian, nb Norwegian, fa Persian, pl Polish, pt-BR Portuguese (Brazil), pt-PT Portuguese (Portugal), ro Romanian, ru Russian, sr Serbian, sk Slovak, sl Slovenian, es Spanish, sw Swahili, sv Swedish, ta Tamil, th Thai, tr Turkish, uk Ukrainian, ur Urdu, vi Vietnamese",
+    "ar 아랍어, bn 벵골어, bg 불가리아어, zh-Hans 중국어(간체), zh-Hant 중국어(번체), hr 크로아티아어, cs 체코어, da 덴마크어, nl 네덜란드어, en 영어, et 에스토니아어, fil 필리핀어, fi 핀란드어, fr 프랑스어, de 독일어, el 그리스어, he 히브리어, hi 힌디어, hu 헝가리어, id 인도네시아어, it 이탈리아어, ja 일본어, ko 한국어, lv 라트비아어, lt 리투아니아어, ms 말레이어, mn 몽골어, nb 노르웨이어, fa 페르시아어, pl 폴란드어, pt-BR 포르투갈어(브라질), pt-PT 포르투갈어(포르투갈), ro 루마니아어, ru 러시아어, sr 세르비아어, sk 슬로바키아어, sl 슬로베니아어, es 스페인어, sw 스와힐리어, sv 스웨덴어, ta 타밀어, th 태국어, tr 튀르키예어, uk 우크라이나어, ur 우르두어, vi 베트남어"
+  ],
+  "language_rotten": [
+    "Rotten",
+    "원문이 바뀜"
+  ],
+  "language_translated_by": [
+    "{language}, translated by {names}",
+    "{language}, {names} 번역"
   ],
   "last_edit_never_reached_network": [
     "The last edit never reached the workspace",
@@ -403,6 +451,10 @@
     "New page in {place}",
     "{place}에 새 페이지"
   ],
+  "no_agent_to_translate": [
+    "No agent answers you here, so nobody can translate this page yet",
+    "여기에는 답해 줄 에이전트가 없어서 아직 이 페이지를 번역할 수 없습니다"
+  ],
   "no_edits_yet": [
     "No edits yet",
     "아직 수정 기록이 없습니다"
@@ -419,6 +471,10 @@
     "No picture here yet",
     "아직 이미지가 없습니다"
   ],
+  "not_in_language_yet": [
+    "This page isn't in {language} yet",
+    "이 페이지는 아직 {language} 번역이 없습니다"
+  ],
   "nothing_has_changed_since_version": [
     "Nothing has changed since {version}",
     "{version} 이후 변경 사항이 없습니다"
@@ -434,6 +490,10 @@
   "nothing_still_on_page_has": [
     "Nothing still on the page has changed since {version}",
     "현재 페이지에 남은 내용은 {version} 이후 변경되지 않았습니다"
+  ],
+  "nothing_to_translate": [
+    "There is nothing here to translate",
+    "번역할 글이 없습니다"
   ],
   "numbered_list": [
     "Numbered list",
@@ -463,6 +523,10 @@
     "Or ask {agent} to write it",
     "{agent}에게 페이지 작성을 요청해 보세요"
   ],
+  "original": [
+    "Original",
+    "원문"
+  ],
   "page": [
     "Page",
     "페이지"
@@ -483,9 +547,13 @@
     "Pages to link",
     "연결할 페이지"
   ],
-  "items_under_title": [
-    "Items under {title}",
-    "{title} 아래 항목"
+  "parts_changed_since": [
+    "{count, plural, one {# part changed since} other {# parts changed since}}",
+    "이후 {count}곳이 바뀌었습니다"
+  ],
+  "parts_translated": [
+    "{done} of {of} done",
+    "{of}개 중 {done}개 완료"
   ],
   "people": [
     "People",
@@ -498,6 +566,10 @@
   "quote": [
     "Quote",
     "인용"
+  ],
+  "read_in_another_language": [
+    "Read in another language",
+    "다른 언어로 읽기"
   ],
   "reading_page": [
     "Reading the page",
@@ -567,6 +639,10 @@
     "Scroll the table sideways",
     "표를 옆으로 스크롤"
   ],
+  "search_languages": [
+    "Search languages",
+    "언어 검색"
+  ],
   "search_pages": [
     "Search pages",
     "페이지 검색"
@@ -583,6 +659,10 @@
     "Show more pages",
     "페이지 더 보기"
   ],
+  "show_original": [
+    "Show original",
+    "원문 보기"
+  ],
   "show_others_where_i_am": [
     "Show others where I am",
     "내가 보는 부분 표시하기"
@@ -598,6 +678,10 @@
   "someone_changed_same_words_before": [
     "Someone changed the same words before it was known whether yours were saved, so look first",
     "저장 여부를 확인하기 전에 다른 사람이 같은 부분을 수정했습니다. 먼저 변경 사항을 확인하세요."
+  ],
+  "stopped_translating": [
+    "{agent} stopped",
+    "{agent, particle, 이/가} 번역을 멈췄습니다"
   ],
   "strikethrough": [
     "Strikethrough",
@@ -659,9 +743,17 @@
     "To-do",
     "할 일"
   ],
+  "to_edit_show_original": [
+    "To edit, show the original",
+    "고치려면 원문을 보세요"
+  ],
   "toggle": [
     "Toggle",
     "토글"
+  ],
+  "translate_it": [
+    "Translate it",
+    "번역하기"
   ],
   "try_again": [
     "Try again",
@@ -702,6 +794,10 @@
   "view_n": [
     "View {n}",
     "{n} 보기"
+  ],
+  "was_asked_to_translate_into": [
+    "{agent} was asked to translate this into {language}",
+    "{agent}에게 {language} 번역을 부탁했습니다"
   ],
   "weekly_review": [
     "Weekly review",

@@ -19,6 +19,7 @@ pub(crate) mod follows;
 mod fresh;
 mod here;
 pub(crate) mod history;
+mod languages;
 mod light;
 mod linking;
 mod offer;
@@ -133,6 +134,7 @@ pub(crate) fn render(view: &Pages, ladder: design::Ladder, cx: Cx) -> AnyElement
         .flex_col()
         .child(header(view, cx, k))
         .children(removing(view, cx, k))
+        .children(languages::line(view, cx, k))
         .children(view.outside_line(cx, k))
         .children(view.call_line(cx, k))
         .children(nobody(view, cx, k))
@@ -280,7 +282,7 @@ fn header(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
             false => header.into_any_element(),
         };
     };
-    let title = doc.called();
+    let title = view.on_paper().unwrap_or(doc).called();
     let state = doc.saving.said().to_owned();
     let history = cx.listener(|view: &mut Pages, event: &ClickEvent, window, cx| {
         view.show_history(cx);
@@ -314,7 +316,7 @@ fn header(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
         let shows = cx.listener(|view: &mut Pages, _: &ClickEvent, _, cx| view.show_its_links(cx));
         action(
             more::OUTSIDE,
-            shareable_view::ui::GLYPH,
+            more::OUTSIDE_GLYPH,
             shareable_view::ui::CALLED,
             view.shows_its_links(),
             shows,
@@ -344,6 +346,9 @@ fn header(view: &Pages, cx: Cx, k: &Kit) -> AnyElement {
             k,
         ))
         .action(talk_line::button(view, k, discussion).opened(view.side == Side::Discussion))
+        .when_some(languages::button(view, cx, k), |head, globe| {
+            head.action(globe)
+        })
         .when_some(outside, |head, outside| head.action(outside))
         .when_some(removable, |head, removable| head.action(removable))
         .action(more_button(view, cx, k))

@@ -11,6 +11,7 @@ use crate::{Cx, Files, Kit};
 /// The kind files knows a file by where it shows one outside.
 const FILE: &str = "file";
 const BUTTON: &str = "files/outside";
+const GLYPH: &str = "link";
 
 impl Shares for Files {
     fn links(&mut self) -> &mut OpenLinks {
@@ -108,5 +109,5 @@ pub(crate) fn row(view: &Files, path: &str, cx: Cx, k: &Kit) -> Option<AnyElemen
         shareable_view::open(view, cx);
     });
     let row = design::sheet_row(BUTTON, ui::CALLED, &k.ladder, &k.theme, shows);
-    Some(row.icon(ui::GLYPH).into_any_element())
+    Some(row.icon(GLYPH).into_any_element())
 }

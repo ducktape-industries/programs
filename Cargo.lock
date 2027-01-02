@@ -10808,6 +10808,7 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "access-role",
+ "agents-trait",
  "attribution",
  "borsh",
  "conformance",
@@ -10821,6 +10822,7 @@ dependencies = [
  "hierarchy-trait",
  "identity-role",
  "json-render-spec",
+ "language",
  "messaging-trait",
  "moves",
  "notifications-trait",
@@ -10907,6 +10909,7 @@ dependencies = [
  "hierarchy-trait",
  "identity-role",
  "json-render-spec",
+ "language",
  "link-offers",
  "markdown",
  "mention-view",

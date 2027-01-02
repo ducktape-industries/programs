@@ -675,7 +675,7 @@ impl Pages {
     }
 
     pub(crate) fn copy_selected(&mut self, cx: &mut Context<Self>) {
-        let Some(doc) = &self.doc else { return };
+        let Some(doc) = self.on_paper() else { return };
         if self.open_page.selected.is_empty() {
             return;
         }
@@ -694,7 +694,7 @@ impl Pages {
     }
 
     pub(crate) fn copy_code(&mut self, id: u64, cx: &mut Context<Self>) {
-        let row = self.doc.as_ref().and_then(|doc| doc.row(id));
+        let row = self.on_paper().and_then(|doc| doc.row(id));
         let Some(code) = row.map(|row| row.block.inline.text.clone()) else {
             return;
         };
@@ -746,7 +746,7 @@ impl Pages {
         let Some(head) = self.open_page.selected.head() else {
             return;
         };
-        let line = (self.doc.as_ref()).and_then(|doc| doc.line_of(head));
+        let line = self.on_paper().and_then(|doc| doc.line_of(head));
         self.open_page.reveal = None;
         if let Some(line) = line {
             self.open_page.listed.aim(line);
@@ -754,7 +754,7 @@ impl Pages {
     }
 
     pub(crate) fn block_called(&self, id: u64) -> String {
-        let row = self.doc.as_ref().and_then(|doc| doc.row(id));
+        let row = self.on_paper().and_then(|doc| doc.row(id));
         let Some(row) = row else {
             return self.called_in_its_table(id).unwrap_or_default();
         };
@@ -769,7 +769,7 @@ impl Pages {
     }
 
     fn called_in_its_table(&self, block: u64) -> Option<String> {
-        let doc = self.doc.as_ref()?;
+        let doc = self.on_paper()?;
         let (table, line) = page_lines::drawn_at(doc.around(block), block)?;
         let table = doc.row(table)?;
         let Some(column) = table.column_of(block) else {
@@ -789,7 +789,7 @@ impl Pages {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(doc) = &self.doc else { return };
+        let Some(doc) = self.on_paper() else { return };
         let next = match self.open_page.selected.head() {
             Some(head) => doc.beside(head, down),
             None => {
@@ -804,7 +804,7 @@ impl Pages {
     }
 
     fn select_by_keys(&mut self, from: u64, to: u64, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(doc) = &self.doc else { return };
+        let Some(doc) = self.on_paper() else { return };
         let stretch = Selection::new(from, to, doc.stretch(from, to)).by_keys();
         self.selects(stretch, window, cx);
         self.aim_at_selected();
@@ -812,7 +812,7 @@ impl Pages {
     }
 
     pub(crate) fn enter_selected(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(doc) = &self.doc else { return };
+        let Some(doc) = self.on_paper() else { return };
         let Some(row) = (self.open_page.selected.head()).and_then(|head| doc.row(head)) else {
             return;
         };
@@ -828,7 +828,7 @@ impl Pages {
     }
 
     pub(crate) fn select_more(&mut self, down: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(doc) = &self.doc else { return };
+        let Some(doc) = self.on_paper() else { return };
         let (Some(anchor), Some(head)) = (
             self.open_page.selected.anchor(),
             self.open_page.selected.head(),
@@ -905,7 +905,7 @@ impl Pages {
     }
 
     fn select_span(&mut self, from: u64, to: u64, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(doc) = &self.doc else { return };
+        let Some(doc) = self.on_paper() else { return };
         let span = Selection::new(from, to, doc.stretch(from, to));
         self.selects(span, window, cx);
     }
@@ -928,6 +928,9 @@ impl Pages {
     pub(crate) fn toggle(&mut self, id: u64, cx: &mut Context<Self>) {
         if let Some(doc) = &mut self.doc {
             doc.toggle(id);
+        }
+        if let Some(paper) = self.open_page.language.paper() {
+            paper.toggle(id);
         }
         self.forget_undrawn();
         self.open_page.folding = Some(id);
@@ -1069,7 +1072,12 @@ impl Pages {
         let is_the_page_shown = self.shown_page() == Some(target.page());
         let shows_one_page_at_a_time = cx.touch();
         match is_of_this_network & (is_the_page_shown | shows_one_page_at_a_time) {
-            true => self.go(target, cx),
+            true => {
+                let tail = tail_of(&url);
+                let tail: Vec<&str> = tail.iter().map(String::as_str).collect();
+                self.opens_in_the_language_of(&tail, cx);
+                self.go(target, cx)
+            }
             false => cx.host().open_link_beside(&url),
         }
     }
@@ -1207,6 +1215,9 @@ pub(crate) fn target_of(tail: &[&str]) -> Option<Target> {
         )),
         [page, "run", run] => Some(Target::Run(ducklink::number(page)?, ducklink::number(run)?)),
         [page, shareable_view::SHEET] => Some(Target::Outside(ducklink::number(page)?)),
+        [page, between, _] if *between == pages_contract::IN => {
+            Some(Target::Page(ducklink::number(page)?))
+        }
         [page, block, comments] if *comments == pages_contract::discussed::COMMENTS => Some(
             Target::Comments(ducklink::number(page)?, ducklink::number(block)?),
         ),
@@ -1216,6 +1227,12 @@ pub(crate) fn target_of(tail: &[&str]) -> Option<Target> {
         )),
         _ => None,
     }
+}
+
+fn tail_of(url: &str) -> Vec<String> {
+    let link = ducklink::Link::parse(url).into_iter();
+    let tail = link.flat_map(|link| link.tail);
+    tail.map(|part| part.as_str().to_owned()).collect()
 }
 
 fn link_target(url: &str, renames: &Renames) -> Option<(ducklink::ChainId, Target)> {

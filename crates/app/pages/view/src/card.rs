@@ -47,7 +47,7 @@ impl Pages {
     /// Brings the card to the page as it stands, and at first to what its link names: the block, or the
     /// history a version or an edit is in, whose side is not kept for the code that takes the view over.
     pub(crate) fn settle_card(&mut self, cx: &mut Context<Self>) {
-        let Some(doc) = self.doc.as_ref().filter(|_| self.in_a_card) else {
+        let Some(doc) = self.on_paper().filter(|_| self.in_a_card) else {
             return;
         };
         let page = Rc::clone(&doc.sync.heard);

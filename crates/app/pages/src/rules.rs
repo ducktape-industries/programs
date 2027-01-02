@@ -1,6 +1,6 @@
 //! What each op checks and writes: who edits a page, each block edit carried over what landed
 //! since it was read, and the log and feed entry every edit leaves.
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ::program::{
     AccountNumber, Error, ExecCtx, QueryCtx, Range, already_exists, corrupt, invalid, not_found,
@@ -414,7 +414,11 @@ fn is_plain(kind: &Kind) -> bool {
     matches!(kind, Kind::Code { .. } | Kind::Raw)
 }
 
-fn read_as(ctx: &ExecCtx, kind: &Kind, words: &str) -> Result<(String, Vec<Marked>), Error> {
+pub(crate) fn read_as(
+    ctx: &ExecCtx,
+    kind: &Kind,
+    words: &str,
+) -> Result<(String, Vec<Marked>), Error> {
     if is_plain(kind) {
         return Ok((words.to_owned(), Vec::new()));
     }
@@ -1074,14 +1078,55 @@ pub(crate) fn link_label(ctx: &QueryCtx, path: &[String]) -> Result<Option<Strin
             .and(page.parse::<PageId>().ok()),
         _ => None,
     };
-    let Some(id) = named else {
+    let translation = crate::translations::named(path);
+    let Some(id) = named.or(translation.as_ref().map(|(page, _)| *page)) else {
         return Ok(None);
     };
     if live(ctx, id)?.is_none() {
         return Ok(None);
     }
-    let title = BLOCKS.get(ctx, &(id, TITLE))?.map(|title| title.text);
-    Ok(title.map(|title| crate::called(&title).to_owned()))
+    let Some(title) = BLOCKS.get(ctx, &(id, TITLE))? else {
+        return Ok(None);
+    };
+    let title = crate::called(&title.text);
+    Ok(Some(match translation {
+        Some((_, language)) => format!("{title} ({language})"),
+        None => title.to_owned(),
+    }))
+}
+
+/// A page's blocks by what they stand in, each among its siblings in the order they stand, and the title.
+pub(crate) struct Beneath {
+    pub title: Option<PageBlock>,
+    pub each: BTreeMap<Option<BlockId>, Vec<PageBlock>>,
+}
+
+pub(crate) fn beneath(ctx: &QueryCtx, page: PageId) -> Result<Beneath, Error> {
+    let mut title = None;
+    let mut each: BTreeMap<_, Vec<PageBlock>> = BTreeMap::new();
+    for (_, block) in BLOCKS.scan(ctx, BLOCKS.prefix_of(&page))? {
+        match block.id {
+            TITLE => title = Some(block),
+            _ => each.entry(block.parent).or_default().push(block),
+        }
+    }
+    for siblings in each.values_mut() {
+        siblings.sort_by(|a, b| a.pos.cmp(&b.pos));
+    }
+    Ok(Beneath { title, each })
+}
+
+pub(crate) fn in_order(ctx: &QueryCtx, page: PageId) -> Result<Vec<PageBlock>, Error> {
+    let Beneath { title, mut each } = beneath(ctx, page)?;
+    let mut read: Vec<PageBlock> = title.into_iter().collect();
+    let mut ahead = each.remove(&None).unwrap_or_default();
+    ahead.reverse();
+    while let Some(block) = ahead.pop() {
+        let inside = each.remove(&Some(block.id)).unwrap_or_default();
+        ahead.extend(inside.into_iter().rev());
+        read.push(block);
+    }
+    Ok(read)
 }
 
 pub(crate) fn blocks(

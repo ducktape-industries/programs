@@ -11,14 +11,17 @@ use resource_trait::{
 
 use notifier_trait::{Change, Words};
 
-use crate::state::{BLOCKS, PAGES};
+use crate::state::{BLOCKS, PAGES, TRANSLATIONS};
 
-use crate::{PageId, Place, rules};
+use crate::{PageId, Place, TRANSLATION, rules, translations};
 
 const EDIT: &str = "edit";
 const EDITED: &str = "Edited";
 
 pub(crate) fn link_place(tail: &[String]) -> Option<Address> {
+    if let Some((page, language)) = translations::named(tail) {
+        return Some(Address::of(translations::resource(page, &language)));
+    }
     let (page, block) = match tail {
         [page] => (page, None),
         [page, block] => (page, Some(block)),
@@ -57,8 +60,16 @@ pub(crate) fn tell_edited(ctx: &ExecCtx, page: PageId, by: AccountNumber, run: u
     messaging_trait::post(ctx, post);
 }
 
-pub(crate) fn retell(ctx: &ExecCtx, page: PageId) {
-    messaging_trait::changed(ctx, resource(page), News::Access);
+pub(crate) fn retell(ctx: &ExecCtx, page: PageId) -> Result<(), Error> {
+    access_changed(ctx, resource(page));
+    for ((_, language), _) in TRANSLATIONS.scan(ctx, TRANSLATIONS.prefix_of(&page))? {
+        access_changed(ctx, translations::resource(page, &language));
+    }
+    Ok(())
+}
+
+pub(crate) fn access_changed(ctx: &ExecCtx, of: Resource) {
+    messaging_trait::changed(ctx, of, News::Access);
 }
 
 pub(crate) fn follow(ctx: &ExecCtx, page: PageId, account: AccountNumber) {
@@ -73,7 +84,43 @@ fn page_of(kind: &str, id: &str) -> Option<PageId> {
     id.parse().ok()
 }
 
+fn translation_of(kind: &str, id: &str) -> Option<(PageId, String)> {
+    translations::named(&link_path(kind, id).filter(|_| kind == TRANSLATION)?)
+}
+
+fn access_to_a_translation(
+    ctx: &QueryCtx,
+    (page, language): (PageId, String),
+) -> Result<Option<Access>, Error> {
+    let page_access = access(ctx, PAGE, &page.to_string())?;
+    let row = TRANSLATIONS.get(ctx, &(page, language))?;
+    let Some((page_access, row)) = page_access.zip(row) else {
+        return Ok(None);
+    };
+    let is_everyones = page_access.readers == Readers::Anyone;
+    let page_stands = page_access.posting != Posting::Closed;
+    let posting = match row.is_under_way & is_everyones & page_stands {
+        true => Posting::Anyone,
+        false => Posting::Closed,
+    };
+    Ok(Some(Access {
+        readers: page_access.readers,
+        posting,
+        hearing: row.asked.map(|asked| Hearing {
+            owner: Some(asked.agent),
+            level: Level::All,
+        }),
+        apart: false,
+        threads: false,
+        tells_around: false,
+        rules: None,
+    }))
+}
+
 pub(crate) fn access(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Access>, Error> {
+    if let Some(translation) = translation_of(kind, id) {
+        return access_to_a_translation(ctx, translation);
+    }
     let Some(page) = page_of(kind, id) else {
         return Ok(None);
     };
@@ -129,7 +176,8 @@ pub(crate) fn label(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Label
     let Some(path) = link_path(kind, id) else {
         return Ok(None);
     };
-    let its_conversation_asks = match page_of(kind, id) {
+    let page = page_of(kind, id).or(translation_of(kind, id).map(|(page, _)| page));
+    let its_conversation_asks = match page {
         Some(page) => crate::kept::asked_by_its_conversation(ctx, page)?,
         None => false,
     };
@@ -172,6 +220,7 @@ fn link_path(kind: &str, id: &str) -> Option<Vec<String>> {
             let (page, n) = id.split_once(".v")?;
             vec![page, "v", n]
         }
+        TRANSLATION => id.split('/').collect(),
         _ => return None,
     };
     Some(parts.into_iter().map(str::to_owned).collect())
@@ -189,6 +238,9 @@ pub(crate) fn place_of(ctx: &QueryCtx, kind: &str, id: &str) -> Result<Option<Ad
     }
     if !crate::kept::asked_by_its_conversation(ctx, page)? {
         return Ok(None);
+    }
+    if let Some((page, language)) = translation_of(kind, id) {
+        return Ok(Some(Address::of(translations::resource(page, &language))));
     }
     if kind != BLOCK {
         return Ok(Some(Address::of(resource(page))));

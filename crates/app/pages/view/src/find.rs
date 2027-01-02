@@ -8,6 +8,7 @@ use view::wire::TextRange;
 use crate::block::Shape;
 use crate::doc::{Doc, Moved, Row};
 use crate::hand::field_id;
+use crate::languages::on_paper;
 use crate::{Cx, Pages};
 
 pub(crate) const FIELD: &str = "pages-find";
@@ -81,7 +82,8 @@ impl Pages {
 
     pub(crate) fn find_changed(&mut self, cx: Cx) {
         self.open_page.focus.lets_go();
-        let (Some(find), Some(doc)) = (self.open_page.find.as_mut(), self.doc.as_ref()) else {
+        let doc = on_paper(&self.doc, &self.open_page.language);
+        let (Some(find), Some(doc)) = (self.open_page.find.as_mut(), doc) else {
             return;
         };
         if find.retyped() {
@@ -104,7 +106,7 @@ impl Pages {
     pub(crate) fn line_block(&self, place: Place) -> u64 {
         let line = match place {
             Place::Cell(table, cell) => {
-                (self.doc.as_ref()).and_then(|doc| doc.row(table)?.line_holding(cell))
+                (self.on_paper()).and_then(|doc| doc.row(table)?.line_holding(cell))
             }
             Place::Block(_) => None,
         };
@@ -112,7 +114,8 @@ impl Pages {
     }
 
     pub(crate) fn find_again(&mut self, moved: &Moved) {
-        let (Some(find), Some(doc)) = (self.open_page.find.as_mut(), self.doc.as_ref()) else {
+        let doc = on_paper(&self.doc, &self.open_page.language);
+        let (Some(find), Some(doc)) = (self.open_page.find.as_mut(), doc) else {
             return;
         };
         if find.terms().is_empty() {

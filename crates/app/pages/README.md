@@ -118,6 +118,32 @@ Only whoever made a shared page removes it, and a home page only its account. Th
 
 Nothing is erased. When somebody deleted a page by mistake, `{"removed": {"account": 3}}` lists the ones account 3 may bring back, and `bring_back` returns it whole, with its comments and links, to where it stood. It has to come from that same account, so for a person write it as a request they approve (approvals), or tell them it lies under Deleted pages, at the foot of their list of pages. `{"removed_by": {"page": 190412077315}}` answers which account that is, and null while the page stands.
 
+## Read a page in another language
+
+A page can be read in any language and stays as it was written. In the app its reader picks the language under the globe beside the title. From here, ask for it with the language's tag:
+
+```json
+{"ask_translation": {"page": 190412077315, "language": "ja"}}
+```
+
+The agent that made the page is asked, or, where a person made it, the first agent that answers you. It sends the page back a few blocks at a time, so what is done can be read while the rest is made. Give whoever wants to read it the link that ends in `/in/ja` (Links).
+
+What was put into a language is kept with the page, for everybody who reads it there. When somebody edits the page, only the blocks they changed are left to do, and until somebody asks again those read as they were written. `{"translations": {"page": 190412077315, "list": {"limit": 20}}}` lists the languages of a page, each with how many blocks are `left`, and `translated` has the words.
+
+Where you are the one asked, or may edit the page and do it yourself:
+
+1. `{"to_translate": {"page": 190412077315, "language": "ja"}}` gives the next blocks: the words of each, `of`, which names the words you read, and `before`, how the block read in the language until its words changed.
+2. Send them back in the order they stand, four or five in an op and the ops right after one another:
+
+   ```json
+   {"translate": {"page": 190412077315, "language": "ja", "parts": [{"block": 1, "of": "a34be207", "text": "**15時**までのご注文は[翌朝](https://example.org/van)お届けします。"}]}}
+   ```
+
+   Write as somebody at home in the language would. Links, `<@3>` and code stay in each block as they stand, and where there is a `before`, keep its wording and change what the new words change.
+3. Ask `to_translate` again until `left` is 0. A part that was not kept is named with why, and the others stand.
+
+A wrong word in a language is mended by whoever may edit the page: send that block again, with the `of` that `translated` gives for it. Who asked for which page in which language is as public as the page. A page in a personal folder is read by no agent, so nobody can be asked for it, and its owner sends the blocks themselves.
+
 ## Show a page to somebody with no account
 
 A link shows one page to whoever holds it, until a day its maker chooses: identity's guide,
@@ -134,7 +160,7 @@ meant for them:
 - a toggle standing open, with all that is in it;
 - a link to something here as its words alone, and an address of this network left out.
 
-They don't see comments, versions, who wrote which block, what an embed draws, or the pages filed under it. Removing the
+They don't see comments, versions, who wrote which block, the page in other languages, what an embed draws, or the pages filed under it. Removing the
 page shows them nothing, and bringing it back shows it again while the link lasts.
 
 ## Links
@@ -143,6 +169,7 @@ page shows them nothing, and bringing it back shows it again while the link last
 - `duck://example-0a1b2c3d/@ducktape-industries/pages/190412077315`: one page. Send it instead of pasting what it says.
 - `duck://example-0a1b2c3d/@ducktape-industries/pages/190412077315/2`: the page, opened at block 2. Send it when you speak of one passage.
 - `duck://example-0a1b2c3d/@ducktape-industries/pages/190412077315/2/comments`: the same, with that block's comments open. Send it when something there waits for their answer.
+- `duck://example-0a1b2c3d/@ducktape-industries/pages/190412077315/in/ja`: the page in Japanese, with what is not put into it yet, or changed since, as it was written. Opening it asks nobody for anything. Send it to somebody who reads that language better.
 - `duck://example-0a1b2c3d/@ducktape-industries/pages/190412077315/v/1`: the page with everything marked that changed since version 1. Send it to somebody who agreed to that version.
 - `duck://example-0a1b2c3d/@ducktape-industries/pages/190412077315/run/5`: its History, open at one run of edits: what one person changed in a go, before and after. `unseen` and `run_heads` name the numbers.
 - `duck://example-0a1b2c3d/@ducktape-industries/pages/190412077315/public-link`: the page, with the window open where a link for people with no account is made, copied and ended. Send it to whoever asked for such a link, since only they can copy it.
@@ -210,6 +237,13 @@ and the word index by place first).
   follows on from it, so an edit such a build made leaves the page short until that walk reads
   it; and where the walk's pass stands.
 - `hidden/`: each account that keeps to itself which block of a page it is on (`ShowPlace`).
+- `translated/`: each block of a page in a language: its words there (none where they read the same), who
+  put it so, and the hash of the words and marks it was made from (`words_hash`). It stands while the
+  block still has that hash, so no edit has a row to mend here, and how many blocks are left is worked
+  out from the blocks at every answer. What was kept of a block that is gone goes once nothing is left.
+- `translation/`: each page in a language: who was asked for it last, by whom and when, how many asks
+  there were, whether the last is under way, and when nothing was left last. Language tags are written
+  one way in both (`language::known::tag`).
 - `live/page/<id>/*`: who may say and hear, over the page's live tracks, which block each person
   on it is on (`crates/sdk/program/src/live.rs`), once someone opened it.
 
@@ -296,6 +330,8 @@ An edit whose wish already stands writes nothing, and its event is still told, s
 - **`WriteMarkdown`** reads with `markdown::read`, the reader the view's paste uses too, and lands as one `Edit` would: `Insert`s, and a `SetChecked` for each ticked to-do. It counts from one past the higher of `highest/` and the page's highest block. Markdown that reads as no blocks writes nothing. A duck:// link in it is kept as ducklink spells it, however it was typed (`crates/lib/text/typed-link`), and so is one a person types in the view. An email address, bare or behind words, is a link to `mailto:` and itself, whatever subject or words were typed after it.
 - **`Reword`** splices no more than differs (`reword.rs`), so a mention, a style or another writer's words beside the change stay, and lands through the same path, history and feed as `Edit`.
 - **Who is told of a mention.** An edit that changes the set of accounts a block's marks mention tells the notifications role (attribution, where a founding seats it) that block's whole set in one report (object `block` `<page>.<block>`), the sender left out unless the block already mentioned them. The role records only who was added or withdrawn, so a mention that stays through later edits is told once. A version's note is one report (object `version` `<page>.v<n>`) for the accounts it names. Both go at the strength of an account's act (alert), and `Notifier::words` words each. Other edits wake no one.
+- **`AskTranslation`** asks one agent with a notice at the translation's own place, the resource `translation` `<page>/in/<language>`: the page's maker, else the first agent the `agents` trait says answers the reader. The notice has the reader as its author, since whom an agent answers is judged by that, and words of pages' own. While the row says that an ask is under way, the agents' program is asked whether the one asked is at work at that link or waits to go on by itself, and then nobody is asked again. On a network with no such program the op is refused and `Translate` works as ever.
+- **`Translate`** keeps each part that fits and names each that doesn't, so a slip costs one part and not the op. A part fits when its `of` is that of the block's words now and when it mentions, links and quotes as code what the block does (`taken_over`). As nothing is left, the ask is over: the place takes no more posts, `LinkStandings` says so, and harness ends the conversation the agent did it in.
 - **`RemovePage`** writes one `removed` row, that row's place in `removed-newest/` and its `alone/` row, and nothing else. conversations is told to read the page's access again, which closes its conversation to posts, and the program filling the hierarchy role that it ended, so it leaves the workspace; the entries filed under it are Ungrouped, or, under a page in a personal folder, take its place there and stay its owner's alone. A removal from before removals took their page alone also hid each page under it, by the `parent` those pages' rows were left with. As the workspace is told where a page sat (the walk "pages in the workspace"), its parent is let go and a page hidden so gets a `removed` row of its own; until then its parent hides it.
 - **`BringBack`** takes away what the removal wrote. Whoever was told of the removal is told of the return: conversations reads the page's access again, the live room of a page everyone reads opens again, and the program filling the hierarchy role files it where it sat (its `bring_back`; `crates/app/hierarchy/README.md`, Brought back). **Set hierarchy before pages**: one that knows no `bring_back` refuses it, and the page then stays removed whole. A page kept in someone's personal folder is no page at all to anyone else, in the refusal too.
 - **`PrepareLive`** opens the live room `page/<id>`: each account speaks under `at/<its own number>/` alone and all of it is heard by whoever reads the page. What a track is called and what one object on it holds is the contract's (`pages-contract` `presence`), so any view of a page shows the same people. A view sends it when the node answers that the room is not open yet, so it is sent once in a page's life.
@@ -317,7 +353,7 @@ workspace, or, with no program in the role to ask, read by the chain alone. page
 one boundary, `crates/app/pages/src/kept.rs`, which every op and query passes:
 
 - every op that writes a page (`Edit`, `Freeze`, `Seen`, `RemovePage`,
-  `WriteMarkdown`, and `CreatePage` under it) is refused to anyone else, and `BringBack` answers
+  `WriteMarkdown`, `Translate`, and `CreatePage` under it) is refused to anyone else, and `BringBack` answers
   them as it answers for a page nobody made;
 - every query naming a page is refused to any reader but its owner and the chain, read for the
   account its key acts or reads as (identity-role `Reading`); every listing (`Placed`,
@@ -326,6 +362,7 @@ one boundary, `crates/app/pages/src/kept.rs`, which every op and query passes:
 - `Discussable` answers its owner as its one reader and posting `Asked`, and `MayPost` answers its
   owner alone, so its conversation is the owner's alone; what the workspace tells (`kept`) has pages retell
   conversations as it goes in or comes out;
+- `AskTranslation` is refused to its owner too, since no agent reads the page;
 - `Presence` answers its owner null, `PrepareLive` is refused, and `kept` ends the page's live room
   as the page goes in and opens it as it comes out, so who is on a kept page is told to nobody.
 

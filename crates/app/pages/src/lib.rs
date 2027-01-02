@@ -43,9 +43,12 @@ mod tests_shareable;
 #[cfg(test)]
 mod tests_shelved;
 #[cfg(test)]
+mod tests_translations;
+#[cfg(test)]
 mod tests_workspace;
 pub mod text;
 mod things;
+mod translations;
 #[cfg(test)]
 mod two_writers;
 mod upgrade;
@@ -110,6 +113,18 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::ShowPlace { shown: false } => (
             "Keep where you are on a page to yourself".to_owned(),
             Vec::new(),
+        ),
+        Op::AskTranslation { page, language } => (
+            "Ask for a page in another language".to_owned(),
+            vec![page_field(page), field("language", Value::text(language))],
+        ),
+        Op::Translate {
+            page,
+            language,
+            parts,
+        } => (
+            format!("Put {} blocks into another language", parts.len()),
+            vec![page_field(page), field("language", Value::text(language))],
         ),
     };
     describe::Description { title, fields }

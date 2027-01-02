@@ -217,14 +217,14 @@ pub(crate) fn reading(
 
 impl Pages {
     pub(crate) fn sections(&self) -> BTreeMap<BlockId, BTreeSet<u64>> {
-        let Some(doc) = &self.doc else {
+        let Some(doc) = self.on_paper() else {
             return BTreeMap::new();
         };
         sections(doc, &self.people_editing(), self.me)
     }
 
     pub(crate) fn settle_headings(&mut self, moved: &Moved) {
-        let Some(doc) = &self.doc else {
+        let Some(doc) = self.on_paper() else {
             return;
         };
         let laid = doc.laid();

@@ -1,12 +1,12 @@
 //! Everything pages keeps, keyed by page first: pages, blocks, the log and feed, a place's pages and
 //! tree, runs and versions, writers, cursors, removed pages, the words
-//! search reads and who keeps their place on a page to themselves.
+//! search reads, who keeps their place on a page to themselves and each page in other languages.
 use personal_trait::keeping::Keepers;
 use store::{Indexed, Item, Map, Set};
 
 use crate::{
     AccountNumber, After, Before, BlockId, Event, Hash, Page, PageBlock, PageId, RunState, Shape,
-    Splice, Version,
+    Splice, TranslatedWords, TranslationAsked, Version,
 };
 
 /// The edits that made one revision of a block, and the height they landed at.
@@ -69,6 +69,36 @@ pub struct Removed {
     pub height: u64,
 }
 
+/// A block in another language: the hash of the words it stands for, who put it so, and its words
+/// there, none where they read the same.
+#[derive(
+    Clone, Debug, PartialEq, Eq, borsh::BorshSerialize, borsh::BorshDeserialize, borsh::BorshSchema,
+)]
+pub struct TranslatedRow {
+    pub of: Hash,
+    pub by: AccountNumber,
+    pub words: Option<TranslatedWords>,
+}
+
+/// A page in another language: the last ask for it, how many there were, whether it is still under
+/// way, and when nothing was left last, in milliseconds.
+#[derive(
+    Clone,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    borsh::BorshSerialize,
+    borsh::BorshDeserialize,
+    borsh::BorshSchema,
+)]
+pub struct TranslationRow {
+    pub asked: Option<TranslationAsked>,
+    pub times: u64,
+    pub is_under_way: bool,
+    pub whole: Option<u64>,
+}
+
 pub type Place = Option<crate::AccountNumber>;
 
 pub const PAGES: Map<PageId, Page> = Map::new("page/");
@@ -102,6 +132,8 @@ pub const WRITERS: Set<(PageId, AccountNumber)> = Set::new("writer/");
 pub const WRITTEN_THROUGH: Map<PageId, u64> = Map::new("written-through/");
 pub const WRITERS_PASS: Item<WritersPass> = Item::new("writers-pass");
 pub const HIDDEN: Set<AccountNumber> = Set::new("hidden/");
+pub const TRANSLATED: Map<(PageId, String, BlockId), TranslatedRow> = Map::new("translated/");
+pub const TRANSLATIONS: Map<(PageId, String), TranslationRow> = Map::new("translation/");
 
 pub(crate) const KEEPERS: Keepers = Keepers {
     kept: Map::new("keeper/"),
@@ -144,6 +176,8 @@ pub const TABLES: &[::program::schema::Table] = &[
     WRITTEN_THROUGH.table(),
     WRITERS_PASS.table(),
     HIDDEN.table(),
+    TRANSLATED.table(),
+    TRANSLATIONS.table(),
     KEEPERS.kept.table(),
     KEEPERS.learned.table(),
 ];

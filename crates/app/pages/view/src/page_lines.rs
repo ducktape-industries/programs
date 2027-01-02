@@ -10,6 +10,7 @@ use view::prelude::*;
 
 use crate::block::{Kind, Shape};
 use crate::doc::{Row, TableLine};
+use crate::languages::on_paper;
 use crate::sight::Owed;
 use crate::slides::{Leaving, Placing, Slides, Spot};
 use crate::{Cx, Pages};
@@ -402,7 +403,7 @@ pub(crate) fn position(laid: &Laid, line: Line) -> Option<usize> {
 
 impl Pages {
     pub(crate) fn lay_lines(&mut self, cx: Cx) {
-        let Some(doc) = &self.doc else {
+        let Some(doc) = on_paper(&self.doc, &self.open_page.language) else {
             return;
         };
         let new = (self.open_page.listed).lay(doc.page.id, doc.laid());
@@ -416,7 +417,7 @@ impl Pages {
     }
 
     pub(crate) fn lines_seen(&mut self, seen: Range<usize>, cx: Cx) {
-        let Some(doc) = self.doc.as_ref() else {
+        let Some(doc) = self.on_paper() else {
             return;
         };
         let (page, laid) = (doc.page.id, doc.laid());

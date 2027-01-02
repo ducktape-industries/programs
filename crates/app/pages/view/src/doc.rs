@@ -999,7 +999,7 @@ impl Doc {
         self.todos = OnceCell::new();
     }
 
-    fn draws_other_rows(&mut self) {
+    pub(crate) fn draws_other_rows(&mut self) {
         self.moved.shape = true;
         self.shape = Rc::default();
     }

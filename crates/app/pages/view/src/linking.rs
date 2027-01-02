@@ -39,7 +39,7 @@ impl Pages {
     pub(crate) fn link_at_caret(&self) -> Option<(Place, String)> {
         let open = &self.open_page;
         let at = open.focus.at_words()?;
-        if self.only_reads() | open.menu.is_some() | open.linking.is_some() {
+        if self.only_shows() | open.menu.is_some() | open.linking.is_some() {
             return None;
         }
         Some((at, self.doc.as_ref()?.link_at(at)?))

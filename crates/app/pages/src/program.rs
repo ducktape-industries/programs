@@ -19,6 +19,7 @@ use crate::rules::{
 };
 use crate::search::search;
 use crate::seen::{behind, cursor, seen};
+use crate::translations;
 use crate::{Held, Op, PROGRAM, Query, Reply};
 
 pub struct Pages;
@@ -29,6 +30,7 @@ impl Program for Pages {
         Pages: notifier_trait, pages_trait, personal_trait, resource_trait, shareable_trait
     ));
     const ASKS: ::program::implements::Traits = ::program::asks!();
+    const ASKS_WHERE_KNOWN: &'static [&'static str] = &[agents_trait::NAME];
     type Op = Op;
     type Query = Query;
     type Reply = Reply;
@@ -175,6 +177,22 @@ impl Program for Pages {
             Query::Titles { place, list } => Reply::Titles(titles(ctx, &place, &list)?),
             Query::Removed { account, list } => Reply::Removed(removed_pages(ctx, account, &list)?),
             Query::RemovedBy { page } => Reply::RemovedBy(removed_by(ctx, page)?),
+            Query::ToTranslate { page, language } => {
+                Reply::ToTranslate(translations::to_translate(ctx, page, &language)?)
+            }
+            Query::Translated {
+                page,
+                language,
+                list,
+            } => Reply::Translated(translations::translated(ctx, page, &language, &list)?),
+            Query::Translations { page, list } => {
+                Reply::Translations(translations::languages(ctx, page, &list)?)
+            }
+            Query::LinkStandings(ask) => {
+                Reply::LinkStandings(::store::standings::answer(ctx, ask, |path| {
+                    translations::standing(ctx, path)
+                })?)
+            }
             Query::Presence { page, account } => {
                 let presence = presence(ctx, page, account)?;
                 Reply::Presence(presence.map(|presence| Open::of(&presence)))
@@ -210,7 +228,7 @@ fn run(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
             if remove_page(ctx, page)? == Found::SoAlready {
                 return Ok(());
             }
-            retell(ctx, page);
+            retell(ctx, page)?;
             crate::workspace::end(ctx, page);
             crate::people::refresh(ctx, page)
         }
@@ -218,7 +236,7 @@ fn run(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
             if bring_back(ctx, page)? == Found::SoAlready {
                 return Ok(());
             }
-            retell(ctx, page);
+            retell(ctx, page)?;
             crate::workspace::bring_back(ctx, page);
             crate::people::refresh(ctx, page)
         }
@@ -240,5 +258,11 @@ fn run(ctx: &ExecCtx, op: Op) -> Result<(), Error> {
         Op::Kept { rest } => crate::kept::kept(ctx, &rest),
         Op::PrepareLive { page } => prepare(ctx, page),
         Op::ShowPlace { shown } => show_place(ctx, shown),
+        Op::AskTranslation { page, language } => translations::ask(ctx, page, &language),
+        Op::Translate {
+            page,
+            language,
+            parts,
+        } => translations::translate(ctx, page, &language, parts),
     }
 }

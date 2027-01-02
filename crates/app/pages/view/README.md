@@ -191,7 +191,8 @@ are chosen and copied, and a list folds. With no field there is no caret, so not
 at one stands there: a mark, a menu, a row more. The keys and the drop on the paper that change the
 page ask the same of `only_reads`. A version of the page and a card draw through `history::to_read`,
 which has sizes of its own and shortens an address to its label; here a find's places count in the
-words as they were written.
+words as they were written. A page read in another language is drawn so too (`Pages::only_shows`), where keys
+do open and the original is a press away.
 
 ## On which days it stands
 
@@ -203,12 +204,41 @@ has days, the same stream of heads that settles an edit in doubt tells the view 
 ## Shown outside
 
 A page that everyone here reads can be shown to somebody with no account by a link (the pages program's
-guide says how it reads there). `src/outside.rs` names the page to `shareable-view`, which draws the globe's
-sheet and, while a link opens the page, a line under its title that says so to everyone who has it open. The
+guide says how it reads there). `src/outside.rs` names the page to `shareable-view`, which draws the
+sheet its button opens and, while a link opens the page, a line under its title that says so to everyone who has it open. The
 link `<page>/public-link` opens the page with that sheet over it (`Target::Outside`). A
 page conversations' `Access` keeps to some readers, a version, a card and a page that was removed name
 none, so they offer no link. A page with nothing sealed on it has no shared settings, so the view opens
 them, for the passwords of the reader's own links, when the sheet first opens.
+
+## Read in another language
+
+The globe opens the languages a page can be read in. Pages keeps the words (its guide, "Read a page in
+another language"); which language a page is read in stands in the view, for each page of this tab
+(`Pages::languages`), and a link that ends in `/in/<language>` sets it.
+
+**The original stays the page.** `Pages::doc` is the page as it was written, and whatever writes, counts
+comments, reads history or takes back goes on with it. The page in a language is a second `Doc`
+(`languages.rs`, `Paper`), laid from the same tree with the words of `Translated` in place of each block's
+own, and `Pages::on_paper` is the one that is drawn, found in, copied from and walked by keys. So only the
+lines whose words came are drawn again. A block that was not put into the language yet, or whose words changed
+since, keeps its own words, and once the page has been whole in the language such a block has the mark a changed
+one has beside a version. Nothing is written there (`Pages::only_shows`), since words typed in a second language
+would make a second original.
+
+**Only a press asks.** Picking a language sends `AskTranslation` where the page is not whole in it, and so does
+the line's own button. Opening a link asks nobody, since whoever sends a link around would spend the plan of
+somebody's agent. Words changed while the page is read in a language wait for a press too, or each half-typed
+sentence would be put into it.
+
+**The line under the title says how it stands**, and every sentence of it is one `Stands`. That is worked out from
+the two who know: pages has who was asked and what is left (`Translations`), and the `agents` trait's `At`, asked
+by the same link, whether that agent is at it, waits, or stopped. To the one who asked just now an agent at
+rest is one that has not begun, until it was seen at work.
+
+**Adding a language** is a line in `languages.tsv`, which has its tag, what it is called by those who speak it and
+the other locales whose readers read it, and its name in the sentence `language_names` of each pack. No code names
+one. The list has the languages the page is kept in first, then the reader's own, then the others.
 
 ## In a link's card
 
@@ -587,7 +617,8 @@ longer read it; its pictures, each on its file, so one replaced is drawn anew; t
 its blocks (the `messaging` trait's `Heads`), what is said of the page as a whole (its `Gist`) and who
 works for each block (the `agents` trait's `At`).
 While an agent's mark at a block runs a tool of the kind that looks, a soft light passes over the
-block: it says that the block is read, never which line. Each stands on the node, which answers
+block: it says that the block is read, never which line. The languages a page is kept in are asked for only while
+their list is open or the page is read in one, since that answer counts the page again at every edit. Each stands on the node, which answers
 again as a block moves the answer, wherever the answering program keeps it: the view names no table.
 A block's commenters, the first page of the `messaging` trait's `Speakers`, are read as the block nears the
 screen, and again when that block's comments move.

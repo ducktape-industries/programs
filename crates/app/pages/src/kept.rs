@@ -47,6 +47,9 @@ pub(crate) fn query_reads(ctx: &QueryCtx, query: &Query) -> Result<(), Error> {
         | Query::RunBlocks { page, .. }
         | Query::ChangedSince { page, .. }
         | Query::RemovedBy { page }
+        | Query::ToTranslate { page, .. }
+        | Query::Translated { page, .. }
+        | Query::Translations { page, .. }
         | Query::Presence { page, .. } => *page,
         Query::Placed { .. }
         | Query::Behind { .. }
@@ -58,6 +61,7 @@ pub(crate) fn query_reads(ctx: &QueryCtx, query: &Query) -> Result<(), Error> {
         | Query::LinksFound(_)
         | Query::LinkThings(_)
         | Query::LinksListed(_)
+        | Query::LinkStandings(_)
         | Query::Label { .. }
         | Query::PartLabel { .. } => return Ok(()),
         Query::Discussable { .. }
@@ -115,6 +119,8 @@ pub(crate) fn op_writes(ctx: &ExecCtx, op: &Op) -> Result<(), Error> {
         | Op::RemovePage { page }
         | Op::WriteMarkdown { page, .. }
         | Op::Reword { page, .. }
+        | Op::AskTranslation { page, .. }
+        | Op::Translate { page, .. }
         | Op::PrepareLive { page } => vec![*page],
         Op::CreatePage { parent, .. } => parent.iter().copied().collect(),
         Op::BringBack { page } => return brings_back(ctx, *page),
@@ -145,7 +151,7 @@ pub(crate) fn kept_for(
     owner: Option<AccountNumber>,
 ) -> Result<(), Error> {
     if let Some(page) = KEEPERS.told(ctx, rest, owner) {
-        crate::discussed::retell(ctx, page);
+        crate::discussed::retell(ctx, page)?;
         crate::people::refresh(ctx, page)?;
     }
     Ok(())
@@ -157,7 +163,7 @@ pub(crate) fn retell_kept_page(ctx: &ExecCtx, list: PageRequest) -> Result<Optio
     let keepers = KEEPERS.of_each(ctx, &pages)?;
     for (page, keeper) in pages.into_iter().zip(keepers) {
         if keeper != Keeper::Shared {
-            crate::discussed::retell(ctx, page);
+            crate::discussed::retell(ctx, page)?;
         }
     }
     Ok(walked.next)

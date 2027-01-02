@@ -117,7 +117,7 @@ impl Pages {
     /// Whether the page's words stand in fields: a card draws none, nor does the page of someone who
     /// only reads.
     fn has_fields(&self) -> bool {
-        !self.in_a_card & !self.only_reads()
+        !self.in_a_card & !self.only_shows()
     }
 
     /// What was asked of the page's fields and of the keyboard goes to them once the page is drawn, so
@@ -204,7 +204,7 @@ impl Pages {
     }
 
     fn gives_the_keys(&mut self, place: Place, window: &mut Window) {
-        if self.only_reads() {
+        if self.only_shows() {
             return self.focus_off("pages-paper", window);
         }
         let (row, block) = (place.row(), self.line_block(place));

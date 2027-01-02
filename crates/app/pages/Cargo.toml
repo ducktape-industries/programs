@@ -5,6 +5,8 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+# whom a reader's ask for a page in another language goes to, and whether they are at it
+agents-trait = { path = "../../traits/agents" }
 notifier-trait = { path = "../../traits/notifier" }
 notifications-trait = { path = "../../traits/notifications" }
 pages-contract = { path = "contract" }
@@ -22,6 +24,8 @@ crosspond-trait = { path = "../../traits/crosspond" }
 file-type = { path = "../../lib/text/file-type" }
 files-trait = { path = "../../traits/files" }
 hierarchy-trait = { path = "../../traits/hierarchy" }
+# the one way a language's tag is written
+language = { path = "../../lib/text/language", features = ["known"] }
 personal-trait = { path = "../../traits/personal" }
 # the link an edit entry gives the run it opens (`pages/<page>/run/<n>`)
 ducklink = { workspace = true }
