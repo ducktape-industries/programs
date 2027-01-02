@@ -662,13 +662,19 @@ impl Page<'_> {
         let filter = self.filter_in(stands, over, looks / far, what);
         let to_filter = grown(1. / far).compose(&turn);
         let from_filter = back.compose(&grown(far));
-        let markup = format!(
-            r#"<g {clip}><g transform="{}"><g filter="url(#{filter})"><g transform="{}">{UNDER}</g></g></g><image {} preserveAspectRatio="none" href="{}"/></g>"#,
+        let mut markup = format!(
+            r#"<g {clip}><g transform="{}"><g filter="url(#{filter})"><g transform="{}">{UNDER}</g></g></g>"#,
             matrix(&from_filter),
             matrix(&to_filter),
-            Reach::from(bounds).said(),
-            lens.edge
         );
+        if let Some(light) = &lens.edge {
+            let _ = write!(
+                markup,
+                r#"<image {} preserveAspectRatio="none" href="{light}"/>"#,
+                Reach::from(bounds).said()
+            );
+        }
+        markup.push_str("</g>");
         let bare = edge.element(r##"fill="#fff""##);
         Some(Piece::through(markup, bare, edge.reach, looks))
     }

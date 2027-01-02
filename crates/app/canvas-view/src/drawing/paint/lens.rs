@@ -15,7 +15,7 @@ pub struct Lens {
     /// each where it is not bent. One for all colours, or one each for red, green and blue.
     pub bent: Vec<String>,
     /// The light the edge throws back.
-    pub edge: String,
+    pub edge: Option<String>,
 }
 
 /// How many points the edge of a lens is told in, across.
@@ -49,6 +49,62 @@ fn outside([x, y]: [f32; 2], [wide, high]: [f32; 2], radii: [f32; 4]) -> (f32, [
     (far, [out[0] * x.signum(), out[1] * y.signum()])
 }
 
+/// Consecutive rows or columns with the same light at every point along them.
+struct Strip {
+    at: f32,
+    count: usize,
+}
+
+fn strips(side: f32, points: u32, radii: [f32; 4], deep: f32) -> Vec<Strip> {
+    let at = |i: u32| ((i as f32 + 0.5) / points as f32 - 0.5) * side;
+    let straight = |at: f32| {
+        let from_edge = at.abs() - side / 2.;
+        radii.iter().all(|radius| {
+            let past = from_edge + radius;
+            past <= 0. && deep + (past - radius) <= 0.
+        })
+    };
+    let positions: Vec<_> = (0..points).map(at).collect();
+    let alike = |&a: &f32, &b: &f32| (a > 0.) == (b > 0.) && straight(a) && straight(b);
+    positions
+        .chunk_by(alike)
+        .map(|strip| Strip {
+            at: strip[0],
+            count: strip.len(),
+        })
+        .collect()
+}
+
+/// The lens at full resolution, with the flat middle and straight edges each sampled by strip.
+struct Grid {
+    size: [u32; 2],
+    columns: Vec<Strip>,
+    rows: Vec<Strip>,
+}
+
+impl Grid {
+    fn url<const N: usize>(
+        &self,
+        mut pixels: impl Iterator<Item = [u8; N]>,
+        kind: png::ColorType,
+    ) -> Option<String> {
+        let [wide, high] = self.size.map(|n| n as usize);
+        let mut colors = Vec::with_capacity(wide * high);
+        for row in &self.rows {
+            let start = colors.len();
+            for column in &self.columns {
+                colors.extend(std::iter::repeat_n(pixels.next()?, column.count));
+            }
+            for _ in 1..row.count {
+                colors.extend_from_within(start..start + wide);
+            }
+        }
+        let file = gradient::file(colors.as_flattened(), self.size, kind)?;
+        let words = BASE64_STANDARD.encode(file);
+        Some(format!("data:image/png;base64,{words}"))
+    }
+}
+
 /// The glass a box of `size` with round corners is, as it stands when it is turned by `turn`.
 pub fn lens(
     glass: &FeLiquidGlass,
@@ -59,23 +115,27 @@ pub fn lens(
     let deep = glass.depth.max(1.);
     let fine = (FINE / deep).clamp(0.25, 2.);
     let [wide, high] = size.map(|side| (side * fine).ceil().clamp(2., MOST) as u32);
+    let grid = Grid {
+        size: [wide, high],
+        columns: strips(size[0], wide, radii, deep),
+        rows: strips(size[1], high, radii, deep),
+    };
     let bends: &[f32] = match glass.dispersion == 0. {
         true => &[0.],
         false => &[-APART, 0., APART],
     };
-    let mut ways = vec![Vec::new(); bends.len()];
-    let mut edge = Vec::new();
-    for down in 0..high {
-        for across in 0..wide {
-            let at = [
-                ((across as f32 + 0.5) / wide as f32 - 0.5) * size[0],
-                ((down as f32 + 0.5) / high as f32 - 0.5) * size[1],
-            ];
-            let (far, out) = outside(at, size, radii);
+    let points = grid.columns.len() * grid.rows.len();
+    let mut ways: Vec<_> = bends.iter().map(|_| Vec::with_capacity(points)).collect();
+    let mut edge = (glass.light_intensity < 1.).then(|| Vec::with_capacity(points));
+    for row in &grid.rows {
+        for column in &grid.columns {
+            let (far, out) = outside([column.at, row.at], size, radii);
             let leans = (deep + far).clamp(0., deep) / deep;
             let faces = (1. - leans * leans).max(0.).sqrt();
-            let thrown = (1. - faces).powi(5) * (1. - glass.light_intensity);
-            edge.extend([255, (thrown.clamp(0., 1.) * 255.).round() as u8]);
+            if let Some(edge) = &mut edge {
+                let thrown = (1. - faces).powi(5) * (1. - glass.light_intensity);
+                edge.push([255, (thrown.clamp(0., 1.) * 255.).round() as u8]);
+            }
             for (way, bend) in ways.iter_mut().zip(bends) {
                 let slows = 1. / (1. + glass.refraction + bend * glass.dispersion);
                 let goes_on = 1. - slows * slows * (1. - faces * faces);
@@ -88,22 +148,15 @@ pub fn lens(
     let far = far.fold(0.5, |far: f32, by| far.max(by.abs())) * 2.;
     let bent = ways.iter().map(|way| {
         let told = |by: f32| ((by / far + 0.5) * 255.).round() as u8;
-        let colors = way.iter().flat_map(|[x, y]| [told(*x), told(*y), 0]);
-        url(
-            &colors.collect::<Vec<_>>(),
-            [wide, high],
-            png::ColorType::Rgb,
-        )
+        let colors = way.iter().map(|[x, y]| [told(*x), told(*y), 0]);
+        grid.url(colors, png::ColorType::Rgb)
     });
     Some(Lens {
         far,
         bent: bent.collect::<Option<_>>()?,
-        edge: url(&edge, [wide, high], png::ColorType::GrayscaleAlpha)?,
+        edge: match edge {
+            Some(edge) => Some(grid.url(edge.into_iter(), png::ColorType::GrayscaleAlpha)?),
+            None => None,
+        },
     })
-}
-
-fn url(colors: &[u8], size: [u32; 2], kind: png::ColorType) -> Option<String> {
-    let file = gradient::file(colors, size, kind)?;
-    let words = BASE64_STANDARD.encode(file);
-    Some(format!("data:image/png;base64,{words}"))
 }
