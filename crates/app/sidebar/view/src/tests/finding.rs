@@ -402,6 +402,82 @@ fn a_local_hit_is_not_an_empty_answer_even_when_no_program_found_it() {
 }
 
 #[test]
+fn a_place_also_listed_on_desk_has_one_row_under_a_finger() {
+    let mut phone = phone();
+    let mut rail = chat_on_the_rail();
+    rail.rows[0].places.push(SlotPlace {
+        route: "invites".into(),
+        icon: "icons/user-plus.svg".into(),
+        name: "초대".into(),
+        also: "Invites".into(),
+    });
+    phone.cx.host().stream::<WatchSlotRail>().send(rail);
+    super::phone::on_desk(&mut phone, &["invites"]);
+    let cx = &mut phone.cx;
+    tap(cx, "sidebar-find");
+    let id = row("chat", "invites");
+    for text in ["초대", "Invites", "nvi"] {
+        types(cx, text);
+        assert_eq!(rows_in(cx, "found-names"), [id.as_str()], "{text}");
+    }
+    tap(cx, &id);
+    assert_eq!(
+        cx.host().visited(LinkPlace::Here),
+        [link("chat", "invites")]
+    );
+}
+
+#[test]
+fn the_best_name_wins_once_over_a_place_and_repeated_answers_in_both_sections() {
+    let name = found("forge", "invites", "Vitals", "", FoundBy::Name);
+    let words = found("forge", "invites", "Vitals mentioned", "", FoundBy::Words);
+    let held = vec![
+        ("guild/notes", vec![vec![words.clone(), name.clone(), name]]),
+        ("guild/rooms", vec![vec![words]]),
+    ];
+    let mut cx = looking_at(held.clone());
+    cx.host().never::<NamedQuery>();
+    types(&mut cx, "vit");
+    let one = [row("forge", "invites")];
+    assert_eq!(rows_in(&cx, "found-names"), one);
+    assert!(cx.has_text("Invites"));
+    answers(&cx.host(), held);
+    cx.host().answer_held::<NamedQuery>();
+    cx.run_until_parked();
+    assert_eq!(rows_in(&cx, "found-names"), one);
+    assert!(cx.has_text("Vitals"));
+    assert!(cx.find("found-in-guild/notes").is_none());
+    assert!(cx.find("found-in-guild/rooms").is_none());
+}
+
+#[test]
+fn repeated_app_and_page_keys_each_stand_once_even_when_they_share_a_name() {
+    let mut cx = looking();
+    let app = SlotRow {
+        program: "forge".into(),
+        label: "Forge".into(),
+        ..SlotRow::default()
+    };
+    types(&mut cx, "Forge");
+    cx.host().stream::<WatchSlotRail>().send(SlotRail {
+        rows: vec![app.clone(), app],
+    });
+    let page = HostPage {
+        key: "forge".into(),
+        name: "Forge".into(),
+        beside: String::new(),
+    };
+    cx.host().stream::<WatchHostPages>().send(HostPages {
+        pages: vec![page.clone(), page],
+    });
+    cx.run_until_parked();
+    assert_eq!(
+        rows_in(&cx, "found-names"),
+        ["found-app-forge", "found-page-forge"]
+    );
+}
+
+#[test]
 fn the_apps_own_pages_and_a_place_in_an_app_are_found_with_the_rest() {
     let mut cx = looking();
     cx.host().stream::<WatchHostPages>().send(HostPages {

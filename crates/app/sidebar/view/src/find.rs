@@ -29,7 +29,8 @@ pub(crate) struct Find {
     pub(crate) text: TextField,
     is_left: bool,
     pages: Vec<HostPage>,
-    local: Vec<(Reverse<Fit>, usize, Row)>,
+    pub(crate) called: Vec<Row>,
+    pub(crate) beneath: Vec<(String, Vec<Row>)>,
     nothing_matched: bool,
     _pages_heard: Option<Task<()>>,
     _hosted: Option<Task<()>>,
@@ -55,7 +56,7 @@ impl Find {
 }
 
 /// What a press on a row found opens: an app, a link, or a page of the app's own by its key.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Opens {
     App(String),
     Link(String),
@@ -108,25 +109,54 @@ impl Sidebar {
         let Some(find) = &self.find else {
             return;
         };
-        let local = match find.sought().is_empty() {
+        let typed = words::fold(&find.sought());
+        let mut names = match typed.is_empty() {
             true => Vec::new(),
-            false => self.local_names(find),
+            false => self.local_names(find, &typed),
         };
         let found = self.finder.found();
-        let empty = local.is_empty() & found.rows.is_empty();
+        let named = found.rows.iter().filter(|row| row.by_name);
+        names.extend(named.enumerate().map(|(place, row)| {
+            let fit = Fit::of(&typed, &row.title, "").unwrap_or(Fit::Caption);
+            (Reverse(fit), place, self.row_of(row))
+        }));
+        names.sort_by_key(|(fit, place, _)| (*fit, *place));
+        let mut seen = BTreeSet::new();
+        let mut first = |row: &Row| seen.insert(row.opens.clone());
+        let called: Vec<Row> = names
+            .into_iter()
+            .map(|(_, _, row)| row)
+            .filter(&mut first)
+            .collect();
+        let mut beneath: Vec<(String, Vec<Row>)> = Vec::new();
+        for hit in found.rows.iter().filter(|row| !row.by_name) {
+            let row = Row {
+                of: hit.meta.clone(),
+                beside: String::new(),
+                ..self.row_of(hit)
+            };
+            if !first(&row) {
+                continue;
+            }
+            match beneath.iter_mut().find(|(of, _)| *of == hit.program) {
+                Some((_, rows)) => rows.push(row),
+                None => beneath.push((hit.program.clone(), vec![row])),
+            }
+        }
+        let empty = called.is_empty() & beneath.is_empty();
         let answered = !found.text.is_empty() & !found.missed;
         let stands = !self.finder.is_looking() | find.nothing_matched;
         if let Some(find) = &mut self.find {
             find.nothing_matched = empty & answered & stands;
-            find.local = local;
+            find.called = called;
+            find.beneath = beneath;
         }
     }
 
-    fn local_names(&self, find: &Find) -> Vec<(Reverse<Fit>, usize, Row)> {
-        let typed = words::fold(&find.sought());
-        let fits = |row: &Row| Fit::of(&typed, &row.title, "");
+    fn local_names(&self, find: &Find, typed: &str) -> Vec<(Reverse<Fit>, usize, Row)> {
+        let fits = |row: &Row| Fit::of(typed, &row.title, "");
         let either_name = |(also, row): (&str, Row)| {
-            let fit = fits(&row).max(Fit::of(&typed, also, ""));
+            let fit = fits(&row).max(Fit::of(typed, also, ""));
             Some((fit?, row))
         };
         let apps = (self.slot.offered())
@@ -137,22 +167,20 @@ impl Sidebar {
             .flat_map(|row| self.places_found(row))
             .filter_map(either_name);
         let pages = (find.pages.iter()).filter_map(|page| {
-            let fit = Fit::of_the_apps_own(&typed, &page.name, &page.beside);
+            let fit = Fit::of_the_apps_own(typed, &page.name, &page.beside);
             let fit = fit.filter(|fit| *fit > Fit::Caption)?;
             Some((fit, page_found(page)))
         });
-        let mut links = BTreeSet::new();
         // What was left lately has its title here, so it stands before its program has answered. Where a
         // word of it starts so, it stands above what programs find, or Enter would open another thing
         // once they have.
         let lately = self.lately().into_iter().filter_map(|left| {
             let (title, program) = (left.title, left.program);
-            let fit = match Fit::of(&typed, &title, "")? {
+            let fit = match Fit::of(typed, &title, "")? {
                 Fit::Word => Fit::Start,
                 fit => fit,
             };
             let link = self.listed_link(&program, &left.item)?;
-            links.insert(link.clone());
             let listed = Listed {
                 title,
                 program,
@@ -164,7 +192,6 @@ impl Sidebar {
         let listed = (self
             .listed_unless(|program| self.finder.asks(program))
             .into_iter())
-        .filter(|listed| links.insert(listed.link.clone()))
         .filter_map(|listed| {
             let row = self.listed_found(listed);
             Some((fits(&row)?, row))
@@ -183,48 +210,6 @@ impl Sidebar {
         rows.extend(placed(pages.collect()));
         rows.extend(placed(listed.collect()));
         rows
-    }
-
-    /// What programs found beside what is found here already, so that nothing stands twice.
-    fn found_beside<'a>(&'a self, find: &Find) -> impl Iterator<Item = &'a SlotFoundRow> {
-        let stands = |link: &String| {
-            let mut local = find.local.iter().map(|(.., row)| &row.opens);
-            local.any(|opens| matches!(opens, Opens::Link(held) if held == link))
-        };
-        (self.finder.found().rows.iter()).filter(move |row| !stands(&row.link))
-    }
-
-    /// What is called by what was typed, the best fit first.
-    pub(crate) fn found_by_name(&self, find: &Find) -> Vec<Row> {
-        let typed = words::fold(&find.sought());
-        let local = (find.local.iter()).map(|(fit, place, row)| (*fit, *place, row.clone()));
-        let named = self.found_beside(find).filter(|row| row.by_name);
-        let named = named.enumerate().map(|(place, row)| {
-            let row = self.row_of(row);
-            let fit = Fit::of(&typed, &row.title, "").unwrap_or(Fit::Caption);
-            (Reverse(fit), place, row)
-        });
-        let mut rows: Vec<_> = local.chain(named).collect();
-        rows.sort_by_key(|(fit, place, _)| (*fit, *place));
-        rows.into_iter().map(|(_, _, row)| row).collect()
-    }
-
-    /// What says what was typed and isn't called by it, by the program it is in: each row says what it
-    /// says of it in place of the program.
-    pub(crate) fn beneath(&self, find: &Find) -> Vec<(&String, Vec<Row>)> {
-        let mut beneath: Vec<(&String, Vec<Row>)> = Vec::new();
-        for found in self.found_beside(find).filter(|row| !row.by_name) {
-            let row = Row {
-                of: found.meta.clone(),
-                beside: String::new(),
-                ..self.row_of(found)
-            };
-            match beneath.iter_mut().find(|(of, _)| **of == found.program) {
-                Some((_, rows)) => rows.push(row),
-                None => beneath.push((&found.program, vec![row])),
-            }
-        }
-        beneath
     }
 
     pub(crate) fn find_ends(&self, find: &Find, found_none: bool) -> Option<Ends> {

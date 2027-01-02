@@ -107,7 +107,7 @@ impl Sidebar {
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let mut sections = Vec::new();
-        let called = self.found_by_name(find);
+        let called = &find.called;
         if !called.is_empty() {
             let called = called
                 .iter()
@@ -116,7 +116,7 @@ impl Sidebar {
             let names = rows_of("found-names", NAMES).children(called);
             sections.push(names.into_any_element());
         }
-        for (program, rows) in self.beneath(find) {
+        for (program, rows) in &find.beneath {
             let label = self.slot.label(program);
             let head = SharedString::from(format!("found-in-{program}-head"));
             let head = design::section_head(head, label.clone(), ladder, theme).px(space::BLOCK);

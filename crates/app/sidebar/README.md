@@ -950,7 +950,8 @@ route `new-tab`. From then on that copy is this page alone. `slot.windows` names
 it never files a notice nor writes Desk, as the copy in the sidebar slot does.
 
 - The field on top has the keys, and keeps them through a press on what stands under it. What is typed is found as on
-  a phone's page (`find.rs`), and then only what was found stands under it. What was left lately is found at once,
+  a phone's page (`find.rs`). Both show each destination once: the first match in order of fit and place
+  among names, then what mentions it only if no name matched. What was left lately is found at once,
   by the title kept here, and where a word of it starts with what was typed it stands above what programs find: Enter
   opens the same thing before they answer and after. The arrows move what is picked and Enter opens it, at first the
   first one. The pointer picks nothing by passing over it.

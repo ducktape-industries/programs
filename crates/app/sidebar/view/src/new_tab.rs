@@ -189,8 +189,8 @@ struct Line {
 enum Shows<'a> {
     Blank(Blank<'a>),
     Found {
-        called: Vec<Row>,
-        beneath: Vec<(&'a String, Vec<Row>)>,
+        called: &'a [Row],
+        beneath: &'a [(String, Vec<Row>)],
         ends: Option<Ends>,
     },
 }
@@ -477,7 +477,7 @@ impl Sidebar {
 
     fn new_tab_shows(&self, tab: &NewTab, fits: &Fits) -> Shows<'_> {
         if let Some(find) = self.find.as_ref().filter(|find| !find.sought().is_empty()) {
-            let (called, beneath) = (self.found_by_name(find), self.beneath(find));
+            let (called, beneath) = (&find.called, &find.beneath);
             let ends = self.find_ends(find, called.is_empty() & beneath.is_empty());
             return Shows::Found {
                 called,
@@ -913,7 +913,7 @@ impl Sidebar {
     fn found_in_the_tab(
         &self,
         called: &[Row],
-        beneath: &[(&String, Vec<Row>)],
+        beneath: &[(String, Vec<Row>)],
         ends: Option<&Ends>,
         look: &Look,
     ) -> Vec<AnyElement> {

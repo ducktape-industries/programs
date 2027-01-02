@@ -333,6 +333,61 @@ fn what_is_typed_finds_by_name_and_escape_brings_back_what_stood() {
 }
 
 #[test]
+fn one_letter_of_a_place_left_lately_finds_it_once_and_the_keys_walk_it_once() {
+    fn count(node: &wire::Node, id: &str) -> usize {
+        let below = node.children().iter().map(|child| count(child, id));
+        usize::from(node.key() == Some(id)) + below.sum::<usize>()
+    }
+    let left = [
+        ("harness", "accounts", "AI accounts", 1),
+        ("pages", "4", "AI accounts guide", 2),
+    ];
+    let mut tab = Tab::on(&left, &[]);
+    let mut rail = every_app();
+    let agents = rail
+        .rows
+        .iter_mut()
+        .find(|row| row.program == "harness")
+        .unwrap();
+    agents.places.push(view::methods::SlotPlace {
+        route: "accounts".into(),
+        icon: "icons/bot.svg".into(),
+        name: "AI 계정".into(),
+        also: "AI accounts".into(),
+    });
+    tab.cx.host().stream::<WatchSlotRail>().send(rail);
+    tab.cx.run_until_parked();
+    let accounts = link("harness", "accounts");
+    let id = format!("found-{accounts}");
+    for text in [
+        "a",
+        "i",
+        "c",
+        "o",
+        "u",
+        "n",
+        "t",
+        "s",
+        "AI 계정",
+        "cou",
+        "AI accounts",
+    ] {
+        tab.types(text);
+        assert_eq!(count(tab.cx.root(), &id), 1, "{text}");
+    }
+    tab.types("☃");
+    assert!(!tab.has("new-tab-names"));
+    tab.types("accounts");
+    assert_eq!(tab.picked(), id);
+    tab.presses(&["down"]);
+    assert_eq!(tab.picked(), format!("found-{}", link("pages", "4")));
+    tab.presses(&["up"]);
+    assert_eq!(tab.picked(), id);
+    tab.cx.simulate_submit(FIELD);
+    assert_eq!(tab.opened(), [accounts]);
+}
+
+#[test]
 fn what_was_left_is_found_before_its_program_has_answered_and_stands_once_after() {
     let room = found("chat", "design", "design", "", FoundBy::Name);
     let archived = found(
