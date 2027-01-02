@@ -34,6 +34,9 @@ pub const PURPOSE: &str = "push-batch/v1";
 pub const BATCH_TARGET: &str = "/v1/batch";
 pub const BATCH_HEADER: &str = "push-batch";
 
+const MALFORMED: u16 = 400;
+const FOR_ANOTHER_RELAY_OR_FROM_NOBODY_NAMED: u16 = 421;
+
 const SENDER_QUERY: u8 = 1;
 const AUTHORITY_REPLY: u8 = 1;
 const ADDRESS: &str = "@ducktape-industries/task/12";
@@ -79,10 +82,8 @@ pub struct Receipt {
     pub gone: Vec<u32>,
 }
 
-/// Whether the relay's answer is for good: a batch it calls malformed or another relay's stays so,
-/// while one it could not check or whose sender it does not know yet is taken when handed again.
 pub fn never_taken(status: u16) -> bool {
-    matches!(status, 400 | 421)
+    matches!(status, MALFORMED | FOR_ANOTHER_RELAY_OR_FROM_NOBODY_NAMED)
 }
 
 pub fn statement(program: &str, header: &Header) -> Vec<u8> {

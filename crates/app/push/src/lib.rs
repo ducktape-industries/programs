@@ -244,7 +244,8 @@ fn sender(ctx: &QueryCtx, link: Option<LinkId>) -> Result<Option<Authority>, Err
             .filter(|route| route.link.is_none())
             .map(|route| local(ctx, route.key)));
     };
-    let Some(key) = PEERS.get(ctx, &link)? else {
+    let may_use_push_here = crosspond_trait::opened_by(ctx, link, ROLE)?.is_some();
+    let Some(key) = PEERS.get(ctx, &link)?.filter(|_| may_use_push_here) else {
         return Ok(None);
     };
     let Some(source) = linked(ctx, link)? else {

@@ -28,7 +28,11 @@ Go down these in order. The first that answers as described is the reason.
 6. Their computer was up. An alert then waits a minute for them to see it there, and goes to no phone if they did.
    A call waits for nobody.
 7. They have more than one phone. Only the one whose app enrolled last is woken.
-8. What happened doesn't ring at all, or they silenced it themselves, the whole app or one room: attribution's
+8. The route goes over a link and that network turned this one's phone notifications off: crosspond's
+   `{"connection": {"network": "<their genesis id>"}}` lists `push` under `theirs` as declined, or not at all. Its relay
+   then drops what this network sends, and nothing here says so: `handed` reads `over`. Only its people turn it on
+   again, and notices go at once from then on, without those of the time between.
+9. What happened doesn't ring at all, or they silenced it themselves, the whole app or one room: attribution's
    guide, `## Reach a person who is away`.
 
 Say which one it was in a sentence, not the list you went through.
@@ -116,7 +120,7 @@ notice travels through crosspond.
   the relay's `Receipt`. A row is removed only while it still holds the ciphertext the batch names.
 - The answer comes blocks after the op applied, and an op that waits tells nobody how it ended, so push writes how
   the batch stands to `handed`, which the sender follows and `Handed` answers. It is `Out` as the op applies, `Over`
-  once the relay took it or says that it never can be taken (400, 421), and `Failed` with why by anything else: no
+  once the relay took it or says that it never will (400, 421), and `Failed` with why by anything else: no
   computer took the request, the connection was cut, another status, a body that is no receipt. New code of push
   ends the runs that wait, so a batch that is out then fails as the code changes. Where a batch was handed twice, it
   is over by either answer and failed by the newest try alone. Push holds the body as a blob while the batch is out.
@@ -125,7 +129,12 @@ notice travels through crosspond.
   registered under it stays unread, so the sender drops it when it next looks for a phone of that account, and it is
   woken again once its app enrolls it. The sender's batches count on from the ones it built for that route, because
   a relay sends no batch of a key whose number it took already.
-- `Sender` is what a relay asks, in the bytes `sender_query` and `sender_reply` hold. A registration counts as active
+- `Sender` is what a relay asks for each batch, in the bytes `sender_query` and `sender_reply` hold. It names a linked
+  network's key only while crosspond lets that network use `push` here (`opened_by`), asked as the relay asks and kept
+  nowhere, so turning that off ends its notices with the next batch. The key itself stays with the link and counts
+  again once the network is let back in, since its push has no reason to send it twice. The relay answers a batch of a
+  network that none is named for with 421, or that network's sender would hand it again with no end.
+- A registration counts as active
   while its key holds, at the generation enrolled, and its sender is the route's.
 
 ## What a device enrolls, and what it is told
