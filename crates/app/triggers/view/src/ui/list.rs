@@ -110,7 +110,7 @@ fn toolbar(
     let (ladder, theme) = (look.ladder, look.theme);
     let changed = cx.listener(|view: &mut Triggers, _: &TextChange, _, cx| view.lay_list(cx));
     let input = Input::new(SEARCH, &view.list.sought, say!(search_triggers))
-        .placeholder(say!(search_triggers))
+        .placeholder(say!(search_hint))
         .on_change(changed);
     let clear = pressed(cx, |view, cx| {
         view.list.sought.reset("");
@@ -261,8 +261,11 @@ fn tally(status: Status, count: usize, short: bool, look: Look) -> Option<Statef
 }
 
 fn column_head(by: By, columns: Columns, look: Look) -> Div {
+    // The rows end where the list's scroll bar begins, so their headings do too.
+    let bar = design::of_px(design::bar_room(look.ladder.touch));
     let mut row = design::table_head(look.ladder, look.theme)
-        .px(design::space::BLOCK)
+        .pl(design::space::BLOCK)
+        .pr(design::space::BLOCK + bar)
         .child(design::cell(Column::Share(1.15), say!(trigger)))
         .child(design::cell(Column::Share(1.0), say!(test)));
     if columns.has_group() {
@@ -340,7 +343,7 @@ impl Rows {
             return div().into_any_element();
         };
         let element = match key {
-            Key::Head(section) => section_head(view, section, look),
+            Key::Head(section) => section_head(view, section, self.columns, look),
             Key::Row(id) => {
                 let Some(line) = view.list.read.ready().and_then(|read| read.lines.get(id)) else {
                     return div().into_any_element();
@@ -354,7 +357,7 @@ impl Rows {
     }
 }
 
-fn section_head(view: &Triggers, section: &Section, look: Look) -> Stateful<Div> {
+fn section_head(view: &Triggers, section: &Section, columns: Columns, look: Look) -> Stateful<Div> {
     let (ladder, theme) = (look.ladder, look.theme);
     let expanded = view.list.expanded(&view.arrangement, section);
     let group = &view.list.groups[section];
@@ -378,7 +381,20 @@ fn section_head(view: &Triggers, section: &Section, look: Look) -> Stateful<Div>
         label.extend(tally_label(Status::Alert, group.found.alerts));
         label.extend(tally_label(Status::Stopped, group.found.stopped));
     }
-    design::table_row(id, ladder, theme)
+    let wrong = |status, count| {
+        let told = (!expanded).then(|| tally(status, count, ladder.touch, look));
+        told.flatten()
+    };
+    let alerts = wrong(Status::Alert, group.found.alerts);
+    let stopped = wrong(Status::Stopped, group.found.stopped);
+    let fold = design::fold_mark(expanded, ladder.icon).text_color(theme.muted);
+    let title = div()
+        .min_w_0()
+        .truncate()
+        .font_weight(view::FontWeight::MEDIUM)
+        .child(section.title().to_owned());
+    let count = design::quiet(count, theme);
+    let head = design::table_row(id, ladder, theme)
         .h(if ladder.touch {
             design::rem(42.)
         } else {
@@ -388,25 +404,34 @@ fn section_head(view: &Triggers, section: &Section, look: Look) -> Stateful<Div>
         .bg(theme.sidebar)
         .aria_expanded(expanded)
         .aria_selected(false)
-        .aria_label(label.join(", "))
-        .child(design::fold_mark(expanded, ladder.icon).text_color(theme.muted))
-        .child(
-            div()
-                .min_w_0()
-                .truncate()
-                .font_weight(view::FontWeight::MEDIUM)
-                .child(section.title().to_owned()),
-        )
-        .child(design::quiet(count, theme))
-        .when(!expanded, |head| {
-            head.children(tally(Status::Alert, group.found.alerts, ladder.touch, look))
-                .children(tally(
-                    Status::Stopped,
-                    group.found.stopped,
-                    ladder.touch,
-                    look,
-                ))
-        })
+        .aria_label(label.join(", "));
+    // In the table of groups what is wrong stands under Status and Notify, to be read down.
+    if columns.has_group() && view.arrangement.by == By::Group {
+        let name = div()
+            .flex()
+            .items_center()
+            .gap(design::space::MD)
+            .child(fold)
+            .child(title)
+            .child(count);
+        let after = design::rem(88.) + design::space::MD + design::rem(82.);
+        return head
+            .child(design::cell(Column::Share(1.15), name))
+            .child(design::cell(Column::Share(1.0), div()))
+            .child(design::cell(
+                Column::Fixed(design::rem(108.)),
+                div().children(alerts),
+            ))
+            .child(design::cell(Column::Fixed(after), div().children(stopped)))
+            .when(columns.has_checked(), |head| {
+                head.child(design::cell(Column::Fixed(design::rem(82.)), div()))
+            });
+    }
+    head.child(fold)
+        .child(title)
+        .child(count)
+        .children(alerts)
+        .children(stopped)
 }
 
 fn row(

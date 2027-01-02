@@ -19,6 +19,10 @@
     "Alert #{n}",
     "알림 #{n}"
   ],
+  "alert_since": [
+    "Alert since {since}",
+    "{since}부터 알림 중"
+  ],
   "alerts": [
     "Alerts",
     "알림"
@@ -67,9 +71,21 @@
     "{amount} d",
     "{amount}일"
   ],
+  "each_account": [
+    "Each account, by itself",
+    "계정마다 따로 확인"
+  ],
   "each_check": [
     "Every {minutes} minutes",
     "{minutes}분마다"
+  ],
+  "each_computer": [
+    "Each computer, by itself",
+    "컴퓨터마다 따로 확인"
+  ],
+  "each_of_a_kind": [
+    "{kind}, each by itself",
+    "{kind} 각각 따로 확인"
   ],
   "each_of_these": [
     "Each by itself: {things}",
@@ -78,6 +94,10 @@
   "each_one_there_is": [
     "Each one there is, by itself",
     "모든 항목을 개별 확인"
+  ],
+  "each_program": [
+    "Each program, by itself",
+    "프로그램마다 따로 확인"
   ],
   "each_time_it_was_met": [
     "Alert history",
@@ -167,13 +187,13 @@
     "Last alert {when}",
     "최근 알림 {when}"
   ],
+  "last_notified": [
+    "Last notified",
+    "마지막으로 알린 사람"
+  ],
   "leave_it_as_it_is": [
     "Keep trigger",
     "트리거 유지"
-  ],
-  "met_since_who": [
-    "Alert since {since} · {who}",
-    "{since}부터 알림 중 · {who}"
   ],
   "met_when": [
     "Alert conditions",
@@ -278,6 +298,10 @@
   "required": [
     "Required",
     "연속 횟수"
+  ],
+  "search_hint": [
+    "Name, metric, group or recipient",
+    "이름, 지표, 그룹, 알림 받을 사람 검색"
   ],
   "search_triggers": [
     "Search name, metric, group or recipient",

@@ -138,6 +138,7 @@ pub(crate) struct Listing {
     pub(crate) found: Counts,
     pub(crate) active: usize,
     sought_words: String,
+    laid_by: Option<By>,
     pub(crate) checked: Each<TriggerId, (TriggerId, Option<u64>)>,
     turned_while_searching: BTreeSet<Section>,
     seen: Range<usize>,
@@ -156,6 +157,7 @@ impl Default for Listing {
             found: Counts::default(),
             active: 0,
             sought_words: String::new(),
+            laid_by: None,
             checked: Each::default(),
             turned_while_searching: BTreeSet::new(),
             seen: 0..0,
@@ -199,6 +201,10 @@ impl Listing {
             return;
         };
         let sought = self.sought.text().trim().to_lowercase();
+        // Another search or grouping is another list, which is read from its top. Anything else
+        // that changes the rows leaves their reader where they were.
+        let is_another_list = self.sought_words != sought || self.laid_by != Some(arrangement.by);
+        self.laid_by = Some(arrangement.by);
         if self.sought_words != sought {
             self.turned_while_searching.clear();
             self.sought_words = sought;
@@ -232,7 +238,10 @@ impl Listing {
         self.active = active
             .and_then(|active| keys.iter().position(|key| key == active))
             .unwrap_or_else(|| self.active.min(keys.len().saturating_sub(1)));
-        self.drawn.follow_from_top(&self.keys, &keys);
+        match is_another_list {
+            true => self.drawn.reset(keys.len()),
+            false => self.drawn.follow_from_top(&self.keys, &keys),
+        }
         self.keys = keys;
     }
 }

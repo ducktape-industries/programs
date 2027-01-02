@@ -470,6 +470,7 @@ fn going_back_to_the_phone_list_keeps_the_search() {
     cx.simulate_resize(390., 844.);
     cx.simulate_input("triggers-search", "freezer");
     cx.run_until_parked();
+    assert!(cx.find("triggers-page-heading").is_some());
     says(&cx, "20 of 40");
     cx.simulate_range("triggers-rows", 15..20);
     cx.run_until_parked();
@@ -488,6 +489,33 @@ fn going_back_to_the_phone_list_keeps_the_search() {
 }
 
 #[test]
+fn another_grouping_or_search_is_read_from_the_top() {
+    let cards = (1..=200)
+        .map(|id| {
+            let kind = if id % 2 == 0 { "Freezer" } else { "Battery" };
+            watching(id, &format!("{kind} {id:03}"))
+        })
+        .collect();
+    let (mut cx, _) = seated(Some(CY), a_world(cards));
+    cx.simulate_resize(1064., 844.);
+    // The pane's tab names the page, so the list carries no heading of its own under a pointer.
+    assert!(cx.find("triggers-page-heading").is_none());
+    // So far down that the rows at the top are no longer drawn.
+    cx.simulate_range("triggers-rows", 150..155);
+    cx.run_until_parked();
+    assert!(cx.find("triggers-watching").is_none());
+    press(&mut cx, "triggers-by-group");
+    assert!(cx.find("triggers-ungrouped").is_some());
+    cx.simulate_range("triggers-rows", 150..155);
+    cx.run_until_parked();
+    assert!(cx.find("triggers-ungrouped").is_none());
+    // Half of them, so the search leaves a long list that the old place would still be inside.
+    cx.simulate_input("triggers-search", "freezer");
+    cx.run_until_parked();
+    assert!(cx.find("triggers-ungrouped").is_some());
+}
+
+#[test]
 fn a_trigger_says_its_limits_in_its_figures_words() {
     let mut card = asking(met(), Layer::Program, Asks::InTime);
     card.trigger.absent = vec!["harbour-kiosk".into()];
@@ -499,7 +527,7 @@ fn a_trigger_says_its_limits_in_its_figures_words() {
     says(&cx, "> 50% of Orders taken");
     says(&cx, "2 readings in a row");
     says(&cx, "Every 5 minutes");
-    says(&cx, "Each one there is, by itself, but not test-shop");
+    says(&cx, "Shops, each by itself, but not test-shop");
     says(&cx, "ada → bo");
     says(&cx, "The kiosk had lost its login");
     says(&cx, "9:00 AM to 10:00 AM");
@@ -550,7 +578,8 @@ fn one_that_is_met_says_as_well_why_it_is_judged_no_more() {
         why: "no program acme/orders runs here.".into(),
     });
     let cx = opened_by(CY, a_world(vec![card]), "7");
-    says(&cx, "Alert since 9:00 AM · ada");
+    says(&cx, "Alert since 9:00 AM");
+    says(&cx, "Last notified");
     says(
         &cx,
         "Orders taken is not read now, so nothing is judged by it: no program acme/orders runs here.",
@@ -564,7 +593,8 @@ fn what_crossed_reads_against_the_limit_of_then() {
     press(&mut cx, "time-2");
     says(&cx, "First qualifying reading");
     says(&cx, "9:00 AM");
-    says(&cx, "Alert since 9:00 AM · ada");
+    says(&cx, "Alert since 9:00 AM");
+    says(&cx, "Last notified");
     says(&cx, "harbour-cafe");
     says(
         &cx,

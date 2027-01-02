@@ -1,6 +1,6 @@
 //! What the triggers view says of a trigger and of a time one was met, beside the sentences of its
 //! `pack/`.
-use metrics_contract::{Figure, Of, Unit, on_a_computer};
+use metrics_contract::{Figure, Kind, Of, Unit, on_a_computer};
 use triggers_contract::{
     Asks, Card, Crossing, Firing, Is, Layer, Over, Part, Question, Silent, Span, Stood, Terms,
     Than, Trigger,
@@ -77,19 +77,19 @@ pub(crate) fn question(question: Question) -> String {
 }
 
 /// The time a trigger is met now.
-fn met(card: &Card) -> Option<&Firing> {
+pub(crate) fn met(card: &Card) -> Option<&Firing> {
     card.last.as_ref().filter(|last| last.over.is_none())
 }
 
-/// How a trigger stands: `holder` has the time it is met, and `ender` ended it.
-pub(crate) fn stands(card: &Card, holder: &str, ender: &str, now: u64) -> Said {
+/// How a trigger stands: `ender` ended it.
+pub(crate) fn stands(card: &Card, ender: &str, now: u64) -> Said {
     let trigger = &card.trigger;
     if let Some(ended) = trigger.ended {
         let when = design::moment(ended.at.time, now);
         return quiet(say!(ended_by, who = ender, when));
     }
     if let Some(met) = met(card) {
-        return met_since(met.since, holder, now);
+        return met_since(met.since, now);
     }
     if card.silent.is_some() {
         return bad(say!(not_checking).to_owned());
@@ -124,9 +124,9 @@ pub(crate) fn judged(card: &Card, now: u64) -> Option<String> {
     card.silent.as_ref().map(|_| say!(never_checked).to_owned())
 }
 
-fn met_since(since: u64, holder: &str, now: u64) -> Said {
+fn met_since(since: u64, now: u64) -> Said {
     let since = design::moment(since, now);
-    bad(say!(met_since_who, since, who = holder))
+    bad(say!(alert_since, since))
 }
 
 /// From when until when a trigger was met.
@@ -142,10 +142,10 @@ pub(crate) fn from_to(firing: &Firing, now: u64) -> String {
 }
 
 /// How one time a trigger was met stands, over its own page.
-pub(crate) fn time_stands(firing: &Firing, holder: &str, now: u64) -> Said {
+pub(crate) fn time_stands(firing: &Firing, now: u64) -> Said {
     let when = from_to(firing, now);
     match firing.over {
-        None => met_since(firing.since, holder, now),
+        None => met_since(firing.since, now),
         Some(Over::Back { .. }) => plain(say!(everything_is_back, when)),
         Some(Over::Ended { .. }) => plain(say!(its_trigger_ended, when)),
     }
@@ -322,7 +322,7 @@ pub(crate) fn about(of: Option<&Of>, things: &[String], except: &[String]) -> Op
         return None;
     }
     let about = match things {
-        [] => say!(each_one_there_is).to_owned(),
+        [] => every_one(of),
         [one] => say!(about_one, thing = one),
         many => say!(each_of_these, things = many.join(", ")),
     };
@@ -330,6 +330,23 @@ pub(crate) fn about(of: Option<&Of>, things: &[String], except: &[String]) -> Op
         [] => about,
         except => say!(but_not, about, things = except.join(", ")),
     })
+}
+
+/// Every thing of the figure's sort, by the sort's name.
+fn every_one(of: Option<&Of>) -> String {
+    match of {
+        Some(Of::Programs) => say!(each_program).to_owned(),
+        Some(Of::Accounts) => say!(each_account).to_owned(),
+        Some(Of::Computers) => say!(each_computer).to_owned(),
+        Some(Of::Parts(kind) | Of::Things(kind)) => say!(each_of_a_kind, kind = kind_title(kind)),
+        Some(Of::Network) | None => say!(each_one_there_is).to_owned(),
+    }
+}
+
+fn kind_title(kind: &Kind) -> &str {
+    let language = sentence::spoken().language();
+    let also = kind.also.iter().find(|also| also.tag == language);
+    also.map_or(&kind.title, |also| &also.title)
 }
 
 pub(crate) fn set_by(who: &str, time: u64, now: u64) -> String {

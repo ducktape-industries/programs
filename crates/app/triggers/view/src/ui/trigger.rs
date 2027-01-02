@@ -17,18 +17,17 @@ pub(super) fn page(
     cx: &mut Context<Triggers>,
 ) -> AnyElement {
     let trigger = &card.trigger;
-    let holder = card
-        .last
-        .as_ref()
-        .map(|last| view.holder(last))
-        .unwrap_or_default();
+    // When it began and who was asked last are two facts: somebody else may be asked later.
+    let notified = words::met(card)
+        .filter(|_| trigger.ended.is_none())
+        .map(|met| view.holder(met));
     let ender = trigger
         .ended
         .map(|ended| view.named(ended.at.by))
         .unwrap_or_default();
     let watch = card.clone();
     let stood = cx
-        .timed(move |now| words::stands(&watch, &holder, &ender, now))
+        .timed(move |now| words::stands(&watch, &ender, now))
         .unwrap_or_default();
     let stood = design::announced(div().id("trigger-stands"))
         .text_color(ink(stood.tone, look.theme))
@@ -56,6 +55,7 @@ pub(super) fn page(
         .child(stood)
         .children(silent)
         .children(judged)
+        .children(notified.map(|who| fact(say!(last_notified), who)))
         .when(look.alone, |page| {
             page.child(fact(
                 say!(group),

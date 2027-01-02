@@ -169,6 +169,18 @@ fn page_alone(
     look: Look,
     cx: &mut Context<Triggers>,
 ) -> AnyElement {
+    // Under a pointer the pane's own tab says what this is: the list starts at its search, where
+    // it stands too with a trigger open beside it.
+    if view.route == Route::List && !look.ladder.touch {
+        return div()
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .children(led_nowhere(view, look, cx))
+            .child(list::shown(view, columns, look, cx))
+            .into_any_element();
+    }
     let depth = view.route.depth();
     let back = cx.listener(|view: &mut Triggers, _: &ClickEvent, _, cx| view.step_back(cx));
     let under = cx.listener(|view: &mut Triggers, _: &ClickEvent, _, cx| view.step_under(cx));

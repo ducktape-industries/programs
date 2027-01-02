@@ -16,9 +16,9 @@ pub(super) fn page(
     look: Look,
     cx: &mut Context<Triggers>,
 ) -> AnyElement {
-    let holder = view.holder(firing);
+    let notified = firing.over.is_none().then(|| view.holder(firing));
     let of = firing.clone();
-    let stood = cx.timed(move |now| words::time_stands(&of, &holder, now));
+    let stood = cx.timed(move |now| words::time_stands(&of, now));
     let stood = stood.unwrap_or_default();
     let title = design::heading("trigger-time", stood.said, 1, look.theme);
     let time = (firing.trigger, firing.n);
@@ -47,6 +47,9 @@ pub(super) fn page(
             look.ladder,
             look.theme,
         ))
+        .children(
+            notified.map(|who| design::fact(say!(last_notified), who, look.ladder, look.theme)),
+        )
         .child(head("trigger-crossed", say!(what_crossed), look))
         .child(crossed(view, trigger, look, cx))
         .child(head("trigger-found", say!(what_it_was), look))
