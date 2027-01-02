@@ -83,6 +83,7 @@ the site up first. Under its address these have to answer:
 | `/start.html#compute` | how a computer is added that runs builds and checks |
 | `/start.md` | how an agent starts a network and puts a computer in it |
 | `/docs/git` | how a person's computer is set up to clone and push |
+| `/docs/make-a-tool` | how to ask for and build an app, linked from Software |
 | `/docs/computers.md` | what a computer of a network's does, and how it is looked after |
 
 Send on to `https://ducktape.industries` what you have nothing of your own for: a redirect does, but for
@@ -205,11 +206,11 @@ A profile takes the names `kinds()` lists (lib.rs), each with the kind of value 
 - `links` (`LINKS`): a text, the `https://` address of the web page that opens this network's links for people with no
   account. `shareable-view` puts a link's own part after it and a `#`, and offers no link where there is no value.
 - `publisher` (`PUBLISHER`): a text, the `https://` address under which people here get Ducktape and read its guides.
-  Whoever sends somebody to an address under it asks `profile_trait::publisher`, a view its `follow_publisher`, and both
-  answer `UNLESS_NAMED` (`crates/traits/profile`) where there is no value or no program fills the role: whoever hands
+  Programs read it with `profile_trait::publisher`, and views read the same entry, usually with `follow_publisher`.
+  Where there is no value or no program fills the role, they use `UNLESS_NAMED` (`crates/traits/profile`): whoever hands
   out programs of their own puts their site there. It goes into a command people paste into a shell, so
-  `is_a_publishers_site` lets nothing in it that a shell reads. Each path code sends somebody to is a function of
-  `Publisher`, and a test holds the list above to them; the others stand in guides.
+  `is_a_publishers_site` lets nothing in it that a shell reads. `Publisher` names the paths shared by callers, and a test
+  holds the list above to them. Software reads the same profile entry and opens its app-making guide there.
 
 A new kind of information is a new name added at the end of that table. A name is never renamed, given another kind or removed, and `Value` (a text, or a blob with its media type) and `Kind` never gain a variant.
 

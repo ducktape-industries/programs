@@ -159,6 +159,7 @@ fn pane(on: On, place: &Place, by: Named, cx: &mut Context<Software>) -> Statefu
         Place::App(app) if on.shelf.pack.is_own(app) => own::pane(on, app, by, cx),
         Place::App(app) => detail::pane(on, app, by, cx),
         Place::All => all::pane(on, by, cx),
+        Place::Own => own::adds(on, by, cx),
     }
 }
 
@@ -188,6 +189,10 @@ fn shown(on: On, cx: &mut Context<Software>) -> AnyElement {
         design::opens_nothing(app, on.ladder, on.theme, dismiss)
     });
     let page = page().caption(words::caption(on)).over_content(nowhere);
+    let page = match on.shelf.lists_all() {
+        true => page.trailing(own::way_to_add(on, cx)),
+        false => page,
+    };
     if on.one_page {
         return page
             .child(list::side(on, None, cx).flex_1())

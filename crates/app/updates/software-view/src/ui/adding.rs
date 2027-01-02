@@ -104,6 +104,7 @@ fn landing(on: On, app: &Offered, starts: u64, cx: &mut Context<Software>) -> Di
         .child(taking_back(on, &app.id, cx))
 }
 
+/// The roles that go on being filled by another program.
 fn stays_with_another(on: On, shown: &Shown) -> Vec<Div> {
     let adds = shown.adds.iter();
     let roles = adds.filter_map(|(id, _)| Some(&on.shelf.pack.offer(id)?.roles));
@@ -115,6 +116,17 @@ fn stays_with_another(on: On, shown: &Shown) -> Vec<Div> {
         Some(design::quiet(words, on.theme))
     };
     roles.flatten().filter_map(goes_on).collect()
+}
+
+/// What adding it comes with beside the app itself: roles another program keeps, and what linked
+/// networks may do.
+pub fn comes_with(on: On, shown: &Shown) -> Vec<Div> {
+    let reached = shown.adds.iter();
+    let reached =
+        reached.filter_map(|(id, _)| every_link_words(&on.shelf.pack, &shown.every_link, id));
+    let reached = reached.map(|words| design::quiet(words, on.theme));
+    let stays = stays_with_another(on, shown).into_iter();
+    stays.chain(reached).collect()
 }
 
 fn waits_for_its_name(on: On, (need, runs): (&str, &Offered)) -> String {
@@ -147,17 +159,13 @@ fn act(on: On, app: &Offered, shown: &Shown, cx: &mut Context<Software>) -> Div 
             vote::start(on, id, Kind::Primary, Busy::Adding, Software::add, cx)
         }
     };
-    let reached = shown.adds.iter();
-    let reached =
-        reached.filter_map(|(id, _)| every_link_words(&on.shelf.pack, &shown.every_link, id));
     group()
-        .children(stays_with_another(on, shown))
-        .children(reached.map(|words| design::quiet(words, theme)))
+        .children(comes_with(on, shown))
         .child(press)
         .children(went(on, &[Busy::Adding]))
 }
 
-fn unread_line(why: &str, on: On, cx: &mut Context<Software>) -> Div {
+pub fn unread_line(why: &str, on: On, cx: &mut Context<Software>) -> Div {
     let part = Part {
         name: "apps-adds",
         words: why.to_owned(),

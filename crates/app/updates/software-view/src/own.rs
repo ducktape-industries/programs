@@ -2,9 +2,13 @@
 //! code each comes to run, offered as the code of every other app is (README).
 use std::collections::{BTreeMap, BTreeSet};
 
+use profile_trait::{Publisher, UNLESS_NAMED, Value};
 use schedule_view::Offered;
 use serde::{Deserialize, Serialize};
+use view::Host;
+use view::host::Error;
 
+use crate::names::{self, Introduction};
 use crate::pack::{Checked, Pack, Stands, namespace};
 
 /// Who makes the apps that are offered here, by the word before the `/` in their names. An app of
@@ -12,11 +16,12 @@ use crate::pack::{Checked, Pack, Stands, namespace};
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Providers {
     publishers: BTreeSet<String>,
-    /// What an app of theirs runs under where this network gave it another name.
-    renamed: BTreeSet<String>,
+    /// What this network runs a name under that it gave another.
+    #[serde(default)]
+    renames: BTreeMap<String, String>,
 }
 
-/// A file the reader chose for an app this network made, its code on the network already.
+/// A file the reader chose for an app this network makes itself, its code on the network already.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Chosen {
     pub app: String,
@@ -25,28 +30,46 @@ pub struct Chosen {
     pub len: u64,
     pub roles: Vec<String>,
     pub needs: Vec<String>,
+    /// What the code says of an app that does not run yet.
+    pub introduction: Option<Introduction>,
+}
+
+pub async fn guide(host: Host) -> Result<String, Error> {
+    let entries = match host.query(Publisher::asked()).await {
+        Err(refused) if refused.code == abi::reason::UNSUPPORTED => Vec::new(),
+        entries => entries?,
+    };
+    Publisher::answered(entries.clone())?;
+    let site = match entries.first().and_then(Option::as_ref) {
+        Some(Value::Text(site)) => site,
+        _ => UNLESS_NAMED,
+    };
+    Ok(format!("{site}/docs/make-a-tool"))
 }
 
 impl Providers {
-    /// None where no name that is offered is known, so that nothing tells the apps apart.
-    pub fn of(names: &BTreeSet<String>, renames: &BTreeMap<String, String>) -> Option<Self> {
-        if names.is_empty() {
-            return None;
-        }
+    pub fn of(names: &BTreeSet<String>, renames: &BTreeMap<String, String>) -> Self {
         let publishers = names.iter().filter_map(|name| namespace(name));
-        let theirs = Self {
+        Self {
             publishers: publishers.map(str::to_owned).collect(),
-            renamed: BTreeSet::new(),
-        };
-        let renamed = renames.iter().filter(|(from, _)| theirs.provide(from));
-        let renamed = renamed.map(|(_, to)| to.clone()).collect();
-        Some(Self { renamed, ..theirs })
+            renames: renames.clone(),
+        }
+    }
+
+    pub fn with_renames(self, renames: &BTreeMap<String, String>) -> Self {
+        Self {
+            renames: renames.clone(),
+            ..self
+        }
     }
 
     /// A name without a `/` is one the network was founded with.
     fn provide(&self, id: &str) -> bool {
-        let is_theirs = namespace(id).is_none_or(|publisher| self.publishers.contains(publisher));
-        is_theirs || self.renamed.contains(id)
+        let is_theirs = |name: &str| {
+            namespace(name).is_none_or(|publisher| self.publishers.contains(publisher))
+        };
+        let mut renames = self.renames.iter();
+        is_theirs(id) || renames.any(|(from, to)| to == id && is_theirs(from))
     }
 }
 
@@ -68,6 +91,19 @@ impl Pack {
         self.own.contains(id)
     }
 
+    /// What an app this network makes itself is run under, by the name its code states. None for a name
+    /// that is not this network's to give.
+    pub fn own_name<'a>(&'a self, stated: &'a str) -> Option<&'a str> {
+        let providers = self.providers.as_ref()?;
+        let name = names::runs_as(stated, &providers.renames);
+        let comes_from_outside = [
+            providers.provide(name),
+            self.offer(name).is_some_and(|_| !self.is_own(name)),
+            self.runs_otherwise_named(stated).is_some(),
+        ];
+        (!comes_from_outside.contains(&true)).then_some(name)
+    }
+
     /// The name to call an app by in its own row and its own pane, where the page says beside it whose it
     /// is. Anywhere else it goes by `title`, since an app that is offered here may have the same name.
     pub fn called<'a>(&'a self, id: &'a str) -> &'a str {
@@ -83,8 +119,7 @@ impl Pack {
         let is_under_way = [
             self.unread.is_some(),
             self.stands(id) != Stands::Same,
-            self.coming(id).is_some(),
-            self.vote_to_remove(id).is_some(),
+            self.change_is_pending(id),
         ];
         self.runs.contains_key(id) && !is_under_way.contains(&true)
     }
@@ -105,7 +140,8 @@ impl Pack {
         };
         let lands = self.landing.iter().map(|landing| &landing.app);
         let asked = self.votes.iter().flat_map(|voted| voted.apps());
-        let ids = self.runs.keys().chain(lands).chain(asked);
+        let chosen = self.chosen.iter().map(|chosen| &chosen.app);
+        let ids = self.runs.keys().chain(lands).chain(asked).chain(chosen);
         let ids = ids.filter(|id| !providers.provide(id) && self.offer(id).is_none());
         ids.cloned().collect()
     }

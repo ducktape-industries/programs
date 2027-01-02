@@ -80,6 +80,8 @@ fn is_on_its_way<T>(read: &Loadable<T>) -> bool {
 pub struct Software {
     shelf: Option<Shelf>,
     #[serde(skip)]
+    app_guide: Reread<String>,
+    #[serde(skip)]
     catalog: Reread<Catalog>,
     #[serde(skip)]
     roster: Reread<Roster>,
@@ -130,6 +132,8 @@ pub struct Software {
     /// The file the reader chose, until its code runs or they leave it.
     #[serde(skip)]
     chosen: Option<Chosen>,
+    #[serde(skip)]
+    picking: Option<file::Picking>,
     /// What of everything new the reader leaves out of the one vote.
     #[serde(skip)]
     left_out: BTreeSet<Place>,
@@ -172,6 +176,7 @@ impl View for Software {
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        self.reread_app_guide(cx);
         cx.follow::<HostSession>((), |view, session, cx| match session {
             Ok(session) => view.session_changed(session, cx),
             Err(refusal) => cx.log_refused("the session", &refusal),
@@ -217,6 +222,15 @@ impl View for Software {
 }
 
 impl Software {
+    fn reread_app_guide(&mut self, cx: &mut Context<Self>) {
+        cx.reread(
+            self,
+            |view| &mut view.app_guide,
+            |_, reading| own::guide(reading.host()),
+            Self::reread_app_guide,
+        );
+    }
+
     fn read_again(&mut self, cx: &mut Context<Self>) {
         self.reread_catalog(cx);
         self.reread_the_network(cx);
@@ -512,7 +526,12 @@ impl Software {
             cx.notify();
         }
         let reader = Reader::of(&session);
-        if self.chain != session.chain_id {
+        let moves = self.chain != session.chain_id;
+        let changes_reader = moves || reader != self.reader;
+        if changes_reader {
+            self.leave_picker();
+        }
+        if moves {
             self.chain = session.chain_id;
             cx.notify();
         }
@@ -594,6 +613,7 @@ impl Software {
         let is_listed = |place: &&Place| match (place, &self.shelf) {
             (Place::App(app), Some(shelf)) => shelf.rows().contains(&app.as_str()),
             (Place::App(_), None) => false,
+            (Place::Own, shelf) => shelf.as_ref().is_some_and(|shelf| shelf.lists_all()),
             (Place::Core | Place::Halo | Place::All, _) => true,
         };
         let selected = self.selected.as_ref().filter(is_listed);
@@ -660,6 +680,9 @@ impl Software {
 
     /// Beside the shelf a picked row only turns the pane; on a page of its own it is a visit.
     fn select(&mut self, place: Place, cx: &mut Context<Self>) {
+        if self.selected.as_ref() != Some(&place) {
+            self.leave_picker();
+        }
         let is_beside = !design::one_page(design::widths::SIDE, cx);
         if is_beside {
             self.visits.replaces();
@@ -673,6 +696,12 @@ impl Software {
         cx.notify();
     }
 
+    /// Shows `place` instead of the page the reader is at, which Back then passes over.
+    fn turns_to(&mut self, place: Place, cx: &mut Context<Self>) {
+        self.visits.replaces();
+        self.select(place, cx);
+    }
+
     fn name_the_page(&mut self, cx: &mut Context<Self>) {
         self.visits.settle(self.where_it_stands(), cx);
     }
@@ -684,6 +713,9 @@ impl Software {
     }
 
     fn point(&mut self, place: Place, cx: &mut Context<Self>) {
+        if self.selected.as_ref() != Some(&place) {
+            self.leave_picker();
+        }
         self.selected = Some(place);
         cx.notify();
     }
@@ -699,6 +731,7 @@ impl Software {
     }
 
     fn back(&mut self, cx: &mut Context<Self>) {
+        self.leave_picker();
         self.visits.replaces();
         self.opened = false;
         self.name_the_page(cx);

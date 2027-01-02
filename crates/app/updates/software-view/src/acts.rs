@@ -207,41 +207,82 @@ impl Software {
         }
     }
 
-    /// Has the reader pick a file as the next version of the app on the pane.
+    /// Has the reader pick a file: the next version of the app on the pane, or an app of their own to add.
     pub(crate) fn choose_a_file(&mut self, cx: &mut Context<Self>) {
-        let Some((app, pack)) = self.app().zip(self.pack().cloned()) else {
+        let Some(pack) = self.pack().cloned() else {
             return;
         };
+        if self.reader.account.is_none() {
+            return;
+        }
+        let place = self.place();
+        let matches = match &place {
+            Place::App(app) => pack.is_own(app) && pack.is_at_rest(app),
+            Place::Own => true,
+            _ => false,
+        };
+        let is_here = self.opened && matches;
+        if !is_here {
+            return;
+        }
         if !self.begins(Busy::Choosing) {
             return;
         }
-        let place = self.keep_place();
+        let app = place.app().map(str::to_owned);
+        let picking = file::Picking::default();
+        let visit = picking.visit();
+        let at = visit.clone();
+        self.picking = Some(picking);
         let (host, reader) = (cx.host(), self.reader.clone());
         let picked = host.ask::<FilePick>(Pick { multiple: false });
         let choosing = self.land_with_puts(
-            async move |puts| file::choose(host, reader, pack, app, picked, puts).await,
-            move |view, answer, cx| view.takes_the_file(place, answer, cx),
+            async move |puts| {
+                let progress = visit.clone();
+                let puts = puts.while_on(move || !progress.left());
+                file::choose(host, reader, pack, app, picked, visit, puts).await
+            },
+            move |view, answer, cx| view.takes_the_file(place, at, answer, cx),
             cx,
         );
-        self.acting = Some(choosing);
+        choosing.detach();
         cx.notify();
+    }
+
+    pub(crate) fn leave_picker(&mut self) {
+        if self.picking.take().is_some() {
+            self.busy = None;
+            self.is_putting = false;
+        }
     }
 
     fn takes_the_file(
         &mut self,
         place: Place,
+        visit: file::Visit,
         answer: Result<Answer, Error>,
         cx: &mut Context<Self>,
     ) {
-        self.busy = None;
+        if !self
+            .picking
+            .as_ref()
+            .is_some_and(|picking| picking.owns(&visit))
+        {
+            return;
+        }
+        self.leave_picker();
         cx.notify();
         let went = match answer {
             Ok(Answer::Nothing) => return,
             Ok(Answer::Chosen(chosen, checked)) => {
-                self.checked = Some(*checked);
-                return self.chooses(Some(chosen), cx);
+                let app = Place::App(chosen.app.clone());
+                self.checked = checked.map(|checked| *checked);
+                self.chooses(Some(*chosen), cx);
+                if self.place() == Place::Own {
+                    self.turns_to(app, cx);
+                }
+                return;
             }
-            Ok(Answer::Refused(why)) => Went::Refused(vec![why]),
+            Ok(Answer::Refused(why)) => Went::Refused(why),
             Err(refusal) => refusal.into(),
         };
         self.said = Some(Said {
@@ -252,10 +293,17 @@ impl Software {
     }
 
     pub(crate) fn leave_the_file(&mut self, cx: &mut Context<Self>) {
-        if self.busy.is_none() {
-            self.said = None;
-            self.checked = None;
-            self.chooses(None, cx);
+        if self.busy.is_some() {
+            return;
+        }
+        let runs = |app: &String| self.pack().is_some_and(|pack| pack.runs.contains_key(app));
+        let chosen = self.chosen.as_ref();
+        let is_new = chosen.is_some_and(|chosen| !runs(&chosen.app));
+        self.said = None;
+        self.checked = None;
+        self.chooses(None, cx);
+        if is_new {
+            self.turns_to(Place::Own, cx);
         }
     }
 
@@ -441,8 +489,8 @@ impl Software {
         let Some((shown, pack)) = shown.zip(self.pack().cloned()) else {
             return;
         };
-        let host = cx.host();
-        let prepares = move |puts| adding::add(host, pack, shown, puts);
+        let (host, reader) = (cx.host(), self.reader.clone());
+        let prepares = move |puts| adding::add(host, reader, pack, shown, puts);
         let act = (Busy::Adding, self.keep_place());
         self.ask_with_puts(act, prepares, cx);
     }

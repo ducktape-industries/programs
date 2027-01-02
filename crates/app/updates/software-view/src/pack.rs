@@ -128,7 +128,7 @@ pub struct Pack {
     pub web: Option<Web>,
     pub brought: Option<BTreeSet<String>>,
     pub turned_back: BTreeSet<String>,
-    /// None where nothing offered here tells which apps this network made itself.
+    /// None where the offers cannot be read.
     #[serde(default)]
     pub providers: Option<Providers>,
     /// The apps this network made itself, each offered above in the code it comes to run.
@@ -311,7 +311,10 @@ impl Pack {
             .runs
             .get(here)
             .and_then(|runs| runs.introduction.as_ref());
-        let live = live.or_else(|| self.introduced.get(here));
+        let chosen = self.chosen.as_ref().filter(|chosen| chosen.app == here);
+        let live = live
+            .or_else(|| self.introduced.get(here))
+            .or_else(|| chosen?.introduction.as_ref());
         names::words(here, live, offer)
     }
 
@@ -933,6 +936,31 @@ impl Pack {
         }
     }
 
+    pub(crate) fn change_is_pending(&self, app: &str) -> bool {
+        let mut votes = self.votes.iter();
+        let voted = votes.any(|vote| vote.apps().any(|id| id == app) || vote.removes.contains(app));
+        self.coming(app).is_some() || voted
+    }
+
+    /// From the file's own declaration, before it is held. A new file does not bring the apps it needs.
+    pub(crate) fn missing_for_first(&self, app: &str, stated: &requires::Stated) -> Vec<String> {
+        let needs = stated.programs.iter().filter(|id| id.as_str() != app);
+        let programs = needs.filter(|id| self.code(id).is_none()).map(|id| {
+            match self.runs_otherwise_named(id) {
+                Some(here) => say!(it_needs_id_which_this, id, here = &here.id),
+                None => say!(title_has_to_run_here, title = self.title(id)),
+            }
+        });
+        let set = Set::new();
+        let roles = stated
+            .roles
+            .iter()
+            .filter(|role| !stated.fills.contains(role));
+        let roles = roles.filter(|role| self.filled_by(role, &set).is_none());
+        let roles = roles.map(|role| say!(program_that_fills_role_has, role));
+        programs.chain(roles).collect()
+    }
+
     pub(crate) fn filled_by(&self, role: &str, set: &Set) -> Option<String> {
         let filled = self
             .roles
@@ -1190,14 +1218,19 @@ pub async fn check(host: &Host, pack: &Pack, asked: Asked, puts: Puts) -> Result
     })
 }
 
-/// Puts the codes of `adds` on the network and says why they cannot run on it yet, if they cannot: a
-/// new name is held to what it calls as an update is.
-pub async fn keeps_from_adding(
+pub(crate) struct Adding {
+    pub keeps: Vec<String>,
+    pub after: BTreeMap<String, Vec<String>>,
+}
+
+/// Puts the codes of `adds` and judges what they need before they can run: a new name is held to
+/// what it calls as an update is.
+pub(crate) async fn check_adding(
     host: &Host,
     pack: &Pack,
     adds: &[String],
     puts: Puts,
-) -> Result<Vec<String>, Error> {
+) -> Result<Adding, Error> {
     let mut judge = Judge::of(host, pack, puts);
     let set = judge.fitting(adds).await?;
     let unfit = adds
@@ -1205,14 +1238,22 @@ pub async fn keeps_from_adding(
         .filter_map(|id| Some((id, judge.unfit.get(id)?)));
     let unfit = unfit.flat_map(|(id, why)| why.iter().map(move |why| pack.why(id, &why.says)));
     let mut keeps: Vec<String> = unfit.collect();
-    let set = set.iter().map(|at| pack.offered[*at].id.as_str());
-    let first = set.filter(|id| pack.runs.contains_key(*id));
+    let fitted = set.iter().map(|at| pack.offered[*at].id.as_str());
+    let first = fitted.filter(|id| pack.runs.contains_key(*id));
     let first: Vec<&str> = first.map(|id| pack.title(id)).collect();
     if !first.is_empty() {
         let count = first.len();
         keeps.push(say!(first_has_to_be_updated, first = joined(&first), count));
     }
-    Ok(keeps)
+    let chosen = pack.chosen.as_ref().filter(|file| adds.contains(&file.app));
+    let after = match chosen.filter(|_| keeps.is_empty()) {
+        Some(file) => match pack.offer(&file.app) {
+            Some(app) => BTreeMap::from([(file.app.clone(), judge.comes_after(app, &set).await)]),
+            None => BTreeMap::new(),
+        },
+        None => BTreeMap::new(),
+    };
+    Ok(Adding { keeps, after })
 }
 
 struct Judge<'a> {
@@ -1322,6 +1363,12 @@ impl<'a> Judge<'a> {
         let needed = brought.filter(|other| app.needs.contains(&other.id));
         let new_here = needed.filter(|need| pack.names_something_new(need));
         let mut first: BTreeSet<String> = new_here.map(|need| need.id.clone()).collect();
+        let scheduled = app
+            .needs
+            .iter()
+            .filter(|need| !pack.runs.contains_key(*need));
+        let scheduled = scheduled.filter(|need| pack.lands_at(need).is_some());
+        first.extend(scheduled.filter(|need| *need != &app.id).cloned());
         let before = self.codes.lands_after(pack, app).await;
         first.extend(pack.changes_first(before, set));
         let screens_too = !self.leaves_screens_for_later;
@@ -1331,6 +1378,10 @@ impl<'a> Judge<'a> {
                 continue;
             };
             let Some(runs) = pack.runs.get(&callee) else {
+                let follows = callee != app.id && pack.lands_at(&callee).is_some();
+                if follows {
+                    first.insert(callee);
+                }
                 continue;
             };
             let stays = pack.code_beside(&callee, set) == Some(runs.code.as_str());

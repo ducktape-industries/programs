@@ -662,6 +662,7 @@ impl Chain {
         UnderName {
             before,
             holder,
+            makes_names: own::maker_of(&name),
             brought: Later(brought),
             ..UnderName::unheld(name)
         }

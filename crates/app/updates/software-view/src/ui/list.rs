@@ -136,6 +136,7 @@ fn key(place: &Place) -> String {
         Place::Core => "the-core".to_owned(),
         Place::Halo => "the-halo".to_owned(),
         Place::All => "everything".to_owned(),
+        Place::Own => "an-own-app".to_owned(),
     }
 }
 

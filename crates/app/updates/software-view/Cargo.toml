@@ -45,6 +45,7 @@ software-trait = { path = "../../../traits/software" }
 crosspond-trait = { path = "../../../traits/crosspond" }
 release-contract = { path = "../../release/contract" }
 serde.workspace = true
+profile-trait = { path = "../../../traits/profile" }
 
 [build-dependencies]
 sentences = { path = "../../../sdk/sentences" }

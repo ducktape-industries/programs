@@ -4,33 +4,36 @@
 use std::collections::BTreeMap;
 
 use programs_role::{Change, NOTICE, Step, act};
-use schedule_view::{Offered, Way, Whose};
+use schedule_view::{Offered, Reader, Way, Whose};
 use updating::Update;
 use view::host::needs_press;
 use view::prelude::*;
 use vote_view::Undone;
 
-use crate::Went;
 use crate::asking::Prepared;
 use crate::linked::{EveryLink, every_link_words};
 use crate::nodes;
 use crate::pack::{self, Codes, Pack};
 use crate::picked::Shown;
 use crate::puts::Puts;
+use crate::shelf::read_again;
 use crate::ui::joined;
+use crate::{CHANGED, Went};
 
+/// What adding `id` adds: the app, and what it needs of the same offer. An app this network made comes
+/// alone, for one press never brings both kinds (README).
 pub fn with_needs<'a>(pack: &'a Pack, id: &str) -> Vec<&'a Offered> {
     let Some(app) = pack.offer(id) else {
         return Vec::new();
     };
     let is_missing = |offered: &&Offered| {
         let runs = pack.runs.contains_key(&offered.id);
-        match offered.id == app.id {
-            true => !runs,
-            false => {
-                app.needs.contains(&offered.id) && schedule_view::lacks(offered, runs, &pack.roles)
-            }
+        if offered.id == app.id {
+            return !runs;
         }
+        let is_apart = pack.is_own(&app.id) || pack.is_own(&offered.id);
+        let is_needed = app.needs.contains(&offered.id) && !is_apart;
+        is_needed && schedule_view::lacks(offered, runs, &pack.roles)
     };
     pack.offered.iter().filter(is_missing).collect()
 }
@@ -60,21 +63,14 @@ pub fn listed_with<'a>(pack: &'a Pack, id: &str) -> Vec<(&'a Offered, u64)> {
         .collect()
 }
 
-/// Whether the reader adds all of it by themselves, no validator asked.
+/// Whether the names are the reader’s to give.
 pub fn is_the_readers(adds: &[(String, Whose)]) -> bool {
     let mut adds = adds.iter();
     adds.all(|(_, whose)| *whose == Whose::By(Way::Held))
 }
 
-pub fn op(change: Change) -> act::Schedule {
-    act::Schedule {
-        blocks: NOTICE,
-        changes: vec![Step {
-            change,
-            expected: None,
-            after: Vec::new(),
-        }],
-    }
+pub fn adds_directly(adds: &[(String, Whose)], needs_vote: bool) -> bool {
+    is_the_readers(adds) && !needs_vote
 }
 
 fn change(pack: &Pack, app: &Offered, whose: Whose) -> Result<Change, String> {
@@ -86,9 +82,13 @@ fn change(pack: &Pack, app: &Offered, whose: Whose) -> Result<Change, String> {
     change.ok_or_else(|| say!(nodes_catalog_names_no_code, title))
 }
 
-async fn schedules(host: &Host, changes: Vec<Change>) -> Went {
-    for change in changes {
-        let sent = host.send(op(change)).await;
+async fn schedules(host: &Host, steps: impl IntoIterator<Item = Step>) -> Went {
+    for step in steps {
+        let op = act::Schedule {
+            blocks: NOTICE,
+            changes: vec![step],
+        };
+        let sent = host.send(op).await;
         if let Some(undone) = Undone::of(&sent) {
             return vec![undone].into();
         }
@@ -101,12 +101,45 @@ async fn schedules(host: &Host, changes: Vec<Change>) -> Went {
 /// says so then, and the next press adds the app.
 pub(crate) async fn add(
     host: Host,
-    pack: Pack,
+    reader: Reader,
+    mut pack: Pack,
     shown: Shown,
     puts: Puts,
 ) -> Result<Prepared, Error> {
     let host = host.past(needs_press);
+    let shown_directly = shown.adds_directly();
     let adds = shown.adds;
+    if adds.is_empty() {
+        return Ok(Prepared::refused(CHANGED.said()));
+    }
+    let file = pack
+        .chosen
+        .as_ref()
+        .filter(|file| adds.iter().any(|(id, _)| id == &file.app));
+    let is_file = file.is_some();
+    if let Some(file) = file.cloned() {
+        pack = read_again(&host, &reader, pack).await?;
+        if let Some(refusal) = pack.unread.clone() {
+            return Err(refusal);
+        }
+        let current = pack.offer(&file.app).filter(|app| app.code == file.code);
+        let Some(app) = current.filter(|_| pack.is_own(&file.app)) else {
+            return Ok(Prepared::refused(CHANGED.said()));
+        };
+        let is_taken = pack.runs.contains_key(&file.app) || pack.change_is_pending(&file.app);
+        if is_taken {
+            return Ok(Prepared::refused(CHANGED.said()));
+        }
+        let stated = Codes::of(&host).stated(&app.code).await;
+        let keeps = pack.missing_for_first(&app.id, &stated);
+        if !keeps.is_empty() {
+            return Ok(Prepared::Ends(Went::Refused(keeps)));
+        }
+        let whose = pack.whose(&host, &reader, app).await?;
+        if adds.as_slice() != [(app.id.clone(), whose)] {
+            return Ok(Prepared::refused(CHANGED.said()));
+        }
+    }
     let apps: Vec<(&Offered, Whose)> = adds
         .iter()
         .filter_map(|(id, whose)| Some((pack.offer(id)?, *whose)))
@@ -118,9 +151,9 @@ pub(crate) async fn add(
         Err(problem) => return Ok(Prepared::refused(&problem)),
     };
     let ids: Vec<String> = apps.iter().map(|(app, _)| app.id.clone()).collect();
-    let keeps = pack::keeps_from_adding(&host, &pack, &ids, puts).await?;
-    if !keeps.is_empty() {
-        return Ok(Prepared::Ends(Went::Refused(keeps)));
+    let mut checked = pack::check_adding(&host, &pack, &ids, puts).await?;
+    if !checked.keeps.is_empty() {
+        return Ok(Prepared::Ends(Went::Refused(checked.keeps)));
     }
     let added = apps.iter().map(|(app, _)| *app);
     let every_link = EveryLink::read(&mut Codes::of(&host), &pack, added).await?;
@@ -133,19 +166,34 @@ pub(crate) async fn add(
     let powers = unvoted.into_iter();
     let powers = powers.filter_map(|(app, row)| Some((app, row.vote()?.clone())));
     let powers: BTreeMap<_, _> = powers.collect();
-    let asks_nobody = is_the_readers(&adds) && powers.is_empty();
-    if asks_nobody {
-        return Ok(Prepared::Ends(schedules(&host, changes).await));
+    let asks_nobody = adds_directly(&adds, !powers.is_empty());
+    let changed_way = is_file && asks_nobody != shown_directly;
+    if changed_way {
+        return Ok(Prepared::refused(CHANGED.said()));
     }
     let is_added = |id: &&String| adds.iter().any(|(added, _)| added == *id);
     let steps = apps.iter().zip(changes).map(|((app, _), change)| {
+        let after = match (is_file, asks_nobody) {
+            (true, _) => checked.after.remove(&app.id).unwrap_or_default(),
+            (false, true) => Vec::new(),
+            (false, false) => app.needs.iter().filter(is_added).cloned().collect(),
+        };
+        let expected = if asks_nobody {
+            None
+        } else {
+            pack.expected(&app.id)
+        };
         let step = Step {
             change,
-            expected: pack.expected(&app.id),
-            after: app.needs.iter().filter(is_added).cloned().collect(),
+            expected,
+            after,
         };
         (app.id.clone(), step)
     });
+    if asks_nobody {
+        let steps: Vec<_> = steps.map(|(_, step)| step).collect();
+        return Ok(Prepared::Ends(schedules(&host, steps).await));
+    }
     let update = Update {
         programs: steps.collect(),
         powers,

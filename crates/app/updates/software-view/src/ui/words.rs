@@ -29,6 +29,7 @@ pub fn title(shelf: Option<&Shelf>, place: &Place) -> String {
         (Place::Core, _) => say!(core).to_owned(),
         (Place::Halo, _) => say!(halo).to_owned(),
         (Place::All, _) => say!(everything_new).to_owned(),
+        (Place::Own, _) => say!(app_of_your_own).to_owned(),
         (Place::App(app), Some(shelf)) => shelf.pack.called(app).to_owned(),
         (Place::App(app), None) => app.clone(),
     }

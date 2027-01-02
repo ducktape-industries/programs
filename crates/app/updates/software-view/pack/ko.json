@@ -15,6 +15,10 @@
     "Add {titles}",
     "{titles} 추가"
   ],
+  "add_your_own_app": [
+    "Add your own app…",
+    "직접 만든 앱 추가…"
+  ],
   "added_new": [
     "Added new",
     "새로 추가"
@@ -43,9 +47,17 @@
     "Also running",
     "그 밖에 실행 중"
   ],
+  "another_change_to_title_is": [
+    "Another change to {title} is on its way already.",
+    "{title} 앱은 이미 다른 변경이 진행 중입니다."
+  ],
   "app_goes_after_first_refuses": [
     "{app} goes after {first}: the {first} this workspace runs now may refuse a change made for the new one. Ask for {app} once {first} has changed.",
     "{app, particle, 은/는} {first} 업데이트 후에 변경할 수 있습니다. 현재 버전의 {first, particle, 은/는} 새 버전에 맞춘 변경을 거부할 수 있습니다. {first, particle, 이/가} 업데이트되면 {app, particle, 을/를} 요청하세요."
+  ],
+  "app_of_your_own": [
+    "An app of your own",
+    "직접 만든 앱"
   ],
   "app_stays_behind_it_does": [
     "{app} stays behind: it does not fit what runs here, and its pane says why.",
@@ -162,6 +174,10 @@
   "checksum": [
     "Checksum",
     "체크섬"
+  ],
+  "choose_file": [
+    "Choose a file…",
+    "파일 고르기…"
   ],
   "choose_where_it_runs": [
     "Choose where it runs",
@@ -287,9 +303,21 @@
     "File",
     "파일"
   ],
+  "file_does_not_say_what": [
+    "{file} does not say what the app is called. Ask whoever made it for a file that does.",
+    "{file} 파일에 앱 이름이 없습니다. 만든 사람에게 이름이 들어 있는 파일을 받으세요."
+  ],
   "file_does_not_say_which": [
     "{file} does not say which app it is, so nobody can tell whether it is {title}.",
     "{file} 파일에 앱 이름이 없어 {title} 앱인지 확인할 수 없습니다."
+  ],
+  "file_has_invalid_app_name": [
+    "{file} gives an invalid app name: {id}.",
+    "{file}에 올바르지 않은 앱 이름이 들어 있습니다: {id}."
+  ],
+  "file_is_called_id_app": [
+    "{file} is called {id}. An app you add needs a maker's name of its own before the app's, like my-shop/{name}.",
+    "{file} 파일의 앱 이름은 {id}입니다. 직접 추가하는 앱은 my-shop/{name}처럼 만든 곳의 이름이 앞에 있어야 합니다."
   ],
   "file_is_id_not_title": [
     "{file} is the app {id}, not {title}.",
@@ -298,6 +326,10 @@
   "file_is_no_app": [
     "{file} is not an app. An app is one .wasm file.",
     "{file} 파일은 앱이 아닙니다. 앱은 .wasm 파일 하나입니다."
+  ],
+  "file_is_title_which_is": [
+    "{file} is {title}, which is in the list already. Add or update it from there.",
+    "{file} 파일은 이미 목록에 있는 {title} 앱입니다. 목록에서 추가하거나 업데이트하세요."
   ],
   "first_has_to_be_updated": [
     "{count, plural, one {{first} has to be updated first.} other {{first} have to be updated first.}}",
@@ -339,6 +371,10 @@
     "Halo",
     "Halo"
   ],
+  "how_app_is_made": [
+    "How an app is made",
+    "앱 만드는 방법"
+  ],
   "if_name_does_not_come": [
     "If {name} does not come back, the workspace waits until {owner} starts it again. It then goes on with the version it had.",
     "{name, particle, 이/가} 다시 연결되지 않으면 {owner, particle, 이/가} 재시작할 때까지 워크스페이스는 대기합니다. 이후 기존 버전으로 계속 작동합니다."
@@ -350,6 +386,10 @@
   "if_this_version_does_not": [
     "If this version does not work here, the one before it can come back. What was written since is kept.",
     "이 버전이 제대로 작동하지 않으면 이전 버전으로 되돌릴 수 있습니다. 업데이트 후에 저장한 내용은 그대로 남습니다."
+  ],
+  "if_you_have_app_already": [
+    "If you have the app already, choose its file. An app is one .wasm file that holds its name, its screen and which other apps it needs, so there is nothing to register and no folder to put it in.",
+    "앱 파일이 이미 있으면 여기서 고르세요. 이름, 화면, 함께 필요한 앱이 .wasm 파일 하나에 들어 있어서 따로 등록하거나 정해진 폴더에 넣지 않아도 됩니다."
   ],
   "in_programs_contract": [
     "In {programs_contract}",
@@ -1047,6 +1087,10 @@
     "The team {team}. Each of them changes it without asking. What you ask for here goes to whoever approves changes in this workspace.",
     "{team} 팀. 팀원은 누구나 혼자서 바꿀 수 있습니다. 여기서 요청하면 이 워크스페이스에서 변경을 승인하는 사람들에게 갑니다."
   ],
+  "tell_agent_here_what_you": [
+    "Tell an agent here what you need: it can make the app and put it in this workspace for you.",
+    "에이전트에게 필요한 것을 말하면 앱을 만들어 이 네트워크에 추가해 줍니다."
+  ],
   "the_validators": [
     "Whoever approves changes here",
     "이 워크스페이스의 변경을 승인하는 사람"
@@ -1351,6 +1395,10 @@
     "Updating",
     "업데이트하는 중"
   ],
+  "uploaded_app_files_stay": [
+    "Everyone in this workspace can read the uploaded file. It stays even if you cancel.",
+    "업로드한 파일은 이 워크스페이스의 누구나 읽을 수 있습니다. 추가를 취소해도 파일은 남습니다."
+  ],
   "validator": [
     "Server",
     "서버"
@@ -1463,6 +1511,10 @@
     "What other workspaces sent could not be read",
     "다른 워크스페이스에서 보낸 내용을 불러오지 못했습니다"
   ],
+  "what_this_app_can_do": [
+    "This app’s screen can act as whoever opens it. It can change or delete data in other apps and send messages that agents may take as theirs.",
+    "이 앱 화면은 연 사람의 권한으로 다른 앱의 데이터를 바꾸거나 삭제할 수 있습니다. 에이전트는 이 앱이 보낸 메시지를 그 사람이 보낸 것으로 받아들일 수 있습니다."
+  ],
   "what_this_network_runs_or": [
     "What this workspace runs or is offered has changed since this page read it, so nothing was sent. Press again.",
     "화면을 연 뒤 실행 중인 항목이나 제공되는 항목이 바뀌어 요청을 보내지 않았습니다. 다시 누르세요."
@@ -1562,6 +1614,10 @@
   "you_and_others_look_after": [
     "You and {others}. Each of you changes it without asking, and anyone else has to ask.",
     "나와 {others}. 각자 혼자서 바꿀 수 있고, 다른 사람은 승인을 받아야 합니다."
+  ],
+  "you_from_moment_it_runs": [
+    "You, from the moment it runs",
+    "추가하면 내가 관리합니다"
   ],
   "you_hold_its_name": [
     "you hold its name",

@@ -73,6 +73,18 @@ as they are but the new app may not open them. Keep the screen until they agree 
 may whoever holds the name take the screen off (programs `schedule_over_in`, change `remove_view`, expecting the running
 screen's code). Once it is off, add the program as above.
 
+## Add an app from a file
+
+Open Software and choose **Add your own app…**. If you don't have an app yet, tell an agent what you need or
+follow the app-making guide (`<site>/docs/make-a-tool`, on the publisher named in the workspace profile).
+If you already have it, choose its `.wasm` file. The file holds the name, code, screen, guide and declared dependencies.
+No separate registration or Files folder is needed. If another app has to run first, Software names it and does not add it for you. For an app
+already running here, the file opens the update pane instead.
+
+Workspace members can read the uploaded file, and cancelling does not remove it. Before adding, read what the
+screen can do in the name of whoever opens it. Press **Add** if you may add it yourself, or **Ask to add** if it
+needs approval. It shows up under **Made here**, where you can see when it will start or take it back before then.
+
 ## Look after the apps this network made
 
 Software has them at its top, under "Made here": every app whose name begins with a word that nothing offered here

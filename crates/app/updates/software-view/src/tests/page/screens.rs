@@ -61,6 +61,10 @@ fn shown(state: &str) -> TestAppContext {
             touch,
             ..Network::default()
         },
+        "own-add" | "own-adding" => Network {
+            touch,
+            ..own::with_gifts()
+        },
         state if state.starts_with("own") => Network {
             touch,
             ..own::with_a_new_stock()
@@ -78,6 +82,8 @@ fn shown(state: &str) -> TestAppContext {
         "own" => &["app-cornershop/stock"],
         "own-file" => &["app-cornershop/stock", "apps-choose-file"],
         "own-anothers" => &["app-cornershop/shifts"],
+        "own-add" => &["apps-add-own"],
+        "own-adding" => &["apps-add-own", "apps-choose-file"],
         other => panic!("no screen {other}"),
     };
     let is_in_a_vote = state.ends_with("in-a-vote");
@@ -104,7 +110,7 @@ const fn screen(name: &'static str, touch: bool, height: u32) -> Screen {
     }
 }
 
-const SCREENS: [Screen; 21] = [
+const SCREENS: &[Screen] = &[
     screen("core", false, 780),
     screen("halo", false, 780),
     screen("app", false, 780),
@@ -123,14 +129,18 @@ const SCREENS: [Screen; 21] = [
     screen("own", false, 780),
     screen("own-file", false, 780),
     screen("own-anothers", false, 780),
+    screen("own-add", false, 780),
+    screen("own-adding", false, 780),
     screen("phone-own-list", true, 844),
     screen("phone-own", true, 844),
     screen("phone-own-file", true, 844),
+    screen("phone-own-add", true, 844),
+    screen("phone-own-adding", true, 844),
 ];
 
 #[test]
 fn export_software_screens() {
-    export_screens("software-screens", &SCREENS, shown);
+    export_screens("software-screens", SCREENS, shown);
 }
 
 #[test]

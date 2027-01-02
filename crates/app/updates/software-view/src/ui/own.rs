@@ -1,8 +1,9 @@
 //! The pane of an app this network made itself (README): the version that runs and the one before it,
 //! a file chosen as the next one, who looks after the app, and taking it off. Whoever holds the app
-//! does each of these alone, and anyone else asks for it.
+//! does each of these alone, and anyone else asks for it. And where an app that is not here yet is
+//! added, by an agent or from its file.
 use program::source::Source;
-use view::design::Kind;
+use view::design::{Kind, Tone};
 use view::prelude::*;
 use view::{Div, Stateful};
 use vote_view::ui::NEEDS_AN_ACCOUNT;
@@ -17,7 +18,7 @@ use crate::own::Chosen;
 use crate::pack::{Checked, Stands};
 use crate::picked::Shown;
 use crate::undo::why_not;
-use crate::{Busy, Software};
+use crate::{Busy, Place, Software};
 
 fn kept<'a>(on: On<'a>, app: &str) -> Option<&'a Kept> {
     on.view.shown(app)?.as_ref().ok()?.kept.as_ref()
@@ -116,13 +117,15 @@ fn the_one_before(
     [row].into_iter().chain(why).collect()
 }
 
+fn chooses(on: On, label: &str, kind: Kind, cx: &mut Context<Software>) -> Div {
+    let chooses = cx.listener(|view: &mut Software, _: &ClickEvent, _, cx| view.choose_a_file(cx));
+    let id = ("apps-choose-file", label.to_owned());
+    verb(on, id, kind, Busy::Choosing, chooses)
+}
+
 fn versions(on: On, app: &str, read: (&Shown, &Kept), cx: &mut Context<Software>) -> Div {
-    let file = may_act(on, app).then(|| {
-        let chooses =
-            cx.listener(|view: &mut Software, _: &ClickEvent, _, cx| view.choose_a_file(cx));
-        let id = ("apps-choose-file", say!(update_from_file).to_owned());
-        verb(on, id, Kind::Outline, Busy::Choosing, chooses)
-    });
+    let file = may_act(on, app);
+    let file = file.then(|| chooses(on, say!(update_from_file), Kind::Outline, cx));
     let is_nobody = on.view.reader.account.is_none();
     let is_nobody = is_nobody.then(|| design::quiet(NEEDS_AN_ACCOUNT, on.theme));
     group()
@@ -158,13 +161,54 @@ fn leaves(on: On, cx: &mut Context<Software>) -> Div {
     div().flex().child(leaves)
 }
 
+/// The file the reader chose, and what it was built from.
+fn file(on: On, chosen: &Chosen) -> [Option<Div>; 2] {
+    let file = format!("{} · {}", chosen.file, design::bytes(chosen.len));
+    let file = design::fact(say!(file), file, on.ladder, on.theme);
+    [Some(file), comes_from(on, &chosen.app)]
+}
+
+/// An app that is not here yet, from the file the reader chose.
+fn first_version(on: On, chosen: &Chosen, cx: &mut Context<Software>) -> Div {
+    let (app, theme) = (chosen.app.as_str(), on.theme);
+    let new = group().children(file(on, chosen).into_iter().flatten());
+    let leaves = leaves(on, cx);
+    let shown = match on.view.shown(app) {
+        Some(Ok(shown)) => shown,
+        Some(Err(why)) => return new.child(adding::unread_line(why, on, cx)).child(leaves),
+        None => return new.child(unread::reading("apps-pane", on)).child(leaves),
+    };
+    let titles = on.shelf.pack.called(app);
+    let is_alone = shown.adds_directly();
+    let (label, keeper) = match is_alone {
+        true => (
+            say!(add_titles, titles),
+            Some(say!(you_from_moment_it_runs)),
+        ),
+        false => (say!(start_vote_to_add_titles, titles), None),
+    };
+    let keeper = keeper.map(|you| design::fact(say!(who_looks_after_it), you, on.ladder, theme));
+    let act = Act {
+        named: ("apps-add", &label),
+        kind: Kind::Primary,
+        busy: Busy::Adding,
+    };
+    let way = Way {
+        is_alone,
+        beside: Some(leaves),
+    };
+    new.children(keeper)
+        .children(adding::comes_with(on, shown))
+        .child(design::quiet(say!(what_this_app_can_do), theme))
+        .child(vote::makes(on, way, act, Software::add, cx))
+        .children(went(on, &[Busy::Adding]))
+}
+
 fn new_version(on: On, chosen: &Chosen, may_alone: bool, cx: &mut Context<Software>) -> Div {
     let (pack, app) = (&on.shelf.pack, chosen.app.as_str());
-    let file = format!("{} · {}", chosen.file, design::bytes(chosen.len));
     let new = group()
         .child(heading("apps-head-new-version", say!(new_version), on))
-        .child(design::fact(say!(file), file, on.ladder, on.theme))
-        .children(comes_from(on, app));
+        .children(file(on, chosen).into_iter().flatten());
     let beside = Some(leaves(on, cx));
     if let Some(why) = on.view.unfit(app) {
         return new.child(update::stays_behind(on, app, why, beside, cx));
@@ -191,7 +235,8 @@ fn comes(on: On, app: &str, cx: &mut Context<Software>) -> Vec<Div> {
     let is_next = |chosen: &&Chosen| chosen.app == app && pack.stands(app) == Stands::Differs;
     let may_alone = kept(on, app).is_some_and(|kept| kept.may.changes);
     let news = match pack.chosen.as_ref().filter(is_next) {
-        Some(chosen) => vec![new_version(on, chosen, may_alone, cx)],
+        Some(chosen) if on.shelf.runs(app) => vec![new_version(on, chosen, may_alone, cx)],
+        Some(chosen) => vec![first_version(on, chosen, cx)],
         None if on.shelf.runs(app) => update::groups(on, app, cx),
         None => adding::groups(on, app, cx),
     };
@@ -259,6 +304,48 @@ fn removal(on: On, app: &str, kept: &Kept, cx: &mut Context<Software>) -> Option
         .child(vote::makes(on, way, act, Software::remove, cx))
         .children(went(on, &[Busy::Removing]));
     Some(removal)
+}
+
+/// The way to where the reader adds an app of their own.
+pub fn way_to_add(on: On, cx: &mut Context<Software>) -> impl IntoElement {
+    let opens = cx.listener(|view: &mut Software, _: &ClickEvent, _, cx| {
+        view.select(Place::Own, cx);
+    });
+    let (id, label) = ("apps-add-own", say!(add_your_own_app));
+    design::button(id, label, on.ladder, on.theme, opens).kind(Kind::Outline)
+}
+
+/// Where the reader adds an app that is not here yet.
+pub fn adds(on: On, by: Named, cx: &mut Context<Software>) -> Stateful<Div> {
+    let (ladder, theme) = (on.ladder, on.theme);
+    let title = super::title(Some(on.shelf), &Place::Own);
+    let head = detail::head(on, by, title, None::<(String, Tone)>, None);
+    let ways = [
+        say!(tell_agent_here_what_you),
+        say!(if_you_have_app_already),
+    ];
+    let chooses = match on.view.reader.account {
+        Some(_) => chooses(on, say!(choose_file), Kind::Primary, cx),
+        None => design::quiet(NEEDS_AN_ACCOUNT, theme),
+    };
+    let guide = on.view.app_guide.ready().map(|address| {
+        let link = design::link(
+            "apps-own-guide",
+            say!(how_app_is_made),
+            address.as_str(),
+            ladder,
+            theme,
+        );
+        div().flex().child(link)
+    });
+    let ways = group()
+        .children(ways.map(|words| design::quiet(words, theme)))
+        .children(guide)
+        .child(design::quiet(say!(uploaded_app_files_stay), theme))
+        .child(chooses)
+        .children(under_way(on, Busy::Choosing))
+        .children(went(on, &[Busy::Choosing]));
+    detail::scrolls("apps-detail").child(design::section(theme).child(head).child(ways))
 }
 
 pub fn pane(on: On, app: &str, by: Named, cx: &mut Context<Software>) -> Stateful<Div> {

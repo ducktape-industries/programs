@@ -12,6 +12,14 @@ use crate::{CHANGED, Software, shelf};
 pub struct Puts(Rc<dyn Fn(bool)>);
 
 impl Puts {
+    pub(crate) fn while_on(self, is_on: impl Fn() -> bool + 'static) -> Self {
+        Self(Rc::new(move |putting| {
+            if is_on() {
+                (self.0)(putting);
+            }
+        }))
+    }
+
     /// Answers the digest of each blob, in their order.
     pub async fn put(&self, host: &Host, code: PutBlobs) -> Result<Vec<[u8; 32]>, Error> {
         let named = code.blobs.iter().filter_map(|blob| match &blob.body {

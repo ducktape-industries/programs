@@ -39,6 +39,14 @@ pub struct Shown {
 pub struct OnAComputer {
     pub states: StatedHalo,
     pub asks_the_reader: bool,
+    pub needs_vote: bool,
+}
+
+impl Shown {
+    pub fn adds_directly(&self) -> bool {
+        let needs_vote = self.on_a_computer.as_ref().is_some_and(|on| on.needs_vote);
+        adding::adds_directly(&self.adds, needs_vote)
+    }
 }
 
 pub async fn read(host: Host, reader: Reader, shelf: Shelf, app: String) -> Result<Picked, Error> {
@@ -116,6 +124,7 @@ async fn on_a_computer(
     Ok(Some(OnAComputer {
         states,
         asks_the_reader: !yes.is_empty(),
+        needs_vote: row.vote().is_some(),
     }))
 }
 

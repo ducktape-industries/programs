@@ -107,7 +107,7 @@ on filling it.
 Nothing holds a new name to what it calls, so an app built for newer ones than run
 here would land and answer nothing. The press judges it first as an update is judged ("Whether new code
 fits"), and where something here has to be updated before it, says what and sends nothing
-(`pack::keeps_from_adding`).
+(`pack::check_adding`).
 
 Once it is scheduled its pane says when it starts, with what starts beside it, and offers Take back until
 then. A holder the node refuses to answer for shows in the app's pane, not over the list.
@@ -135,8 +135,9 @@ off. `own.rs` says which they are and in which code each is offered.
 what is offered here, the apps of the node's catalog and those other networks sent, provides every app of that word,
 one no longer offered among them. A name with no `/` came with the network's founding, and one that this network
 gave a provided app is that app still (`Renames`). Every other app is the network's own. No list of names stands in
-the code, since this page is the same on every network. Where nothing is offered, or a part of what is could not be
-read, nobody can tell, so there is no such group.
+the code, since this page is the same on every network. A catalog and releases that both read successfully can be
+empty: there are then no outside publishers. If either cannot be read, nobody can tell and there is no such group.
+`Shelf::lists_all` also requires the current plan to be read before Software offers to add an app from a file.
 
 **An own app is offered by the network itself** (`Pack::chooses`): in the code that is scheduled for it, else in the
 file the reader chose, else in the code an open vote brings, else in the one that runs. So all that the page
@@ -158,6 +159,17 @@ still on its way brings, the change names that app (`Step::after`) and programs 
 does not hold it gets the same presses, and each of them asks for approval. So does the holder where the update carries more than the code (something
 the code newly does on a node), where the app is one that programs lets only the vote change, and for taking off
 an app that fills a role or hears of every op, which programs lets no account do.
+
+**The first version can be a file too.** Add your own app leads to the app-making guide and to a local file picker.
+The `.wasm` names the app and carries its code, screen, guide and declared requirements; no Files folder or earlier
+registration is involved. Before the first upload `file.rs` checks whether this is a named app of the network's
+own, whether another change is pending and which declared programs and roles are missing. It does not
+bring missing dependencies. A file for a running own app goes to its update pane. Leaving the chooser's pane
+before upload disarms the upload and releases the returned file handles. Once uploaded the file is readable by
+workspace members and remains even if the reader cancels. With the code held, the same judge that checks other
+additions checks compatibility. The preview explains what the screen can do on behalf of the person who opens it.
+Only Add sends anything to Programs or asks for approval: the existing name and role authority decides which.
+The schedule names any required earlier code changes (`Step::after`), without bringing their code itself.
 
 **A new version is a file** (`file.rs`): one `.wasm`, which holds the app's name, its code, its screen and what it
 needs. It is told apart on the reader's computer, by the name its code states, before the network keeps it, since it

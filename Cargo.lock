@@ -14278,6 +14278,7 @@ dependencies = [
  "halo-role",
  "identity-role",
  "node-wire",
+ "profile-trait",
  "program",
  "programs-role",
  "release",

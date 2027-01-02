@@ -99,8 +99,8 @@ impl Parts {
         } = self;
         let ids = catalog.apps.iter().map(|app| app.id.clone());
         let sent_here = sent.iter().flat_map(Sent::names);
-        let names = ids.chain(sent_here).filter(|_| is_read).collect();
-        let providers = Providers::of(&names, &roster.renames);
+        let providers =
+            is_read.then(|| Providers::of(&ids.chain(sent_here).collect(), &roster.renames));
         let Some(sent) = sent else {
             let offers = Offers {
                 providers,
@@ -401,7 +401,9 @@ pub async fn read_again(host: &Host, reader: &Reader, shown: Pack) -> Result<Pac
         apps: shown.as_the_node_offers(),
         brought: shown.brought,
         turned_back: shown.turned_back,
-        providers: shown.providers,
+        providers: shown
+            .providers
+            .map(|they| they.with_renames(&roster.renames)),
     };
     let mut pack = pack::read(host, reader, roster, offers).await?;
     pack.chooses(shown.chosen);

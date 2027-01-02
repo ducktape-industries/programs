@@ -10,11 +10,14 @@ pub enum Place {
     App(String),
     /// One vote for everything that is new.
     All,
+    /// Where the reader adds an app of their own.
+    Own,
 }
 
 const CORE: &str = "/core";
 const HALO: &str = "/halo";
 const ALL: &str = "/all";
+const OWN: &str = "/own";
 
 impl Place {
     /// What the window's history keeps of a row's page: an app's is the route that opens it, and no app
@@ -25,6 +28,7 @@ impl Place {
             Self::Core => CORE,
             Self::Halo => HALO,
             Self::All => ALL,
+            Self::Own => OWN,
         }
     }
 
@@ -34,6 +38,7 @@ impl Place {
             CORE => Some(Self::Core),
             HALO => Some(Self::Halo),
             ALL => Some(Self::All),
+            OWN => Some(Self::Own),
             app => Some(Self::App(app.to_owned())),
         }
     }
@@ -46,7 +51,7 @@ impl Place {
     pub fn app(&self) -> Option<&str> {
         match self {
             Self::App(app) => Some(app),
-            Self::Core | Self::Halo | Self::All => None,
+            Self::Core | Self::Halo | Self::All | Self::Own => None,
         }
     }
 }
