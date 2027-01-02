@@ -1277,12 +1277,12 @@ fn body(view: &Pages, row: &Row, (depth, marks): (usize, &Marks), cx: Cx, k: &Ki
             let id = row.id;
             let boxed = div().id(words_box(id)).flex_1().min_w_0();
             let boxed = match view.only_shows() {
-                true => boxed.child(as_its_kind(block_to_read(view, row, cx, k), row, k)),
+                true => boxed.child(block_to_read(view, row, cx, k)),
                 false => {
                     let came = cx.listener(move |view: &mut Pages, within: &bool, _, cx| {
                         view.came_to_words(id, *within, cx)
                     });
-                    let area = as_its_kind(field(view, row, cx), row, k);
+                    let area = as_its_kind(field(view, row, cx), row, k).w_full();
                     boxed.on_focus_within(came).child(area)
                 }
             };
@@ -1330,7 +1330,6 @@ fn body(view: &Pages, row: &Row, (depth, marks): (usize, &Marks), cx: Cx, k: &Ki
 /// The words of a block as its kind has them, whether they stand in a field or as a text.
 fn as_its_kind<E: Styled>(words: E, row: &Row, k: &Kit) -> E {
     let kind = &row.block.kind;
-    let words = words.w_full();
     let words = match kind_type(kind, &k.ladder) {
         Some(role) => words.text_type(role),
         None => words,
@@ -1350,7 +1349,7 @@ fn as_its_kind<E: Styled>(words: E, row: &Row, k: &Kit) -> E {
     }
 }
 
-fn block_to_read(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> InteractiveText {
+fn block_to_read(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> AnyElement {
     let inline = &row.block.inline;
     let is_untitled = (row.block.kind == Kind::Title) & inline.text.trim().is_empty();
     let untitled = is_untitled.then(|| Inline::plain(words::UNTITLED.said()));
@@ -1360,7 +1359,18 @@ fn block_to_read(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> InteractiveText {
         Kind::Raw => Some(""),
         _ => None,
     };
-    words_to_read(view, Place::Block(row.id), (inline, code), cx, k)
+    let words = words_to_read(view, Place::Block(row.id), (inline, code), cx, k);
+    let words = as_its_kind(words, row, k);
+    if !matches!(row.block.kind, Kind::Code { .. }) {
+        return words.w_full().into_any_element();
+    }
+    div()
+        .id(ElementId::Name(format!("pages-row-{}-code", row.id).into()))
+        .flex()
+        .items_start()
+        .overflow_x_scroll()
+        .child(words.flex_none())
+        .into_any_element()
 }
 
 /// The words at `place` for someone who only reads (`Pages::only_reads`), `code` being the language of
@@ -2613,6 +2623,27 @@ mod row_tests {
             assert_eq!(code, nowrap, "touch {touch}");
             assert_ne!(words, nowrap, "touch {touch}");
         }
+    }
+
+    #[test]
+    fn a_long_line_of_code_scrolls_in_its_box_for_who_only_reads_and_other_words_fill_theirs() {
+        let code = pages::Kind::Code {
+            lang: "rust".into(),
+        };
+        let long = "a line of code that is longer than the page is wide";
+        let blocks = vec![(5, pages::Kind::Paragraph, "Before"), (6, code, long)];
+        let (mut cx, pages) = with_blocks(blocks);
+        cx.update(&pages, |view, _, cx| {
+            view.key = Some(view::methods::KeyState::Absent);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let scrolls = Some(view::wire::gpui::Overflow::Scroll);
+        assert_eq!(cx.style("pages-row-6-code").overflow.x, scrolls);
+        let code = cx.style("pages-block-6").size.width;
+        let words = cx.style("pages-block-5").size.width;
+        assert_eq!(code, None, "as wide as its longest line");
+        assert!(words.is_some());
     }
 
     fn linked() -> Tree {
