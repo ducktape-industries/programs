@@ -8,7 +8,7 @@ use design::{Color, DARK, LIGHT, Palette, height, spacing};
 
 use crate::oauth::sent_back;
 use crate::sentences::PACK;
-use crate::wire::{Answer, Asked, escaped};
+use crate::wire::{Answer, Asked, encoded, escaped};
 
 /// The language of the pages a browser asks for: the first it reads that they are written in, else English.
 pub(crate) fn language(door: &Asked) -> &'static str {
@@ -72,10 +72,13 @@ fn style() -> String {
     )
 }
 
+const LANDING_FAVICON: &str = include_str!("favicon.svg");
+
 fn page(status: u16, title: &str, body: &str) -> Answer {
     let (language, style) = (spoken().language(), style());
+    let icon = encoded(LANDING_FAVICON);
     let html = format!(
-        "<!doctype html><html lang=\"{language}\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>{title}</title><style>{style}</style></head><body>{body}</body></html>"
+        "<!doctype html><html lang=\"{language}\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>{title}</title><link rel=\"icon\" href=\"data:image/svg+xml,{icon}\"><style>{style}</style></head><body>{body}</body></html>"
     );
     Answer::html(status, html).with("cache-control", "no-store")
 }

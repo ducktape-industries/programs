@@ -126,6 +126,13 @@ fn a_page_that_stops_shows_no_reason_a_person_cannot_use() {
 }
 
 #[test]
+fn a_page_carries_the_icon_its_tab_shows() {
+    let page = text(stopped("en", "why"));
+    let (head, _) = page.split_once("<body>").unwrap();
+    assert!(head.contains("<link rel=\"icon\" href=\"data:image/svg+xml,%3Csvg%20"));
+}
+
+#[test]
 fn a_client_is_sent_back_with_only_what_it_has() {
     let back = sent_back(
         "https://claude.ai/cb?x=1",
