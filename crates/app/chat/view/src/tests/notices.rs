@@ -364,7 +364,6 @@ fn export_details_screens() {
     for (touch, (width, height)) in [(false, (1000, 900)), (true, (390, 1400))] {
         let mut cx = TestAppContext::new();
         configure(&mut cx);
-        eddys_agents(&cx);
         let only = a_policy(
             4,
             7,
@@ -373,6 +372,8 @@ fn export_details_screens() {
         );
         let general = chat::owned_key("general");
         owned(&cx, general, 7, only.clone(), vec![only]);
+        // After `owned`, which seats its own roster at identity.
+        eddys_agents(&cx);
         cx.open::<Chat>();
         cx.simulate_touch(touch);
         cx.simulate_resize(width as f32, height as f32);

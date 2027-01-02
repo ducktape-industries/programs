@@ -32,6 +32,7 @@ where
         keep_label: false,
         busy: false,
         menu: false,
+        drops: false,
         enabled: true,
         address: None,
         click,
@@ -71,6 +72,7 @@ where
     keep_label: bool,
     busy: bool,
     menu: bool,
+    drops: bool,
     enabled: bool,
     address: Option<SharedString>,
     click: F,
@@ -95,9 +97,18 @@ where
         self
     }
 
+    /// A press brings a menu: assistive tech hears so, and the action stays raised while it is open.
+    /// It draws no sign of its own, so that "More…" doesn't say "more" twice.
     pub fn menu(mut self, open: bool) -> Self {
         self.menu = true;
         self.opened(open)
+    }
+
+    /// [`Self::menu`] with the chevron of `Button::drops`, for words that don't say by themselves
+    /// that a choice follows.
+    pub fn drops(mut self, open: bool) -> Self {
+        self.drops = true;
+        self.menu(open)
     }
 
     /// The action leads to something happening now. Keep its words even in a narrow pane.
@@ -147,6 +158,7 @@ where
             keep_label,
             busy,
             menu,
+            drops,
             enabled,
             address,
             click,
@@ -198,7 +210,7 @@ where
                 ink,
             ))
             .children(label)
-            .children((menu && !terse).then(|| drop_mark(open, ladder.icon_row)));
+            .children((drops && !terse).then(|| drop_mark(open, ladder.icon_row)));
         let action: Stateful<Div> = focus_shown(action, &theme, move |style| {
             style.bg(hover_ground).text_color(hover_ink)
         });
@@ -271,6 +283,28 @@ mod tests {
         assert!(texts(Some(&node)).iter().any(|text| text == "Close"));
         let hover = node.interactivity().unwrap().hover.unwrap();
         assert_eq!(styles[hover].text.color, Some(theme.danger));
+    }
+
+    #[test]
+    fn only_a_dropping_action_draws_the_chevron() {
+        let theme = Theme::dark();
+        for drops in [false, true] {
+            let (node, _, _) = lower(|_: &mut Context<()>| {
+                let more =
+                    header_action("more", "ellipsis", "More…", &POINTER, &theme, |_, _, _| {});
+                if drops {
+                    more.drops(false)
+                } else {
+                    more.menu(false)
+                }
+            });
+            let has_popup = node.interactivity().unwrap().aria.has_popup;
+            assert_eq!(has_popup, Some(crate::accesskit::HasPopup::Menu));
+            assert_eq!(
+                format!("{node:?}").contains("icons/chevron-down.svg"),
+                drops
+            );
+        }
     }
 
     #[test]

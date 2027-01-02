@@ -88,7 +88,7 @@ fn puts_on(view: &Metrics, look: Look, cx: &mut Context<Metrics>) -> Option<AnyE
                 look.theme,
                 opens,
             )
-            .menu(is_open)
+            .drops(is_open)
             .into_any_element()
         })
     })
