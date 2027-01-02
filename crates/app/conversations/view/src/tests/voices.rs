@@ -359,6 +359,12 @@ fn send_stays_where_it_is_on_a_phone_while_there_is_something_that_cannot_go_yet
         .refuse("unavailable", "the node went away");
     cx.run_until_parked();
     assert_eq!(offers(&cx).as_deref(), Some(words::SEND.said()));
+    let files = format!("{}/files", draft());
+    assert_eq!(
+        cx.interactivity(&files).aria.label.as_deref(),
+        Some("1 file")
+    );
+    assert!(!cx.has_text("1 file"));
 }
 
 #[test]

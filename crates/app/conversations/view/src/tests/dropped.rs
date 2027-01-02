@@ -253,7 +253,6 @@ fn four_files_can_be_counted_read_and_removed_inside_the_field_before_sending() 
             cx.run_until_parked();
             let cards = chips(&view, &target);
             assert_eq!(cards.len(), 4);
-            let shelf = format!("{}/attachments", target.key());
             let files = format!("{}/files", target.key());
             let overflow = &cx.style(&files).overflow;
             assert_eq!(overflow.y, Some(Overflow::Scroll));
@@ -261,15 +260,19 @@ fn four_files_can_be_counted_read_and_removed_inside_the_field_before_sending() 
             let puts = cx.host().stream::<OpPut>();
             puts.send(Putting::Sent(20));
             cx.run_until_parked();
-            assert!(cx.has_text("4 files"));
+            let counted = |cx: &TestAppContext, total: &str| {
+                assert!(!cx.has_text(total));
+                assert_eq!(cx.interactivity(&files).aria.label.as_deref(), Some(total));
+            };
+            counted(&cx, "4 files");
             assert!(cx.find(&format!("{}/progress", cards[0])).is_some());
             puts.send(Putting::Held(vec![[9; 32]]));
             cx.run_until_parked();
-            let layout = laid(cx.node(&shelf), cx.styles(), 216.);
+            let layout = laid(cx.node(&files), cx.styles(), 216.);
             let list = layout.place(&files).unwrap();
+            assert_eq!(list.width(), 216.);
             let words = layout.said();
-            let count = words.iter().find(|line| line.says == "4 files").unwrap();
-            assert!(count.drawn.bottom <= list.top);
+            counted(&cx, "4 files");
             assert!(words.iter().any(|line| line.says == "279 bytes"));
             let mut top = list.top;
             for (card, name) in cards.iter().zip(names) {
@@ -290,12 +293,12 @@ fn four_files_can_be_counted_read_and_removed_inside_the_field_before_sending() 
             for (at, total) in [(2, "3 files"), (0, "2 files"), (3, "1 file")] {
                 cx.simulate_click(&format!("{}/remove", cards[at]));
                 cx.run_until_parked();
-                assert!(cx.has_text(total));
+                counted(&cx, total);
                 assert!(cx.find(&cards[at]).is_none());
             }
             cx.simulate_click(&format!("{}/remove", cards[1]));
             cx.run_until_parked();
-            assert!(cx.find(&shelf).is_none());
+            assert!(cx.find(&files).is_none());
         }
     }
 }
@@ -313,7 +316,7 @@ fn a_long_file_name_wraps_above_its_status_beside_its_remove_button() {
     cx.run_until_parked();
     let draft = under(&view, None);
     let card = &chips(&view, &draft)[0];
-    let shelf = format!("{}/attachments", draft.key());
+    let shelf = format!("{}/files", draft.key());
     let layout = laid(cx.node(&shelf), cx.styles(), 180.);
     let line = layout
         .said()

@@ -5,7 +5,7 @@ use view::design::{Ladder, space};
 use view::prelude::*;
 use view::{Div, Rems, Stateful};
 
-use crate::composer::{Around, Draft, bare_box, field_box, text_and_files};
+use crate::composer::{Draft, bare_box, field_box, text_column};
 use crate::threads_open::Share;
 
 const LINES: f32 = 5.;
@@ -51,19 +51,9 @@ pub(super) fn soft(
         .min_h(ladder.hit)
         .max_h(line * LINES + around * 2.)
         .py(around);
-    let files_stand = Around {
-        over: space::LG,
-        beside: space::XS,
-    };
     let holds_files = parts.files.is_some();
-    let text = text_and_files(
-        key,
-        field,
-        parts.strip,
-        parts.files,
-        files_stand,
-        parts.share,
-    );
+    let card = card.children(parts.files);
+    let text = text_column(key, field, parts.strip, parts.share);
     if parts.stacked {
         let share = parts.tick.map(|tick| {
             tick.px(space::SM)
@@ -111,14 +101,20 @@ pub(super) fn soft(
         .text_type(ladder.body)
         .text_color(theme.muted);
     let [left, right] = (parts.corners).map(|corner| corner.absolute().bottom_0().occlude());
+    let words = div()
+        .flex()
+        .flex_col()
+        .flex_none()
+        .when(is_open, |words| words.px(space::LG))
+        .child(text.flex_none())
+        .child(share);
     let card = card
         .relative()
-        .child(text.flex_none())
-        .child(share)
+        .child(words)
         .children(parts.attach.map(|attach| left.left_0().child(attach)))
         .child(right.right_0().child(parts.send));
     let card = match is_open {
-        true => card.px(space::LG),
+        true => card,
         false => {
             let one_line = card.h(ladder.hit + EDGES).px(ladder.hit).overflow_hidden();
             design::field_focus_within(one_line, theme, |lit| lit.h_auto().px(space::LG))

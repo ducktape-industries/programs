@@ -453,6 +453,7 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
         (pieces.shows, pieces.seen),
         pieces.chips,
     );
+    rows.extend(chips.map(IntoElement::into_any_element));
     let field_row = rows.len();
 
     if draft.offers_what_was_not_sent() {
@@ -520,8 +521,7 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
     });
     let commits = commits(draft, key, editable, &editor_id, &handle, cx);
     let editor = pieces.share.of(editor);
-    let around = Around::default();
-    let within = text_and_files(key, editor, pieces.strip, chips, around, pieces.share);
+    let within = text_column(key, editor, pieces.strip, pieces.share);
     let theme = cx.global::<Theme>();
     let field = match commit {
         Commit::Send => {
@@ -685,26 +685,16 @@ pub(crate) fn field_box(
         })
 }
 
-/// What a field leaves clear between its edge and its files.
-#[derive(Clone, Copy, Default)]
-pub(crate) struct Around {
-    pub(crate) over: Rems,
-    pub(crate) beside: Rems,
-}
-
 fn close_reach(ladder: &Ladder) -> Rems {
     CLOSE_OUT + design::hit_reach(CLOSE, ladder)
 }
 
-pub(crate) fn text_and_files(
+pub(crate) fn text_column(
     key: &str,
     field: impl IntoElement<Element: Styled>,
     strip: Option<AnyElement>,
-    files: Option<Stateful<Div>>,
-    around: Around,
     share: Share,
 ) -> Div {
-    let files = files.map(|files| files.flex_none().pt(around.over).px(around.beside));
     let text = div()
         .id(ElementId::Name(format!("{key}/text").into()))
         .flex()
@@ -712,11 +702,7 @@ pub(crate) fn text_and_files(
         .overflow_y_scroll()
         .child(field.into_element().flex_none())
         .children(strip);
-    div()
-        .flex()
-        .flex_col()
-        .children(files)
-        .child(share.of(text))
+    div().flex().flex_col().child(share.of(text))
 }
 
 // Files the host holds, let go over what takes them, to `handle`.
@@ -786,6 +772,7 @@ pub(crate) fn chips<V: 'static>(
             return div()
                 .flex_none()
                 .max_w_full()
+                .mt(design::space::MD)
                 .child(chip)
                 .into_any_element();
         }
@@ -810,35 +797,28 @@ pub(crate) fn chips<V: 'static>(
                 });
                 chip.picture(draft.went.before(file, cx), photo)
             }
-            false => chip.named(),
+            false => chip.named().mt(design::space::MD),
         }
         .into_any_element()
     });
-    let total = div()
-        .text_type(ladder.secondary)
-        .text_color(theme.muted)
-        .child(say!(count_of_files, count));
-    let files = div()
-        .id(format!("{key}/files"))
-        .flex_none()
-        .max_h(PHOTO + close_reach(ladder) + design::space::MD)
-        .overflow_y_scroll()
-        .pr(design::bar_room(ladder.touch))
-        .flex()
-        .flex_wrap()
-        .content_start()
-        .items_start()
-        .gap(design::space::MD)
-        .children(chips);
+    let reach = close_reach(ladder);
     Some(
         div()
-            .id(format!("{key}/attachments"))
+            .id(format!("{key}/files"))
+            .role(Role::Group)
+            .aria_label(say!(count_of_files, count))
             .w_full()
+            .flex_none()
+            .max_h(PHOTO + reach + design::space::MD)
+            .overflow_y_scroll()
+            .pl(reach)
+            .pr(design::space::MD + design::of_px(design::bar_room(ladder.touch)))
             .flex()
-            .flex_col()
-            .gap(design::space::XS)
-            .child(total)
-            .child(files),
+            .flex_wrap()
+            .content_start()
+            .items_start()
+            .gap(design::space::MD)
+            .children(chips),
     )
 }
 

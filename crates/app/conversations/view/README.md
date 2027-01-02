@@ -1457,14 +1457,16 @@ and neither does a phone's pane while an edit stands where the new message was.
 
 A field's text stands at most three tenths of the viewport height the host tells the view
 (`threads_open::Share`), and under a thread open below its message no more than an even part of the
-thread's box. Over the text, `composer::chips` counts the same unsent files it draws,
-including those still going up and those that failed. The count stays above the cards; the spoken
-notice of a finished upload counts only files ready to send. Cards wrap in order and scroll vertically
+thread's box. `composer::chips` puts the files across the box above the text and its controls.
+The first picture leaves as much room on the left as its remove button needs above it. The file
+count names the group for screen readers instead of taking a line above it. It includes uploads
+in progress and failures; the separate notice of a finished upload counts only files ready to
+send. Cards wrap in order and scroll vertically
 under a wheel or finger within the height of a picture, its close and a gap. Names wrap above the
 size, progress or reason for failure. The text scrolls in its own column within its share, so the
 messages above stay in sight however many files a draft holds: in a room, a thread below its message
 or alone, a frame, an edit and on a phone. The field and the files each
-keep their own height and are never squeezed (`composer::text_and_files`), so the text never runs
+keep their own height and are never squeezed (`composer::text_column` and `composer::chips`), so the text never runs
 under a staged file. What was refused of a draft stands over its field in the composer's own column
 (`composer::under_what_was_refused`), on a phone too: the messages make way for it, and none lies
 under it.

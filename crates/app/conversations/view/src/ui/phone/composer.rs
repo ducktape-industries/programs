@@ -10,9 +10,9 @@ use view::{Deferred, Div, Stateful};
 use super::field::{self, Parts};
 use super::parts::{self, NoticeKind};
 use crate::composer::{
-    Around, Click, Draft, Handle, MentionChoice, Presses, Target, attaches, chips, commits,
-    dropped, editor, editor_id, field_box, matching_choices, note_goes, picks_a_name, press,
-    presses, text_and_files, to_channel, under_what_was_refused, with_tokens,
+    Click, Draft, Handle, MentionChoice, Presses, Target, attaches, chips, commits, dropped,
+    editor, editor_id, field_box, matching_choices, note_goes, picks_a_name, press, presses,
+    text_column, to_channel, under_what_was_refused, with_tokens,
 };
 use crate::threads_open::{ListFit, Share};
 use crate::ui::{pill, voice};
@@ -527,10 +527,6 @@ fn field_row(
         return field::soft(draft, key, label, parts, edge, theme, ladder);
     }
     let field = field.px(design::space::LG);
-    let around = Around {
-        over: design::space::LG,
-        beside: design::space::LG,
-    };
     let strip = strip.map(|strip| {
         let strip = div().flex_none().px(design::space::LG).child(strip);
         strip.into_any_element()
@@ -544,7 +540,8 @@ fn field_row(
         let within = field_box(draft, key, label, border, theme)
             .flex_1()
             .min_w_0()
-            .child(text_and_files(key, field, strip, chips, around, share));
+            .children(chips)
+            .child(text_column(key, field, strip, share));
         return div()
             .flex()
             .items_end()
@@ -576,7 +573,8 @@ fn field_row(
         )
         .child(send);
     let card = field_box(draft, key, label, border, theme)
-        .child(text_and_files(key, field, strip, chips, around, share))
+        .children(chips)
+        .child(text_column(key, field, strip, share))
         .child(actions);
     div()
         .px(design::space::LG)

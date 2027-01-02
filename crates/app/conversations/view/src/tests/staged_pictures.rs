@@ -360,8 +360,7 @@ fn long(length: Option<impl Into<Length>>) -> f32 {
     drawn_px(length.map(Into::into)).unwrap_or(0.)
 }
 
-fn clear_over_the_files(cx: &TestAppContext, target: &Target, picture: &str) -> f32 {
-    let files = cx.style(&format!("{}/attachments", target.key()));
+fn clears_its_close(cx: &TestAppContext, picture: &str) {
     let frame = holding(cx.root(), &format!("{picture}/picture")).expect("the picture's frame");
     let frame = &cx.styles()[frame.style().expect("the frame's style")];
     let press = format!("{picture}/remove");
@@ -375,7 +374,16 @@ fn clear_over_the_files(cx: &TestAppContext, target: &Target, picture: &str) -> 
     assert!(over >= 8., "the close is put out over the corner: {over}");
     assert!(room_over >= over, "{over} hang into {room_over} over");
     assert!(room_beside >= beside, "{beside} hang into {room_beside}");
-    long(files.padding.top)
+}
+
+fn in_the_corner(cx: &TestAppContext, key: &str, first: &str, width: f32) {
+    let field = format!("{key}/box");
+    let layout = view::testing::laid::laid(cx.node(&field), cx.styles(), width);
+    let corner = layout.place(&field).unwrap();
+    let picture = layout.place(&format!("{first}/picture")).unwrap();
+    let text = layout.place(&format!("{key}/text")).unwrap();
+    assert_eq!(picture.left - corner.left, picture.top - corner.top);
+    assert!(picture.bottom <= text.top);
 }
 
 #[test]
@@ -390,24 +398,54 @@ fn every_staged_picture_clears_its_own_close_and_press_even_on_the_next_line() {
         (cx, view)
     };
     let places = [
-        ("a room", on(false), None, 0.),
-        ("a thread", threaded(false), Some(2), 0.),
-        ("a phone's room", on(true), None, 12.),
-        ("a phone's thread", threaded(true), Some(2), 12.),
-        ("full width", full_width(page_wide()), None, 12.),
-        (
-            "a thread at full width",
-            full_width(a_whole_page_thread(2)),
-            Some(2),
-            12.,
-        ),
+        (on(false), None),
+        (threaded(false), Some(2)),
+        (on(true), None),
+        (threaded(true), Some(2)),
+        (full_width(page_wide()), None),
+        (full_width(a_whole_page_thread(2)), Some(2)),
     ];
-    for (place, (mut cx, view), thread, stands) in places {
+    for ((mut cx, view), thread) in places {
         let target = under(&view, thread);
-        let staged = stages(&mut cx, &view, &target, &["one.png", "two.png"]);
-        for picture in &staged {
-            let clear = clear_over_the_files(&cx, &target, picture);
-            assert_eq!(clear, stands, "{place}");
+        let key = target.key();
+        let field = format!("{key}/box");
+        for (added, total) in [(3..4, "1 file"), (4..6, "3 files"), (6..13, "10 files")] {
+            let picked = added.map(|file| Picked {
+                file,
+                name: format!("{file}.png"),
+                size: 3,
+            });
+            cx.simulate_file_drop(&field, picked.collect());
+            cx.run_until_parked();
+            let staged = chips(&view, &target);
+            for picture in &staged {
+                clears_its_close(&cx, picture);
+            }
+            let files = format!("{key}/files");
+            assert_eq!(cx.interactivity(&files).aria.label.as_deref(), Some(total));
+            assert!(!cx.has_text(total));
+            in_the_corner(&cx, &key, &staged[0], 370.);
         }
+    }
+}
+
+#[test]
+fn the_picture_stays_in_the_corner_above_several_lines_when_the_keys_take_room() {
+    let (mut cx, view) = drawn(true, page_wide(), Talk::new(), reads_the_device);
+    let target = under(&view, None);
+    let key = target.key();
+    let picked = Picked {
+        file: 3,
+        name: "one.png".into(),
+        size: 3,
+    };
+    cx.simulate_file_drop(&format!("{key}/drop"), vec![picked]);
+    cx.run_until_parked();
+    let staged = chips(&view, &target);
+    cx.simulate_input(&format!("{key}/editor"), "one\ntwo\nthree");
+    for (width, height) in [(402., 480.), (402., 780.), (200., 433.)] {
+        cx.simulate_resize(width, height);
+        cx.run_until_parked();
+        in_the_corner(&cx, &key, &staged[0], width);
     }
 }
