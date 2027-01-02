@@ -80,9 +80,16 @@ fn puts_on(view: &Metrics, look: Look, cx: &mut Context<Metrics>) -> Option<AnyE
     let over = Over::PutsOn(view.chart_of_the_open()?);
     view.may_change().then(|| {
         super::over::opener(view, "metrics-puts-on", over, cx, |id, is_open, opens| {
-            let said = say!(put_on_dashboard);
-            let puts = design::button(id, said, look.ladder, look.theme, opens);
-            puts.small().drops(is_open).into_any_element()
+            design::header_action(
+                id,
+                "layout-dashboard",
+                say!(put_on_dashboard),
+                look.ladder,
+                look.theme,
+                opens,
+            )
+            .menu(is_open)
+            .into_any_element()
         })
     })
 }

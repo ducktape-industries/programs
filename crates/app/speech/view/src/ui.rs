@@ -1081,10 +1081,14 @@ impl Render for Voice {
                         header.state(stage_status(call, &theme))
                     })
                     .when(owns_budget, |header| {
-                        header.action(
-                            design::button("voice-budget", say!(budget), ladder, &theme, budget)
-                                .kind(Kind::Outline),
-                        )
+                        header.action(design::header_action(
+                            "voice-budget",
+                            "wallet",
+                            say!(budget),
+                            ladder,
+                            &theme,
+                            budget,
+                        ))
                     });
                 div()
                     .size_full()

@@ -21,11 +21,10 @@ pub(super) fn title(view: &Calendar, look: Look) -> String {
     }
 }
 
-fn today(look: Look, cx: &Context<Calendar>) -> impl IntoElement + use<> {
-    let goes = cx.listener(|view: &mut Calendar, _: &ClickEvent, _, cx| {
+fn to_today(cx: &Context<Calendar>) -> impl Fn(&ClickEvent, &mut Window, &mut App) + use<> {
+    cx.listener(|view: &mut Calendar, _: &ClickEvent, _, cx| {
         view.looks_at(view.today, cx);
-    });
-    design::button("calendar-today", say!(today), look.ladder, look.theme, goes).small()
+    })
 }
 
 fn turn(ahead: bool, look: Look, cx: &Context<Calendar>) -> impl IntoElement + use<> {
@@ -66,7 +65,16 @@ pub(super) fn turns(
         .justify_center()
         .gap(space::SM)
         .child(turn(false, look, cx))
-        .child(today(look, cx))
+        .child(
+            design::button(
+                "calendar-today",
+                say!(today),
+                look.ladder,
+                look.theme,
+                to_today(cx),
+            )
+            .small(),
+        )
         .child(turn(true, look, cx))
         .children(narrowed(view, look, cx))
         .children(elsewhere(view, look, cx))
@@ -135,7 +143,14 @@ pub(super) fn head(
         .min_h(ladder.header)
         .py(space::SM)
         .px(space::MD)
-        .child(today(look, cx))
+        .child(design::header_action(
+            "calendar-today",
+            "calendar",
+            say!(today),
+            ladder,
+            theme,
+            to_today(cx),
+        ))
         .child(
             div()
                 .flex()

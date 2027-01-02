@@ -508,13 +508,17 @@ fn panel(
                 .py(design::space::SM)
                 .child(heading(id("forge-dock-title"), dock.label(), 2, theme))
                 .child(div().flex_1())
-                .child(button(
-                    id("forge-dock-close"),
-                    say!(close),
-                    ladder,
-                    theme,
-                    close,
-                )),
+                .child(
+                    design::header_action(
+                        id("forge-dock-close"),
+                        "x",
+                        say!(close),
+                        ladder,
+                        theme,
+                        close,
+                    )
+                    .icon_only(),
+                ),
         )
         .child(
             div()

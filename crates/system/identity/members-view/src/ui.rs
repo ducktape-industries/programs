@@ -616,7 +616,16 @@ fn instead_of_it(
 
 fn close(cx: &mut Context<Members>, ladder: &Ladder, theme: &Theme) -> AnyElement {
     let close = cx.listener(|view, _: &ClickEvent, _, cx| view.close(cx));
-    design::button("members-detail-close", say!(close), ladder, theme, close).into_any_element()
+    design::header_action(
+        "members-detail-close",
+        "x",
+        say!(close),
+        ladder,
+        theme,
+        close,
+    )
+    .icon_only()
+    .into_any_element()
 }
 
 fn whole(
@@ -794,39 +803,42 @@ fn head(
                     )
                 }),
         );
-    let buttons =
-        div()
-            .flex()
-            .flex_wrap()
-            .gap(space::XS)
-            .children(crate::trust::verbs(view, face, ladder, theme))
-            .when_some(dm, |buttons, link| {
-                buttons.child(outline_button(
-                    "members-open-dm",
-                    say!(open_dm),
-                    link,
-                    ladder,
-                    theme,
-                ))
-            })
-            .children(approvals_link(view, face).map(|link| {
-                outline_button("members-approvals", say!(approvals), link, ladder, theme)
-            }))
-            .children(is_over.then(|| close(cx, ladder, theme)));
+    let buttons = div()
+        .flex()
+        .flex_wrap()
+        .gap(space::XS)
+        .children(crate::trust::verbs(
+            view,
+            face,
+            ladder,
+            theme,
+            crate::trust::Placement::Title,
+        ))
+        .when_some(dm, |buttons, link| {
+            buttons.child(design::open_header_action(
+                "members-open-dm",
+                "message-circle",
+                say!(open_dm),
+                link,
+                ladder,
+                theme,
+            ))
+        })
+        .children(approvals_link(view, face).map(|link| {
+            design::open_header_action(
+                "members-approvals",
+                "clipboard-check",
+                say!(approvals),
+                link,
+                ladder,
+                theme,
+            )
+        }))
+        .children(is_over.then(|| close(cx, ladder, theme)));
     design::section(theme)
         .id("members-detail-head")
         .child(design::section_bar(named, buttons))
         .children(crate::trust::told(view, face, ladder, theme))
-}
-
-fn outline_button(
-    id: &'static str,
-    label: &'static str,
-    link: String,
-    ladder: &Ladder,
-    theme: &Theme,
-) -> impl IntoElement {
-    design::open_button(id, label, link, ladder, theme)
 }
 
 fn section(

@@ -579,7 +579,10 @@ fn a_direct_rooms_details_before_its_first_message_name_its_two_people_on_a_desk
     cx.run_until_parked();
     cx.simulate_click("chat-room-details");
     cx.run_until_parked();
-    assert!(cx.has_text("Conversation details"), "{:?}", cx.texts());
+    assert_eq!(
+        cx.interactivity("chat-room-details").aria.label.as_deref(),
+        Some("Conversation details")
+    );
     assert!(cx.has_text(NOTHING_SAID), "{:?}", cx.texts());
     assert!(cx.has_text("People") & cx.has_text("eddy") & cx.has_text("ada"));
     let pair = view.read(|chat| chat.dm_pair());

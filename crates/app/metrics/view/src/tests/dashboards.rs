@@ -252,7 +252,13 @@ fn the_dashboard_metrics_brings_is_called_in_the_readers_language() {
 #[test]
 fn dismissing_the_dashboard_choices_gives_the_button_back_the_keys() {
     let mut cx = opened(speed(), "disk-free");
-    drop_menu(&mut cx, "metrics-puts-on");
+    let puts = "metrics-puts-on";
+    assert!(cx.style(puts).background.is_none());
+    assert!(cx.style(puts).border_color.is_none());
+    assert_eq!(cx.interactivity(puts).aria.expanded, Some(false));
+    drop_menu(&mut cx, puts);
+    assert_eq!(cx.interactivity(puts).aria.expanded, Some(true));
+    assert!(cx.style(puts).background.is_some());
     cx.simulate_dismiss("metrics-menu-over");
     cx.run_until_parked();
     assert!(cx.find("metrics-menu").is_none());

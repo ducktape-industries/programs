@@ -4035,7 +4035,10 @@ fn a_conversation_shows_its_record_and_what_it_used() {
     ] {
         assert!(cx.has_text(text), "{text}: {:?}", cx.texts());
     }
-    cx.simulate_click("thread-open");
+    let open = "thread-open";
+    assert!(cx.style(open).background.is_none());
+    assert!(cx.style(open).border_color.is_none());
+    cx.simulate_click(open);
     assert_eq!(
         cx.host().visited(LinkPlace::Here),
         ["duck://garage-0a1b2c3d/@ducktape-industries/chat/general"]

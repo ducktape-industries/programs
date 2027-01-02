@@ -220,7 +220,15 @@ pub(crate) fn side_button(
         }
         cx.notify();
     });
-    let button = design::button(SIDE_BUTTON, title.to_owned(), ladder, theme, toggle);
+    let button = design::header_action(
+        SIDE_BUTTON,
+        "panel-right",
+        title.to_owned(),
+        ladder,
+        theme,
+        toggle,
+    )
+    .opened(chat.widget_side_shown());
     Some(button.into_any_element())
 }
 
@@ -253,13 +261,15 @@ pub(crate) fn side(
                     .role(Role::Heading)
                     .aria_level(2)
                     .child(title.to_owned()),
-                design::button(
+                design::header_action(
                     key(Slot::Side, "close"),
+                    "x",
                     words::close_widget(title),
                     ladder,
                     theme,
                     close,
-                ),
+                )
+                .icon_only(),
             )),
         )
         .child(

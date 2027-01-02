@@ -113,7 +113,7 @@ fn under_the_title(
             .px(design::space::BLOCK)
             .text_type(design::text::SECONDARY)
             .text_color(theme.success)
-            .child(crate::huddles::line(live))
+            .child(crate::huddles::line(&live))
             .into_any_element()
     });
     let line = crate::ui::widget::line(chat, cx, theme, ladder).map(|line| {

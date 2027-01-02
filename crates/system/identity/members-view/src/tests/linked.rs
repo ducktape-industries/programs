@@ -94,6 +94,18 @@ fn open_dm_opens_the_room_shared_with_the_linked_network() {
         cx.simulate_click("members-open-dm");
         let opened = cx.host().visited(LinkPlace::Here);
         assert_eq!(opened, std::slice::from_ref(&room), "touch {touch}");
+        if !touch {
+            cx.simulate_command_keys(true);
+            cx.simulate_click_with(
+                "members-open-dm",
+                view::Modifiers {
+                    platform: true,
+                    ..Default::default()
+                },
+            );
+            assert_eq!(cx.opened_by_the_host(), std::slice::from_ref(&room));
+            assert_eq!(cx.host().visited(LinkPlace::Here), opened);
+        }
     }
 }
 

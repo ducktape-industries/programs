@@ -60,7 +60,8 @@ These carry a first version. The kit has some hundred more, for what you will kn
 | the amount a page is about; an amount in a row | `design::grouped` in `ladder.large`; the same in the row's own size. Both with `.figures()`, which gives digits one width |
 | several amounts beside each other | `design::figure`, each with its name over it |
 | a fact with its name before it | `design::fact` |
-| a button | `design::button` with `Kind::Primary` once on a screen, `Outline` for the others, `Quiet` for leaving, `Danger` for good |
+| a button | `design::button` with `Kind::Primary` once on a screen, `Outline` for other body actions, `Quiet` for leaving, `Danger` for good |
+| a secondary command beside a pane title | `design::header_action` with a literal label and an icon; no resting plate, and a named icon when the pane is narrow unless the words carry meaning the icon alone cannot. Keep danger ink on consequential commands, the primary action filled, and the selector a selector. |
 | a field; a longer text | `design::field` around `Input` or `Textarea`, with `.label`, `.caption`, `.problem` |
 | a choice of two to four; of many; yes or no | `design::segmented`; `design::picker`; `design::switch` |
 | a state in one word | `design::status`, or `design::badge` where it is a kind and not a state |

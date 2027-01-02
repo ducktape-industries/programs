@@ -230,14 +230,30 @@ fn thread_headed(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Stateful<Div> {
+    let docked = Beside::Thread.docked(chat, cx);
+    let heading = super::heading_ladder(cx, ladder, move |width| {
+        docked.map_or(width, |side| px(side.width(width)))
+    });
+    let ladder = &heading;
     let close =
         cx.listener(|chat, _: &ClickEvent, window, cx| chat.shut(Beside::Thread, window, cx));
     let offers = |root: &u64| chat.offers_huddle(Some(*root));
     let huddle = shown.filter(offers).map(|root| {
         let open = cx.listener(move |chat, _: &ClickEvent, _, cx| chat.open_huddle(Some(root), cx));
-        let label = crate::huddles::label(chat.huddle(Some(root)));
+        let live = chat.huddle(Some(root));
+        let is_live = live.is_some();
+        let label = crate::huddles::label(live);
         let named = words::in_this_thread(&label);
-        button("chat-thread-huddle", label, ladder, theme, open).named(named)
+        design::header_action(
+            "chat-thread-huddle",
+            "headphones",
+            label,
+            ladder,
+            theme,
+            open,
+        )
+        .named(named)
+        .live(is_live)
     });
     div()
         .id(THREAD_PANE)
@@ -261,8 +277,9 @@ fn thread_headed(
                         .items_center()
                         .gap(design::space::SM)
                         .children(huddle)
-                        .child(button(
+                        .child(design::header_action(
                             "chat-thread-close",
+                            "x",
                             say!(close_thread),
                             ladder,
                             theme,
@@ -609,7 +626,17 @@ fn details_header(
                 .aria_level(2)
                 .child(title),
         )
-        .child(button(DETAILS_CLOSE, words::CLOSE, ladder, theme, close))
+        .child(
+            design::header_action(
+                DETAILS_CLOSE,
+                "x",
+                words::CLOSE.said(),
+                ladder,
+                theme,
+                close,
+            )
+            .icon_only(),
+        )
 }
 
 fn name_section(

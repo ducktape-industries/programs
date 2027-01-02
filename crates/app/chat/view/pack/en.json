@@ -63,6 +63,7 @@
     "default_mentions_persons_here_and": "The default: mentions, a person's @here and @agents, and threads it is in",
     "default_you_channel_here_all": "The default: @you, @channel, @here, @all and threads you're in",
     "description": "Description",
+    "details": "Details",
     "direct_messages": "Direct messages",
     "dismiss": "Dismiss",
     "done": "Done",

@@ -47,6 +47,45 @@ fn beside_the_room() -> (TestAppContext, Entity<Chat>) {
 }
 
 #[test]
+fn room_actions_are_unboxed_and_details_say_what_they_open() {
+    fn is_unboxed(node: &view::wire::Node, styles: &view::wire::Styles) -> bool {
+        node.style().is_none_or(|style| {
+            let look = &styles[style];
+            look.border_color.is_none() && look.background.is_none()
+        }) && node
+            .children()
+            .iter()
+            .all(|child| is_unboxed(child, styles))
+    }
+    let (mut cx, _) = beside_the_room();
+    let details = "chat-room-details";
+    assert!(cx.has_text("Details"));
+    for key in [details, "chat-room-huddle"] {
+        assert!(
+            is_unboxed(cx.node(key), cx.styles()),
+            "{key} has no resting plate"
+        );
+    }
+    let action = cx.interactivity(details);
+    assert_eq!(action.aria.label.as_deref(), Some("Channel details"));
+    assert_eq!(action.aria.expanded, Some(false));
+    assert!(action.focus_visible.is_some());
+    cx.simulate_click(details);
+    assert_eq!(cx.interactivity(details).aria.expanded, Some(true));
+    assert!(cx.style(details).background.is_some());
+    cx.simulate_resize(640., 800.);
+    assert!(
+        !cx.has_text("Details"),
+        "the remaining room pane, not the window, is narrow"
+    );
+    assert!(cx.interactivity(details).tooltip.is_some());
+    cx.simulate_click("chat-details-close");
+    assert_eq!(cx.interactivity(details).aria.expanded, Some(false));
+    assert!(cx.has_text("Details"), "the room has its width back");
+    assert!(is_unboxed(cx.node(details), cx.styles()));
+}
+
+#[test]
 fn a_thread_slides_in_as_it_opens_and_out_with_its_head_as_it_shuts() {
     let (mut cx, _) = beside_the_room();
     assert_eq!(slides(&cx, THREAD), (PAST_THE_EDGE, None));

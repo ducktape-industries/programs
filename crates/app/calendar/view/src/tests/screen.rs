@@ -396,6 +396,10 @@ fn a_press_on_a_name_leaves_the_days_standing_until_theirs_are_here() {
 fn the_hours_in_sight_stay_there_while_the_days_turn_and_open_anew_after_a_month() {
     let net = Net::of(plan());
     let mut cx = opened(net.clone(), "");
+    let today = "calendar-today";
+    assert_eq!(cx.interactivity(today).aria.label.as_deref(), Some("Today"));
+    assert!(cx.style(today).background.is_none());
+    assert!(cx.style(today).border_color.is_none());
     let before = scrolls(&cx, "calendar-hours").count();
     cx.host().never::<Asked<Contract>>();
     press(&mut cx, "calendar-ahead");

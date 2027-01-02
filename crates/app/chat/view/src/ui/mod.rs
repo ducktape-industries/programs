@@ -170,7 +170,7 @@ fn connected(
     };
     let main = match (chat.inbox_open, &chat.room) {
         (true, _) => main(inbox(chat, cx, theme, ladder)),
-        (false, Some(open)) => main(room::render(chat, open, cx, theme, ladder)),
+        (false, Some(open)) => main(room::render(chat, open, cx, theme, ladder, docked)),
         (false, None) => main(sidebar::render(chat, cx, theme, ladder)),
     };
     let panes = div()
@@ -250,6 +250,19 @@ fn connected(
 /// The pane beside the room, where the view is wide enough to dock it.
 fn docked(chat: &Chat, cx: &App) -> Option<design::SidePane> {
     Beside::of(chat, cx)?.docked(chat, cx)
+}
+
+/// Use the width the pane actually gets, not the enclosing viewport once two panes dock.
+fn heading_ladder(
+    cx: &App,
+    ladder: &Ladder,
+    available: impl Fn(Pixels) -> Pixels + 'static,
+) -> Ladder {
+    let compact = design::rem(design::width::COMPACT_BELOW).to_pixels(cx.rem_size());
+    Ladder {
+        narrow: cx.measure(move |size| available(size.width) < compact),
+        ..*ladder
+    }
 }
 
 fn drawn(

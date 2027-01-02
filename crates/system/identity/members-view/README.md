@@ -54,7 +54,8 @@ one (`messaging_trait::link::report_account`), Suspend only to an operator (one 
 `GroupWith` finds among the network's owners). The reader's own profile and a program's offer none of them.
 Open DM is for other people and agents, except revoked accounts and those the reader blocks
 (`rooms_trait::direct::offers`, `Members::dm_link`). Report, Block and Suspend appear together
-once the view knows which are offered, so nothing moves under a press.
+once the view knows which are offered, so nothing moves under a press. Their desktop title actions
+rest without a box; Suspend keeps danger ink, and its confirmation is the same on desktop and phone.
 
 An account of a linked network is in none of the lists, which count this network's own, and
 opens by its link as any other: a press on `<network>/<name>` in a message leads here. Its

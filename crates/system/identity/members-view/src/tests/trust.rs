@@ -115,7 +115,12 @@ fn whoever_runs_the_network_suspends_a_person_and_resumes_them() {
             ..Stands::default()
         };
         let (mut cx, stands) = shown(touch, runs);
-        press(&mut cx, "members-suspend");
+        let suspend = "members-suspend";
+        if !touch {
+            let style = cx.style(suspend);
+            assert!(style.background.is_none() && style.border_color.is_none());
+        }
+        press(&mut cx, suspend);
         assert!(cx.has_text("Suspend ada?"));
         press(&mut cx, "trust-confirm");
         assert!(stands.borrow().suspended);

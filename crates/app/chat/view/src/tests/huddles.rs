@@ -50,11 +50,16 @@ fn a_live_huddle_shows_in_the_header_and_the_list_and_opens_at_the_room() {
     live_in(&cx, room.clone());
     cx.run_until_parked();
     assert!(
-        cx.has_text("A huddle is live \u{b7} 2 in it"),
-        "{:?}",
-        cx.texts()
+        cx.find("chat-room-huddle-live").is_none(),
+        "the join button already names the count"
     );
     assert!(cx.has_text("Join huddle \u{b7} 2"));
+    assert!(cx.style("chat-room-huddle").background.is_some());
+    cx.simulate_resize(342., 640.);
+    assert!(
+        cx.has_text("Join huddle \u{b7} 2"),
+        "a live huddle keeps its words"
+    );
     cx.host().handle::<view::methods::LinkVisit>(|_| Ok(()));
     cx.simulate_click("chat-room-huddle");
     cx.run_until_parked();

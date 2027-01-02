@@ -502,14 +502,26 @@ fn actions(view: &Files, path: &str, cx: Cx, k: &Kit) -> Option<Div> {
 }
 
 fn action_buttons(view: &Files, path: &str, cx: Cx, k: &Kit) -> Vec<AnyElement> {
-    let save = download("files/save", view, path, cx, k).map(IntoElement::into_any_element);
+    let (ladder, theme) = (&k.ladder, &k.theme);
+    let save = save_file(view, path, cx).map(|save| {
+        design::header_action(
+            "files/save",
+            "download",
+            say!(download),
+            ladder,
+            theme,
+            save,
+        )
+        .busy(view.is_saving(path))
+        .into_any_element()
+    });
     let writes = view.offered(path).into_iter().map(|write| {
         let id = format!("files/begin/{}", write.slug());
         let (label, named) = (words::verb(&write), words::called_aloud(&write));
+        let glyph = write.glyph();
         let begin = cx
             .listener(move |view: &mut Files, _: &ClickEvent, _, cx| view.begin(write.clone(), cx));
-        design::button(id, label, &k.ladder, &k.theme, begin)
-            .kind(design::Kind::Outline)
+        design::header_action(id, glyph, label, ladder, theme, begin)
             .named(named)
             .into_any_element()
     });
@@ -526,14 +538,22 @@ pub(crate) fn download(
     cx: Cx,
     k: &Kit,
 ) -> Option<impl IntoElement + use<>> {
-    view.file_to_save(path)?;
-    let saved = path.to_owned();
-    let save = cx.listener(move |view: &mut Files, _: &ClickEvent, _, cx| view.save(&saved, cx));
+    let save = save_file(view, path, cx)?;
     Some(
         design::button(id, say!(download), &k.ladder, &k.theme, save)
             .kind(design::Kind::Outline)
             .busy(view.is_saving(path)),
     )
+}
+
+fn save_file(
+    view: &Files,
+    path: &str,
+    cx: Cx,
+) -> Option<impl Fn(&ClickEvent, &mut Window, &mut App) + 'static + use<>> {
+    view.file_to_save(path)?;
+    let saved = path.to_owned();
+    Some(cx.listener(move |view: &mut Files, _: &ClickEvent, _, cx| view.save(&saved, cx)))
 }
 
 fn data(text: impl Into<SharedString>) -> Div {

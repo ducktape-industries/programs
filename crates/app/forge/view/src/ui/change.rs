@@ -293,16 +293,30 @@ fn title_line(
     if open & !forge.only_reads() {
         top = top
             .child(
-                button(id("forge-edit-change"), say!(edit), ladder, theme, edit)
-                    .kind(design::Kind::Quiet)
-                    .enabled(edits),
+                design::header_action(
+                    id("forge-edit-change"),
+                    "pencil",
+                    say!(edit),
+                    ladder,
+                    theme,
+                    edit,
+                )
+                .enabled(edits),
             )
             .child(match closing {
                 true => close_for_good(forge, cx, theme, ladder).into_any_element(),
-                false => button(id("forge-close-change"), say!(close), ladder, theme, close)
-                    .kind(design::Kind::Outline)
-                    .enabled(forge.may_close_change())
-                    .into_any_element(),
+                false => design::header_action(
+                    id("forge-close-change"),
+                    "git-pull-request-closed",
+                    say!(close),
+                    ladder,
+                    theme,
+                    close,
+                )
+                .keep_label()
+                .danger(true)
+                .enabled(forge.may_close_change())
+                .into_any_element(),
             })
             .child(
                 button(id("forge-merge"), say!(merge), ladder, theme, merge)

@@ -1511,7 +1511,11 @@ fn the_about_panel_docks_what_the_repo_record_carries() {
     assert!(cx.has_text("sha1"), "{:?}", cx.texts());
     assert!(cx.has_text("64 bytes"), "the founded inline blob bound");
     assert!(cx.has_text("Wren"), "the granted writer");
-    cx.simulate_click("forge-dock-close");
+    let dismiss = "forge-dock-close";
+    assert!(cx.style(dismiss).background.is_none());
+    assert!(cx.style(dismiss).border_color.is_none());
+    assert!(cx.interactivity(dismiss).tooltip.is_some());
+    cx.simulate_click(dismiss);
     cx.run_until_parked();
     view.read(|forge| assert!(forge.nav().dock.is_none()));
 }

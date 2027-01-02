@@ -30,12 +30,14 @@ fn the_panes_clamp_to_the_viewport_and_the_dividers_keep_their_behavior_routes()
     assert!(!is_over(&cx));
 
     let renders = cx.renders();
-    for width in [1200., 1100., 900., 700., 640.] {
+    for width in [1200., 1100., 900.] {
         cx.simulate_resize(width, 800.);
     }
     assert_eq!(cx.renders(), renders, "the pane stays beside the room");
+    cx.simulate_resize(640., 800.);
+    assert_eq!(cx.renders(), renders + 1, "the room header goes to icons");
     cx.simulate_resize(560., 480.);
-    assert_eq!(cx.renders(), renders + 1, "the pane goes over the room");
+    assert_eq!(cx.renders(), renders + 2, "the pane goes over the room");
     assert!(cx.find("chat-details-resize").is_none());
     assert!(is_over(&cx), "the side pane is a dialog over the room");
     let Some(wire::Node::Container(view::wire::ContainerNode { style, .. })) =
@@ -131,7 +133,10 @@ fn a_dms_details_show_its_two_people_and_nothing_to_reshape() {
     cx.simulate_click("chat-room-details");
     cx.run_until_parked();
     assert!(cx.has_text("reviewer") && cx.has_text("eddy"));
-    assert!(cx.has_text("Conversation details") && !cx.has_text("Channel details"));
+    assert_eq!(
+        cx.interactivity("chat-room-details").aria.label.as_deref(),
+        Some("Conversation details")
+    );
     for id in [
         "chat-details-name-input",
         "chat-details-rename-button",

@@ -283,6 +283,10 @@
     "Description",
     "설명"
   ],
+  "details": [
+    "Details",
+    "세부 정보"
+  ],
   "direct_messages": [
     "Direct messages",
     "다이렉트 메시지"

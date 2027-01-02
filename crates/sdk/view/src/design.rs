@@ -39,6 +39,8 @@
 //! - words: [`sentence`], [`failure`], [`failure_as`], [`ended`], [`why_refused`], [`away`], [`fingerprint`], [`short_hex`]
 pub use ::design::*;
 
+pub use header_action::{HeaderAction, header_action, open_header_action};
+
 mod afloat;
 mod aged;
 mod answers;
@@ -60,6 +62,7 @@ mod further;
 #[cfg(test)]
 mod gallery_tests;
 mod grows;
+mod header_action;
 mod heard;
 mod lines;
 mod morphs;

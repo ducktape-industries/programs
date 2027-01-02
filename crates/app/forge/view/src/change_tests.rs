@@ -297,7 +297,13 @@ fn an_operation_shows_its_submission_then_a_refusal_reverts_it_with_the_reason()
     let (mut cx, _) = change_screen_as("default", ChangeTab::Conversation, 9);
     cx.host()
         .refuse::<SubmitForge>("unauthorized", "this key may not close that change");
-    cx.simulate_click("forge-close-change");
+    cx.simulate_resize(440., 720.);
+    cx.run_until_parked();
+    let close = "forge-close-change";
+    assert!(cx.has_text("Close"));
+    assert!(cx.style(close).background.is_none());
+    assert!(cx.style(close).border_color.is_none());
+    cx.simulate_click(close);
     cx.run_until_parked();
     assert!(
         cx.has_text("Slide to close") && !cx.has_text("Closing this change"),

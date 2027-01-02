@@ -287,34 +287,37 @@ fn actions(
     let rename = cx.listener(move |view: &mut Agents, _: &ClickEvent, window, cx| {
         view.arm(Arm::Rename(agent), window, cx)
     });
-    let opens = |id: &'static str, opened: Option<(String, String)>| {
-        opened.map(|(label, link)| design::open_button(id, label, link, ladder, theme))
+    let opens = |id: &'static str, glyph, opened: Option<(String, String)>| {
+        opened
+            .map(|(label, link)| design::open_header_action(id, glyph, label, link, ladder, theme))
     };
     div()
         .flex()
         .items_center()
         .gap(space::SM)
-        .children(opens("agent-open", reach.place))
-        .children(opens("agent-dm", reach.dm))
+        .children(opens("agent-open", "arrow-up-right", reach.place))
+        .children(opens("agent-dm", "message-circle", reach.dm))
         .when(manages, |actions| {
             actions
                 .when(acts, |actions| {
-                    actions.child(
-                        design::button(
-                            "agent-rename",
-                            say!(rename_ellipsis),
-                            ladder,
-                            theme,
-                            rename,
-                        )
-                        .kind(design::Kind::Outline),
-                    )
+                    actions.child(design::header_action(
+                        "agent-rename",
+                        "pencil",
+                        say!(rename_ellipsis),
+                        ladder,
+                        theme,
+                        rename,
+                    ))
                 })
                 .when(edits, |actions| {
-                    actions.child(
-                        design::button("agent-edit", say!(edit), ladder, theme, edit)
-                            .kind(design::Kind::Outline),
-                    )
+                    actions.child(design::header_action(
+                        "agent-edit",
+                        "file-pen",
+                        say!(edit),
+                        ladder,
+                        theme,
+                        edit,
+                    ))
                 })
                 .when(takes_an_act(setup), |actions| {
                     actions.child(more(view, agent, cx, theme, ladder))
@@ -572,17 +575,23 @@ fn more(
 ) -> impl IntoElement + use<> {
     let open =
         cx.listener(move |view: &mut Agents, _: &ClickEvent, _, cx| view.open_menu(agent, cx));
-    let waits = view
-        .menu
-        .is_some_and(|menu| menu.agent == agent && menu.at.is_none());
+    let menu = view.menu.filter(|menu| menu.agent == agent);
+    let waits = menu.is_some_and(|menu| menu.at.is_none());
     let placed = cx.listener(|view: &mut Agents, bounds: &Bounds<Pixels>, window, cx| {
         view.place_menu(*bounds, window, cx)
     });
     div()
         .relative()
         .child(
-            design::button("agent-more", say!(more_ellipsis), ladder, theme, open)
-                .kind(design::Kind::Outline),
+            design::header_action(
+                "agent-more",
+                "ellipsis",
+                say!(more_ellipsis),
+                ladder,
+                theme,
+                open,
+            )
+            .menu(menu.is_some()),
         )
         .when(waits, |more| {
             more.child(

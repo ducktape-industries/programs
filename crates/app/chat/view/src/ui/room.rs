@@ -22,6 +22,7 @@ pub fn render(
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
+    docked: Option<design::SidePane>,
 ) -> Stateful<Div> {
     let pane = div()
         .id("chat-room")
@@ -47,7 +48,12 @@ pub fn render(
     let is_room = crate::place::is_room(&room.id);
     let place_in_chat_s_pane = !is_room && !chat.framed;
     let pane = match (chat.titled, is_room) {
-        (false, true) => pane.child(header(chat, room, cx, theme, ladder)),
+        (false, true) => {
+            let heading = super::heading_ladder(cx, ladder, move |width| {
+                docked.map_or(width, |side| width - px(side.width(width)))
+            });
+            pane.child(header(chat, room, cx, theme, &heading))
+        }
         (false, false) if place_in_chat_s_pane => {
             pane.child(place_header(chat, room, theme, ladder))
         }
@@ -263,7 +269,7 @@ fn header(
         true => rooms_board::name(chat, shown, cx, theme, ladder).into_any_element(),
         false => shown.into_any_element(),
     };
-    let mut title = div().flex().items_center().gap(design::space::SM);
+    let mut title = div().min_w_0().flex().items_center().gap(design::space::SM);
     if direct {
         let face = design::face(chat.dm_peer_face(), design::size::AVATAR_LG, theme);
         title = title.child(face.id("chat-room-avatar"));
@@ -271,7 +277,9 @@ fn header(
     title = title.child(
         div()
             .id("chat-room-title")
-            .text_type(ladder.body)
+            .min_w_0()
+            .map(|title| design::one_line(title, ladder))
+            .text_type(ladder.heading)
             .font_weight(view::FontWeight::MEDIUM)
             .role(Role::Heading)
             .aria_level(2)
@@ -300,13 +308,18 @@ fn header(
     }
     let unanswered = unanswered(chat, room, theme);
     let seal_line = super::seal::line(chat, cx, theme, ladder);
-    let huddle_line = chat.huddle(None).map(|live| {
-        div()
-            .id("chat-room-huddle-live")
-            .text_type(design::text::SECONDARY)
-            .text_color(theme.success)
-            .child(crate::huddles::line(live))
-    });
+    let live = chat.huddle(None);
+    let offers_huddle = chat.offers_huddle(None);
+    let huddle_line = live
+        .as_ref()
+        .filter(|live| live.has_reader || !offers_huddle)
+        .map(|live| {
+            div()
+                .id("chat-room-huddle-live")
+                .text_type(design::text::SECONDARY)
+                .text_color(theme.success)
+                .child(crate::huddles::line(live))
+        });
     let named = div()
         .flex_1()
         .min_w_0()
@@ -333,20 +346,33 @@ fn header(
         .children(super::widget::line(chat, cx, theme, ladder));
     let buttons = div()
         .flex()
+        .min_w_0()
+        .flex_wrap()
         .items_center()
-        .gap(design::space::SM)
+        .gap(design::space::XS)
         .children(super::widget::side_button(chat, cx, theme, ladder))
-        .children(chat.offers_huddle(None).then(|| {
+        .children(offers_huddle.then(|| {
             let open = cx.listener(|chat, _: &ClickEvent, _window, cx| chat.open_huddle(None, cx));
-            let label = crate::huddles::label(chat.huddle(None));
-            button("chat-room-huddle", label, ladder, theme, open).busy(chat.opens_huddles_room())
+            let is_live = live.is_some();
+            design::header_action(
+                "chat-room-huddle",
+                "headphones",
+                crate::huddles::label(live),
+                ladder,
+                theme,
+                open,
+            )
+            .live(is_live)
+            .busy(chat.opens_huddles_room())
         }))
         .children((!chat.leads_nowhere()).then(|| {
             let label = match direct {
                 true => words::CONVERSATION_DETAILS,
                 false => words::CHANNEL_DETAILS,
             };
-            button(DETAILS, label, ladder, theme, details)
+            design::header_action(DETAILS, "info", say!(details), ladder, theme, details)
+                .named(label.said())
+                .opened(chat.details.is_some())
         }));
     let header = design::section(theme).id("chat-room-header");
     let header = match drops_rooms {

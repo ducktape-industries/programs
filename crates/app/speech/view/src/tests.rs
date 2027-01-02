@@ -2214,7 +2214,12 @@ fn the_budget_sheet_fits_the_field_and_then_its_problem() {
         cx.simulate_touch(touch);
         cx.simulate_resize(390., 844.);
         cx.run_until_parked();
-        cx.simulate_click("voice-budget");
+        let budget = "voice-budget";
+        if !touch {
+            let style = cx.style(budget);
+            assert!(style.background.is_none() && style.border_color.is_none());
+        }
+        cx.simulate_click(budget);
         cx.run_until_parked();
         cx.assert_fitted_sheet("voice-budget-sheet");
         cx.simulate_input("voice-budget-amount", "ten");

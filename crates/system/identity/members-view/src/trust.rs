@@ -104,6 +104,13 @@ impl Members {
     }
 }
 
+/// The same moderation actions appear by the desktop title and in the phone body.
+#[derive(Clone, Copy)]
+pub(crate) enum Placement {
+    Title,
+    Body,
+}
+
 /// What the reader may do about them, all at once when all of it is known. They come after the
 /// buttons that stand from the start, so the head puts them where they move none of those.
 pub(crate) fn verbs(
@@ -111,6 +118,7 @@ pub(crate) fn verbs(
     row: &Known,
     ladder: &Ladder,
     theme: &Theme,
+    placement: Placement,
 ) -> Vec<AnyElement> {
     let name = row.called();
     let is_known = view.moderation.between.is_read() & !name.is_empty();
@@ -124,14 +132,27 @@ pub(crate) fn verbs(
     let mut offered = Vec::new();
     if let Some(link) = view.report_link(account) {
         let report = words::REPORT.said();
-        let report = design::open_button("members-report", report, link, ladder, theme);
-        offered.push(sized(report, ladder));
+        offered.push(match placement {
+            Placement::Body => design::open_button("members-report", report, link, ladder, theme)
+                .small()
+                .into_any_element(),
+            Placement::Title => {
+                design::open_header_action("members-report", "flag", report, link, ladder, theme)
+                    .into_any_element()
+            }
+        });
     }
     match view.moderation.between.blocked.ready() {
         Some(true) => {
             let unblock = acts(trust, move |trust, cx| trust.unblock(account, cx));
-            let button = design::button("members-unblock", words::UNBLOCK, ladder, theme, unblock);
-            offered.push(sized(button, ladder));
+            offered.push(verb(
+                "members-unblock",
+                "lock-open",
+                words::UNBLOCK.said(),
+                Kind::Outline,
+                (ladder, theme, placement),
+                unblock,
+            ));
         }
         Some(false) => {
             let about = Asking::Block(who.clone());
@@ -140,8 +161,7 @@ pub(crate) fn verbs(
                 words::BLOCK.said(),
                 about,
                 trust,
-                ladder,
-                theme,
+                (ladder, theme, placement),
             ));
         }
         None => {}
@@ -157,14 +177,19 @@ pub(crate) fn verbs(
                 words::SUSPEND.said(),
                 about,
                 trust,
-                ladder,
-                theme,
+                (ladder, theme, placement),
             ));
         }
         Standing::Suspended => {
             let resume = acts(trust, move |trust, cx| trust.resume(account, cx));
-            let button = design::button("members-resume", words::RESUME, ladder, theme, resume);
-            offered.push(sized(button, ladder));
+            offered.push(verb(
+                "members-resume",
+                "play",
+                words::RESUME.said(),
+                Kind::Outline,
+                (ladder, theme, placement),
+                resume,
+            ));
         }
         Standing::Revoked => {}
     }
@@ -184,30 +209,38 @@ fn asks(
     label: &'static str,
     asking: Asking,
     trust: &Entity<Trust>,
-    ladder: &Ladder,
-    theme: &Theme,
+    look: (&Ladder, &Theme, Placement),
 ) -> AnyElement {
-    let kind = match asking {
-        Asking::Suspend(_) => Kind::Danger,
-        _ => Kind::Outline,
+    let (kind, glyph) = match asking {
+        Asking::Suspend(_) => (Kind::Danger, "pause"),
+        _ => (Kind::Outline, "ban"),
     };
     let trust = trust.clone();
     let open = move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
         trust.update(cx, |trust, cx| trust.ask(asking.clone(), window, cx));
     };
-    sized(
-        design::button(id, label, ladder, theme, open).kind(kind),
-        ladder,
-    )
+    verb(id, glyph, label, kind, look, open)
 }
 
-fn sized<F>(button: design::Button<F>, ladder: &Ladder) -> AnyElement
+fn verb<F>(
+    id: &'static str,
+    glyph: &'static str,
+    label: &'static str,
+    kind: Kind,
+    (ladder, theme, placement): (&Ladder, &Theme, Placement),
+    click: F,
+) -> AnyElement
 where
     F: Fn(&ClickEvent, &mut Window, &mut App) + 'static,
 {
-    match ladder.touch {
-        true => button.small().into_any_element(),
-        false => button.into_any_element(),
+    match placement {
+        Placement::Body => design::button(id, label, ladder, theme, click)
+            .kind(kind)
+            .small()
+            .into_any_element(),
+        Placement::Title => design::header_action(id, glyph, label, ladder, theme, click)
+            .danger(kind == Kind::Danger)
+            .into_any_element(),
     }
 }
 

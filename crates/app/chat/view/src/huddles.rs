@@ -58,7 +58,7 @@ pub(crate) fn label(live: Option<On>) -> String {
 }
 
 /// The line under a room's name while a huddle is live in it.
-pub(crate) fn line(live: On) -> String {
+pub(crate) fn line(live: &On) -> String {
     match live.has_reader {
         true => words::in_this_huddle(live.joined.len()),
         false => words::huddle_live(live.joined.len()),

@@ -225,7 +225,7 @@ fn bio(row: &Row, ladder: &Ladder) -> Option<Stateful<Div>> {
 fn actions(view: &Members, row: &Row, ladder: &Ladder, theme: &Theme) -> Option<Div> {
     let dm = view.dm_link(row);
     let approvals = crate::ui::approvals_link(view, row);
-    let verbs = crate::trust::verbs(view, row, ladder, theme);
+    let verbs = crate::trust::verbs(view, row, ladder, theme, crate::trust::Placement::Body);
     if dm.is_none() && approvals.is_none() && verbs.is_empty() {
         return None;
     }

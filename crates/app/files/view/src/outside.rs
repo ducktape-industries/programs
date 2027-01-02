@@ -94,8 +94,7 @@ pub(crate) fn button(view: &Files, path: &str, cx: Cx, k: &Kit) -> Option<AnyEle
     let shows = cx.listener(|view: &mut Files, _: &ClickEvent, _, cx| {
         shareable_view::open(view, cx);
     });
-    let button =
-        design::button(BUTTON, ui::CALLED, &k.ladder, &k.theme, shows).kind(design::Kind::Outline);
+    let button = design::header_action(BUTTON, ui::GLYPH, ui::CALLED, &k.ladder, &k.theme, shows);
     Some(button.into_any_element())
 }
 
