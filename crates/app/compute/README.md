@@ -93,6 +93,7 @@ A computer takes runs once compute is put to work on it. An agent does that with
 | `pasta is not installed: …` | its person installs the package passt, or a Linux from 6.12 on; then `start_again` |
 | `… AppArmor here lets a program make namespaces only under a profile that allows it userns, so give … one` | its person gives the program it names a profile, as below; then `start_again` |
 | `pasta gives a run no network of its own: …`, with no word of AppArmor | its person installs a newer passt, or a Linux from 6.12 on; then `start_again` |
+| nothing: a run that downloads stands still, and `uses` shows its `cpus` at 0 each time you ask | on Linux, a pasta from before 23 November 2026 can lose a large download for good where the last number in `/proc/sys/net/ipv4/tcp_rmem` is over 16777216, as on recent kernels: its person installs a newer passt, which the next run there uses; `cancel` the run that stands and ask for it again |
 | `this kernel's Landlock is ABI …, below ABI 4 (Linux 6.7), …` or `this kernel offers no Landlock …` | a Linux from 6.7 on |
 | of builds: `this kernel's Landlock is ABI …, below ABI 6 (Linux 6.12), …` | its core is from before builds ran on such a Linux: bring the core up to date. Said of commands kept to a folder alone, it holds no build up |
 | `bwrap gives a run no /proc of its own: …`, with no word of AppArmor | the computer is a container that masks `/proc`: its person unmasks it, or picks another |
