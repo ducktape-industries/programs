@@ -4,6 +4,7 @@
 pub mod cards;
 pub mod devices;
 mod interface;
+mod limit;
 mod seen;
 #[cfg(test)]
 mod tests;
@@ -18,6 +19,7 @@ use cards::{Card, Shown};
 use crosspond_trait::Delivery;
 use devices::{Device, Retired};
 pub use interface::*;
+pub use limit::*;
 use notifications_trait::ToCarry;
 pub use push_role::{
     Address, Authority, CARRIED, End, Enrolled, EnrolledCard, Enrollment, Holder, Key, LEAST,
@@ -37,8 +39,6 @@ pub const BATCH_HEADER: &str = "push-batch";
 const MALFORMED: u16 = 400;
 const FOR_ANOTHER_RELAY_OR_FROM_NOBODY_NAMED: u16 = 421;
 
-const SENDER_QUERY: u8 = 1;
-const AUTHORITY_REPLY: u8 = 1;
 const ADDRESS: &str = "@ducktape-industries/task/12";
 
 /// What the relay asks a provider to wake a device for, since it cannot open the letter.
@@ -90,18 +90,6 @@ pub fn statement(program: &str, header: &Header) -> Vec<u8> {
     abi::view_sign::statement(program, PURPOSE, &abi::encode(header))
 }
 
-pub fn sender_query(link: Option<LinkId>) -> Vec<u8> {
-    [vec![SENDER_QUERY], abi::encode(&link)].concat()
-}
-
-pub fn sender_reply(reply: &[u8]) -> Option<Option<Authority>> {
-    let (tag, authority) = reply.split_first()?;
-    if *tag != AUTHORITY_REPLY {
-        return None;
-    }
-    abi::decode(authority).ok()
-}
-
 pub fn header_value(signed: &Signed) -> String {
     URL.encode(abi::encode(signed))
 }
@@ -115,7 +103,7 @@ pub fn read_header(value: &str) -> Option<Signed> {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, program::Described,
 )]
 #[tool_about(
-    "Gets this network's notices and calls to phones and browsers whose app is closed, and moves the cards people keep on their lock screen. Use it when someone asks why their phone stays quiet (## When a phone stays quiet) and to turn phone notices on: Routed answers null while this network wakes no phone, and SetRoute changes that (## Turn phone notices on). Nothing is sent to a person from here: which acts ring, and how to reach someone who is away, is attribution's. Neither the chain nor the relay that wakes the phone can read what a notice says."
+    "Gets this network's notices and calls to phones and browsers whose app is closed, and moves the cards people keep on their lock screen. Use it when someone asks why their phone stays quiet (## When a phone stays quiet) and to turn phone notices on: Routed answers null while this network wakes no phone, and SetRoute changes that (## Turn phone notices on). On the network whose relay others send through, sent says how many phone notifications each of them sent a day and SetLimit limits them (## Limit what linked networks send). Nothing is sent to a person from here: which acts ring, and how to reach someone who is away, is attribution's. Neither the chain nor the relay that wakes the phone can read what a notice says."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]
@@ -169,6 +157,13 @@ pub enum Op {
     RelaySaid { delivery: Delivery },
     #[tool_op(ends = at_once, description = "From this program itself alone, once it heard that link is open: ask the network RouteThrough named for its relay over it. Where no route waits for a link any more it asks nothing.", example = ask_over_example)]
     AskOver { link: LinkId },
+    #[tool_op(ends = at_once, description = "How many phone notifications a linked network may send a day through the relay this network runs: each of them with network null, or one that gets a number of its own, by its genesis id. a_day null takes the number away, so that one goes by what holds for all again. This network's own are not counted. Past it a network's notices and calls wake no phone until the next day begins in UTC, and are not sent later: its people still find them in the app. Silent ones count too, such as one that takes a notice down. By whom crosspond's Holder names, or the validators' vote. Read sent before you set it, and take a number far above what each sends on its busiest day: a limit is there to stop a flood, and no ordinary day should reach it. 0 is refused, since crosspond's Decide turns off a network's, and so is a network this one was never linked with.", example = set_limit_example)]
+    SetLimit {
+        a_day: Option<u64>,
+        network: Option<NetworkId>,
+    },
+    #[tool_op(ends = at_once, description = "From the relay this network runs alone, signed with its key: what it counted of each linked network's notices since the start of a day. The same told again adds nothing. Not for people or agents.", example = tally_example)]
+    Tally { of: Vec<Tallied> },
 }
 
 #[derive(
@@ -235,6 +230,15 @@ pub enum Query {
     #[ask(Reply::Received(Option<Received>))]
     #[tool_query(description = "To the sending computer alone: through which notice a device of the account's showed them last, and which one, so that an alert first gives the person a moment to see it there. Null where none did.", example = received_example)]
     Received { account: u64 },
+    #[ask(Reply::MaySend(Open<MaySend>))]
+    #[tool_query(description = "What a relay asks before each batch: the key that sends for a linked network, or for this one where link is null, as Sender answers it; the most notices that network may send a day, null for no limit; and what the relay told so far of day, a day of UTC counted from 1970, which is that of this network's newest block.", example = may_send_example)]
+    MaySend { link: Option<LinkId> },
+    #[ask(Reply::Limits(Open<Limits>))]
+    #[tool_query(description = "The most phone notifications a linked network may send a day through the relay this network runs, as SetLimit set it: for_all holds for each of them, null for no limit, but for those in of_one, by their genesis id, which have a number of their own.", example = limits_example)]
+    Limits,
+    #[ask(Reply::Sent(PageResponse<Open<SentBy>>))]
+    #[tool_query(description = "How many phone notifications each linked network sent through the relay this network runs, a page at a time: in total, and in days on each of the last 31 days it sent any, by the day's number in UTC counted from 1970, so that today is the newest block's time divided by 86400000. sent are those handed on to Apple, Google or a browser's service, silent ones such as one that takes a notice down among them; failed those of them that went nowhere though the phone was not gone, as with a token that opens for nobody or a service that refused; kept_back those past the limit, so more than 0 today says that it was reached. The relay tells every five minutes at most, and at once as a network reaches the limit. A network that never sent any is not in the list. To see whether one sends unusually many, compare today with its days before.", example = sent_example)]
+    Sent { page: PageRequest },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -254,6 +258,9 @@ pub enum Reply {
     Handed(Option<Open<Handed>>),
     ToCarry(ToCarry),
     Received(Option<Received>),
+    MaySend(Open<MaySend>),
+    Limits(Open<Limits>),
+    Sent(PageResponse<Open<SentBy>>),
 }
 
 fn route_through_example() -> Op {
@@ -275,6 +282,44 @@ fn relay_said_example() -> Op {
 
 fn ask_over_example() -> Op {
     Op::AskOver { link: 1 }
+}
+
+fn set_limit_example() -> Op {
+    Op::SetLimit {
+        a_day: Some(5_000),
+        network: None,
+    }
+}
+
+fn tally_example() -> Op {
+    Op::Tally {
+        of: vec![Tallied {
+            link: 1,
+            day: 20_820,
+            counted: Counted {
+                sent: 240,
+                failed: 3,
+                kept_back: 0,
+            },
+        }],
+    }
+}
+
+fn may_send_example() -> Query {
+    Query::MaySend { link: Some(1) }
+}
+
+fn limits_example() -> Query {
+    Query::Limits
+}
+
+fn sent_example() -> Query {
+    Query::Sent {
+        page: PageRequest {
+            after: None,
+            limit: Some(500),
+        },
+    }
 }
 
 fn route_asked_example() -> Query {

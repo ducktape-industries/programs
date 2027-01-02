@@ -255,28 +255,3 @@ fn a_route_set_before_relays_named_a_web_key_sends_nothing_and_gives_its_link_ba
     assert_eq!(ROUTE.get(&ctx).unwrap(), None);
     assert_eq!(ROUTED.get(&ctx).unwrap(), Some(here));
 }
-
-#[test]
-fn the_relay_asks_sender_and_reads_its_reply_in_push_contracts_bytes() {
-    for link in [Some(LINK), None] {
-        assert_eq!(
-            abi::encode(&Query::Sender { link }),
-            push_contract::sender_query(link)
-        );
-    }
-    let authority = Authority {
-        key: KEY,
-        path: Path::Local {
-            network: b"network".to_vec(),
-        },
-    };
-    let answered = abi::encode(&Reply::Authority(Some(authority.clone())));
-    assert_eq!(
-        push_contract::sender_reply(&answered),
-        Some(Some(authority))
-    );
-    let unregistered = abi::encode(&Reply::Authority(None));
-    assert_eq!(push_contract::sender_reply(&unregistered), Some(None));
-    let another_reply = abi::encode(&Reply::Routed(None));
-    assert_eq!(push_contract::sender_reply(&another_reply), None);
-}

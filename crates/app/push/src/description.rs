@@ -71,6 +71,25 @@ pub fn describe(op: &Op) -> Description {
             "Ask a linked workspace for its relay",
             vec![field("link", Value::count(*link))],
         ),
+        Op::SetLimit { a_day, network } => {
+            let title = match (a_day, network) {
+                (Some(_), None) => {
+                    "Limit the phone notifications each connected workspace may send"
+                }
+                (Some(_), Some(_)) => {
+                    "Limit the phone notifications one connected workspace may send"
+                }
+                (None, None) => "Take off the limit on connected workspaces' phone notifications",
+                (None, Some(_)) => "Hold one connected workspace to the limit all of them have",
+            };
+            let most = a_day.map(|most| field("a day", Value::count(most)));
+            let of = network.map(|network| field("network", Value::text(abi::hex(&network))));
+            (title, most.into_iter().chain(of).collect())
+        }
+        Op::Tally { of } => (
+            "Say how many phone notifications connected workspaces sent",
+            vec![field("workspaces", Value::count(of.len() as u64))],
+        ),
         Op::SendBatch { wakes, .. } => (
             "Hand the push relay a batch",
             vec![field("wakes", Value::count(wakes.len() as u64))],

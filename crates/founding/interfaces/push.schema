@@ -19,6 +19,28 @@
       }
     ],
     [
+      "([u8; 32], u64)",
+      {
+        "tuple": {
+          "elements": [
+            "[u8; 32]",
+            "u64"
+          ]
+        }
+      }
+    ],
+    [
+      "(u64, Counted)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "Counted"
+          ]
+        }
+      }
+    ],
+    [
       "Actor",
       {
         "enum": {
@@ -344,6 +366,32 @@
       }
     ],
     [
+      "BTreeMap<[u8; 32], u64>",
+      {
+        "sequence": {
+          "elements": "([u8; 32], u64)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "BTreeMap<u64, Counted>",
+      {
+        "sequence": {
+          "elements": "(u64, Counted)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "BlobId",
       {
         "enum": {
@@ -605,6 +653,29 @@
               ],
               [
                 "height",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Counted",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "sent",
+                "u64"
+              ],
+              [
+                "failed",
+                "u64"
+              ],
+              [
+                "kept_back",
                 "u64"
               ]
             ]
@@ -1045,6 +1116,52 @@
       }
     ],
     [
+      "Limits",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "for_all",
+                "Option<u64>"
+              ],
+              [
+                "of_one",
+                "BTreeMap<[u8; 32], u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "MaySend",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "sender",
+                "Option<Authority>"
+              ],
+              [
+                "a_day",
+                "Option<u64>"
+              ],
+              [
+                "day",
+                "u64"
+              ],
+              [
+                "counted",
+                "Counted"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "MessageId",
       {
         "struct": {
@@ -1332,6 +1449,16 @@
               "Op__AskOver"
             ],
             [
+              20,
+              "SetLimit",
+              "Op__SetLimit"
+            ],
+            [
+              21,
+              "Tally",
+              "Op__Tally"
+            ],
+            [
               255,
               "ByTrait",
               "TraitsByName"
@@ -1565,6 +1692,25 @@
       }
     ],
     [
+      "Op__SetLimit",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "a_day",
+                "Option<u64>"
+              ],
+              [
+                "network",
+                "Option<[u8; 32]>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__SetRoute",
       {
         "struct": {
@@ -1573,6 +1719,21 @@
               [
                 "route",
                 "Option<Routed>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Tally",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "of",
+                "Vec<Tallied>"
               ]
             ]
           }
@@ -1671,6 +1832,32 @@
     ],
     [
       "Open<Letter>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<Limits>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<MaySend>",
       {
         "sequence": {
           "elements": "u8",
@@ -1827,6 +2014,19 @@
     ],
     [
       "Open<Says>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Open<SentBy>",
       {
         "sequence": {
           "elements": "u8",
@@ -2529,6 +2729,29 @@
               [
                 "items",
                 "Vec<Open<Card>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Open<SentBy>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Open<SentBy>>"
               ],
               [
                 "next",
@@ -3681,6 +3904,21 @@
               15,
               "Received",
               "Query__Received"
+            ],
+            [
+              16,
+              "MaySend",
+              "Query__MaySend"
+            ],
+            [
+              17,
+              "Limits",
+              "Query__Limits"
+            ],
+            [
+              18,
+              "Sent",
+              "Query__Sent"
             ]
           ]
         }
@@ -3752,6 +3990,29 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Query__Limits",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Query__MaySend",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "Option<u64>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -3875,6 +4136,21 @@
               [
                 "link",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Sent",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -4191,6 +4467,29 @@
       }
     ],
     [
+      "Relayed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "total",
+                "Counted"
+              ],
+              [
+                "days",
+                "BTreeMap<u64, Counted>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply",
       {
         "enum": {
@@ -4260,6 +4559,21 @@
               13,
               "Received",
               "Reply__Received"
+            ],
+            [
+              14,
+              "MaySend",
+              "Reply__MaySend"
+            ],
+            [
+              15,
+              "Limits",
+              "Reply__Limits"
+            ],
+            [
+              16,
+              "Sent",
+              "Reply__Sent"
             ]
           ]
         }
@@ -4308,6 +4622,30 @@
           "fields": {
             "unnamed_fields": [
               "Option<Open<Handed>>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Limits",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Open<Limits>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__MaySend",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Open<MaySend>"
             ]
           }
         }
@@ -4392,6 +4730,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<[u8; 32]>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Sent",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Open<SentBy>>"
             ]
           }
         }
@@ -4787,6 +5137,37 @@
       }
     ],
     [
+      "SentBy",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "network",
+                "[u8; 32]"
+              ],
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "name",
+                "Option<String>"
+              ],
+              [
+                "total",
+                "Counted"
+              ],
+              [
+                "days",
+                "BTreeMap<u64, Counted>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Signed",
       {
         "struct": {
@@ -5066,6 +5447,41 @@
               [
                 "handed",
                 "Handed"
+              ],
+              [
+                "limit",
+                "u64"
+              ],
+              [
+                "limits/",
+                "u64"
+              ],
+              [
+                "sent/",
+                "Relayed"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Tallied",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "link",
+                "u64"
+              ],
+              [
+                "day",
+                "u64"
+              ],
+              [
+                "counted",
+                "Counted"
               ]
             ]
           }
@@ -5339,6 +5755,19 @@
       }
     ],
     [
+      "Vec<Open<SentBy>>",
+      {
+        "sequence": {
+          "elements": "Open<SentBy>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<PanelTongue>",
       {
         "sequence": {
@@ -5395,6 +5824,19 @@
       {
         "sequence": {
           "elements": "String",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Tallied>",
+      {
+        "sequence": {
+          "elements": "Tallied",
           "length_range": {
             "end": 4294967295,
             "start": 0

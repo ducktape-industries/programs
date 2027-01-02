@@ -31,7 +31,9 @@ Go down these in order. The first that answers as described is the reason.
 8. The route goes over a link and that network turned this one's phone notifications off: crosspond's
    `{"connection": {"network": "<their genesis id>"}}` lists `push` under `theirs` as declined, or not at all. Its relay
    then drops what this network sends, and nothing here says so: `handed` reads `over`. Only its people turn it on
-   again, and notices go at once from then on, without those of the time between.
+   again, and notices go at once from then on, without those of the time between. It may also have limited how many
+   a day it takes: past that no phone here rings until the next day begins in UTC, `handed` still reads `over`, and
+   only its people see it, as `## Limit what linked networks send` has it. Ask them.
 9. What happened doesn't ring at all, or they silenced it themselves, the whole app or one room: attribution's
    guide, `## Reach a person who is away`.
 
@@ -73,6 +75,35 @@ what waits for them (approvals' `Asked`), and point to that one.
    relay's address as its `base`.
 4. **See it.** `Waking` answers that key. People whose app is open are enrolled by it, so `Devices` begins to answer
    for them; have one lock their phone, mention them in a room, and ask whether it lit up.
+
+## Limit what linked networks send
+
+Only for the network whose relay the others use: here `routed` answers a route with `link` null. Its name stands behind
+every notification of theirs, and a linked network that goes wrong can send without end.
+
+1. **See who sends how many.** `{"sent": {"page": {"after": null, "limit": 500}}}` answers each of them with its `name`,
+   its `total` and, in `days`, what it sent on each of the last days it sent any. Today is the newest block's time
+   divided by 86400000. Many more than on its days before is what to look at first.
+2. **Limit them.** One number holds for all of them, and one that needs more than the others, or should get less,
+   has its own:
+
+   ```json
+   {"set_limit": {"a_day": 5000, "network": null}}
+   {"set_limit": {"a_day": 40000, "network": "<its genesis id>"}}
+   ```
+
+   `a_day` null takes either away, and `"limits"` answers what stands. Take a number far above the busiest day `sent`
+   shows: an ordinary day must never reach it. A network past it rings no phone, for a call neither, until the next
+   day begins in UTC. What it sent meanwhile is not sent later, its people find it in the app, and `kept_back` counts
+   it. Whom crosspond's `Holder` names sets it, else the validators' vote: ask them through approvals.
+3. **Stop one.** crosspond keeps who may do what here, so it is asked there, by whom `Holder` names or the vote:
+
+   ```json
+   {"decide": {"network": "<its genesis id>", "decision": {"stop_taking": {"role": "push"}}}}
+   ```
+
+   Its notifications end with its next batch, and `{"take": {"role": "push", "welcome": null}}` as the decision lets it
+   send again. Until then its people's phones stay quiet for everything, calls too.
 
 ## Links
 
@@ -129,11 +160,26 @@ notice travels through crosspond.
   registered under it stays unread, so the sender drops it when it next looks for a phone of that account, and it is
   woken again once its app enrolls it. The sender's batches count on from the ones it built for that route, because
   a relay sends no batch of a key whose number it took already.
-- `Sender` is what a relay asks for each batch, in the bytes `sender_query` and `sender_reply` hold. It names a linked
-  network's key only while crosspond lets that network use `push` here (`opened_by`), asked as the relay asks and kept
-  nowhere, so turning that off ends its notices with the next batch. The key itself stays with the link and counts
-  again once the network is let back in, since its push has no reason to send it twice. The relay answers a batch of a
-  network that none is named for with 421, or that network's sender would hand it again with no end.
+- `MaySend` is what a relay asks before each batch: the sender of a link, the limit, the day and what it told of that
+  day so far. It names a linked network's key only while crosspond lets that network use `push` here (`opened_by`),
+  asked as the relay asks and kept nowhere, so turning that off ends its notices with the next batch. The key itself
+  stays with the link and counts again once the network is let back in, since its push has no reason to send it twice.
+  The relay answers a batch of a network that none is named for with 421, or that network's sender would hand it again
+  with no end. `Sender` answers the key alone, for a relay from before there was a limit.
+- `SetLimit` keeps the number for all, `limit`, and one network's own, `limits/`, which goes before it. Who may set
+  them is who says what linked networks use here, since it is the same decision: crosspond's holder or the vote
+  (`lets::by_whoever_holds_links`). The relay reads what holds with each batch, lets so many wakes through that the
+  day's count does not pass it, and keeps the rest of the batch back. It takes such a batch like any other, or its
+  sender would hand it again for hours and ring all of it at midnight.
+- Only the relay knows how many went, since no notice travels over this chain. So it tells: `Tally` holds what it
+  counted of each network from the start of a day, and the same told again, or less of it, adds nothing. It is signed
+  with the relay's own key, which `routed` names and which holds no account, so it is let past the first line of
+  `execute` for this op alone, and only while the route is this network's own. That key can write these counts and
+  nothing else. What it told stands under the network, `sent/`, and not under the link, so linking anew starts no new
+  count. The newest 31 days it sent on are kept beside the total, and one before them, told late, counts no more:
+  nothing is left to say whether it was told before.
+- The day is that of this network's newest block, in UTC, and the relay counts by it. It starts a day from what it told
+  of it before, so one that starts again goes on counting, and lacks at most what it had not told yet.
 - A registration counts as active
   while its key holds, at the generation enrolled, and its sender is the route's.
 

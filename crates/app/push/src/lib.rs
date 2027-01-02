@@ -5,6 +5,7 @@ pub mod cards;
 mod description;
 pub mod devices;
 mod halo;
+mod limit;
 mod says;
 mod seen;
 mod send;
@@ -23,6 +24,7 @@ use program::requires::{Halo, OnAComputer, Requires, WorksFor};
 use program::tools::Tools;
 use program::{
     AccountNumber, Awaiting, Ctx, Error, ExecCtx, MessageId, Outcome, Program, QueryCtx,
+    unauthorized,
 };
 pub use push_contract::*;
 use store::{Item, Map};
@@ -85,6 +87,9 @@ impl Program for Push {
         seen::WAITED.table(),
         through::ASKED.table(),
         send::HANDED.table(),
+        limit::FOR_ALL.table(),
+        limit::OF_ONE.table(),
+        limit::SENT.table(),
     ];
 
     const IMPLEMENTS: Option<::program::implements::Implements> =
@@ -134,12 +139,21 @@ impl Program for Push {
             Query::Handed => Reply::Handed(send::HANDED.get(ctx)?.map(Open::from)),
             Query::ToCarry { after, limit } => Reply::ToCarry(says::to_carry(ctx, after, limit)?),
             Query::Received { account } => Reply::Received(says::received(ctx, account)?),
+            Query::MaySend { link } => Reply::MaySend(limit::may_send(ctx, link)?.into()),
+            Query::Limits => Reply::Limits(limit::limits(ctx)?.into()),
+            Query::Sent { page } => Reply::Sent(limit::sent(ctx, &page)?),
         })
     }
 }
 
 impl Awaiting for Push {
     async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
+        let op = match op {
+            Op::Tally { of } if limit::signed_by_this_networks_relay(&ctx)? => {
+                return limit::tally(&ctx, of);
+            }
+            op => op,
+        };
         halo_role::signed_by_an_account_or_node(&ctx)?;
         match op {
             Op::Delegated { key } => {
@@ -175,6 +189,10 @@ impl Awaiting for Push {
             Op::RouteThrough { network, key } => through::route_through(&ctx, network, key).await,
             Op::RelaySaid { delivery } => through::relay_said(&ctx, delivery).await,
             Op::AskOver { link } => through::ask_over(&ctx, link).await,
+            Op::SetLimit { a_day, network } => limit::set_limit(&ctx, a_day, network),
+            Op::Tally { .. } => Err(unauthorized(
+                "only the relay this network runs says what it counted, with the key Routed names",
+            )),
         }
     }
 }

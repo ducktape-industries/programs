@@ -12016,6 +12016,7 @@ dependencies = [
  "borsh",
  "conformance",
  "crosspond",
+ "crosspond-contract",
  "crosspond-rig",
  "crosspond-trait",
  "delivery",
