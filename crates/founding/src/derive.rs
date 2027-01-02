@@ -970,8 +970,8 @@ mod tests {
         );
 
         write(path, "crates/app/chat/contract", "chat-contract", "");
-        let speaks = links("chat-contract = { path = \"../chat/contract\" }");
-        let tested = format!("{speaks}[dev-dependencies]\n{chat}\n");
+        let speaks = links("chat-contract = { path = \"../contract\" }");
+        let tested = format!("{speaks}[dev-dependencies]\nchat = {{ path = \"..\" }}\n");
         write(path, "crates/app/chat/view", "chat-view", &tested);
         write(path, "crates/app/founding", "founding", &links(chat));
         let lent = links("chat = { path = \"../chat\", optional = true }");
