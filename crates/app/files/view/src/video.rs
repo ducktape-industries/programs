@@ -1,9 +1,12 @@
 //! What plays on a file's page. A video's screen is its first picture until a press plays it, a press
 //! again pauses or resumes it, and the host's refusal to play it closes it; a press on a refused video
-//! plays it again. A picture that moves plays by itself. Of both, how far they are is kept here.
+//! plays it again. On a phone what the page cannot play opens in the device's viewer: on the same press
+//! while it has shown no picture, on the next one after that. A picture that moves plays by itself. Of
+//! both, how far they are is kept here.
 use files_contract::BlobId;
-use view::design::{PlayAct, PlayTold, Played};
+use view::design::{self, PlayAct, PlayTold, Played};
 use view::file_preview::Shows;
+use view::methods::{FilePreview, PreviewFiles, SaveFile};
 use view::prelude::*;
 use view::wire::NodeKind;
 
@@ -12,6 +15,9 @@ use crate::Files;
 struct Watching {
     content: BlobId,
     played: Played,
+    /// The file, while the press that asked for it still stands on a phone: should it show no
+    /// picture, that press opens it in the device's viewer.
+    tap: Option<SaveFile>,
 }
 
 /// The video of a file's page, each by its content: the one playing and the one the host refused.
@@ -20,6 +26,10 @@ pub(crate) struct Video {
     pub(crate) is_drawn_here: bool,
     watching: Option<Watching>,
     refused: Option<(BlobId, String)>,
+    /// The video a phone's page could not play, which a press hands to the device's viewer.
+    for_viewer: Option<BlobId>,
+    /// The video the device's viewer was asked for and has not answered.
+    opening: Option<BlobId>,
     moving: Option<(BlobId, Played)>,
 }
 
@@ -29,9 +39,20 @@ impl Video {
         (watching.content == content).then_some(&watching.played)
     }
 
-    fn here(&mut self, content: BlobId) -> Option<&mut Played> {
+    fn here(&mut self, content: BlobId) -> Option<&mut Watching> {
         let watching = self.watching.as_mut()?;
-        (watching.content == content).then_some(&mut watching.played)
+        (watching.content == content).then_some(watching)
+    }
+
+    pub(crate) fn is_opening(&self, content: BlobId) -> bool {
+        self.opening == Some(content)
+    }
+
+    /// The person went on to something else, so what cannot play says why and opens nothing.
+    pub(crate) fn leave_tap(&mut self) {
+        if let Some(watching) = &mut self.watching {
+            watching.tap = None;
+        }
     }
 
     pub(crate) fn picture(&self, content: BlobId) -> Played {
@@ -45,15 +66,17 @@ impl Video {
         (*refused == content).then(|| sentence.clone())
     }
 
-    fn press(&mut self, content: BlobId) {
+    fn press(&mut self, content: BlobId, tap: Option<SaveFile>) {
         let _ = (self.refused).take_if(|(refused, _)| *refused == content);
-        if let Some(played) = self.here(content) {
-            played.does(PlayAct::PlayOrPause);
+        if let Some(watching) = self.here(content) {
+            watching.tap = None;
+            watching.played.does(PlayAct::PlayOrPause);
             return;
         }
         self.watching = Some(Watching {
             content,
             played: Played::asked_for(),
+            tap,
         });
     }
 
@@ -85,14 +108,51 @@ impl Files {
         .detach();
     }
 
-    pub(crate) fn press_video(&mut self, content: BlobId, cx: &mut Context<Self>) {
-        self.video.press(content);
+    pub(crate) fn press_video(&mut self, file: SaveFile, content: BlobId, cx: &mut Context<Self>) {
+        if cx.touch() && self.video.for_viewer == Some(content) {
+            self.open_in_viewer(file, content, cx);
+            return;
+        }
+        let tap = cx.touch().then_some(file);
+        self.video.press(content, tap);
+        cx.notify();
+    }
+
+    /// Hands a video to the device's viewer, which waits for the whole of it. A host that wants a
+    /// fresher press says so, and the next one on the video comes straight here.
+    fn open_in_viewer(&mut self, file: SaveFile, content: BlobId, cx: &mut Context<Self>) {
+        if self.video.is_opening(content) {
+            return;
+        }
+        let _ = (self.video.refused).take_if(|(refused, _)| *refused == content);
+        self.video.opening = Some(content);
+        let ask = cx
+            .host()
+            .ask::<FilePreview>(PreviewFiles::new(vec![file], 0));
+        cx.land(ask, move |view, opened, cx| {
+            let _ = (view.video.opening).take_if(|opening| *opening == content);
+            if let Err(refusal) = opened {
+                let why = match view::host::needs_press(&refusal) {
+                    true => say!(open_to_try_again).to_owned(),
+                    false => design::sentence(&refusal),
+                };
+                view.video.refused = Some((content, why));
+            }
+            cx.notify();
+        })
+        .detach();
         cx.notify();
     }
 
     pub(crate) fn play_video(&mut self, content: BlobId, act: PlayAct, cx: &mut Context<Self>) {
         let here = self.video.here(content);
-        if here.is_some_and(|played| played.does(act)) {
+        let told = here.is_some_and(|watching| {
+            if !matches!(act, PlayAct::Laid { .. }) {
+                watching.tap = None;
+            }
+            watching.played.does(act)
+        });
+        if told {
             cx.notify();
         }
     }
@@ -118,16 +178,39 @@ impl Files {
         }
     }
 
+    /// What the still or the player of a video says. A still speaks while nothing plays and not for
+    /// a video the device's viewer has; a player only while it is the one watched.
     pub(crate) fn video_state(
         &mut self,
         content: BlobId,
+        of_player: bool,
         state: &MediaState,
         cx: &mut Context<Self>,
     ) {
-        let here = self.video.here(content);
-        let told = here.map(|played| (played.told(state), played.moves()));
+        let is_watched = self.video.here(content).is_some();
+        if of_player != is_watched || (!of_player && self.video.for_viewer == Some(content)) {
+            return;
+        }
+        let mut here = self.video.here(content);
+        let told = (here.as_mut()).map(|watching| {
+            let told = watching.played.told(state);
+            (told, watching.played.moves())
+        });
+        let tap = match state.status {
+            MediaStatus::Starting => None,
+            _ => here.and_then(|watching| watching.tap.take()),
+        };
         if told.is_some_and(|(told, _)| told != PlayTold::Nothing) {
             cx.notify();
+        }
+        let cannot_play = matches!(state.status, MediaStatus::Unsupported | MediaStatus::Failed);
+        if cannot_play && cx.touch() {
+            self.video.for_viewer = Some(content);
+            if let Some(file) = tap {
+                self.video.end(content, None);
+                self.open_in_viewer(file, content, cx);
+                return;
+            }
         }
         let stands_at_its_end = told.is_some_and(|(_, moves)| moves);
         let refused = match &state.status {

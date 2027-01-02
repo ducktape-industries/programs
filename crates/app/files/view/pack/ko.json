@@ -547,9 +547,17 @@
     "Choose a record to see who changed which files and folders, and when.",
     "기록을 선택하면 누가 언제 어떤 파일이나 폴더를 바꿨는지 볼 수 있습니다."
   ],
+  "open_to_try_again": [
+    "Open to try again",
+    "열어서 다시 시도"
+  ],
   "opened_name": [
     "Opened {name}",
     "{name, particle, 을/를} 열었습니다"
+  ],
+  "opening": [
+    "Opening",
+    "여는 중"
   ],
   "opens_current_contents": [
     "Opens current contents, not a saved copy",

@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use files::DiffKind;
-use view::methods::{ClipboardWrite, Submit};
+use view::methods::{ClipboardWrite, FilePreview, Submit, refusal::NEEDS_GESTURE};
 use view::testing::sweep;
 
 use super::desktop::{answers_held_reads, holds_reads, page};
@@ -400,6 +400,81 @@ fn a_video_shows_its_first_picture() {
     tap(&mut cx, "files/place/shared");
     tap(&mut cx, "files/entry/clip.mov");
     assert!(cx.find("files-video-poster").is_some(), "{:?}", cx.texts());
+}
+
+fn a_clips_page(net: &Network) -> TestAppContext {
+    let clip = vec![put(net, "/shared/clip.mov", &NOT_TEXT)];
+    commit(net, net.me(), "A clip", clip);
+    let mut cx = phone(net);
+    tap(&mut cx, "files/place/shared");
+    tap(&mut cx, "files/entry/clip.mov");
+    cx
+}
+
+fn failed(cx: &mut TestAppContext, why: &str) {
+    let state = view::MediaState {
+        status: view::MediaStatus::Failed,
+        detail: why.into(),
+        ..Default::default()
+    };
+    cx.simulate_media_state("files-video", state);
+    cx.run_until_parked();
+}
+
+#[test]
+fn a_video_the_page_cannot_play_opens_in_the_phones_viewer_on_that_press() {
+    let net = seeded();
+    let mut cx = a_clips_page(&net);
+    cx.host().handle::<FilePreview>(|_| Ok(true));
+    tap(&mut cx, "files-video-screen");
+    failed(&mut cx, "The system can't play this video");
+    let asked = cx.host().requests::<FilePreview>();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].files[0].name, "clip.mov");
+    assert!(!cx.has_text("The system can't play this video"));
+    let still = view::MediaState {
+        status: view::MediaStatus::Unsupported,
+        ..Default::default()
+    };
+    cx.simulate_media_state("files-video-poster", still);
+    cx.run_until_parked();
+    assert!(!cx.has_text(say!(this_device_doesnt_play_videos)));
+    tap(&mut cx, "files-video-screen");
+    assert_eq!(cx.host().requests::<FilePreview>().len(), 2);
+    assert!(cx.find("files-video").is_none(), "no second try in place");
+}
+
+#[test]
+fn a_video_that_stops_on_a_phone_says_why_and_the_next_press_opens_the_viewer() {
+    let net = seeded();
+    let mut cx = a_clips_page(&net);
+    cx.host().handle::<FilePreview>(|_| Ok(true));
+    tap(&mut cx, "files-video-screen");
+    let live = view::MediaState {
+        status: view::MediaStatus::Live,
+        ..Default::default()
+    };
+    cx.simulate_media_state("files-video", live);
+    failed(&mut cx, "This file is incomplete");
+    assert!(cx.has_text("This file is incomplete"), "{:?}", cx.texts());
+    assert!(cx.host().requests::<FilePreview>().is_empty());
+    tap(&mut cx, "files-video-again");
+    assert_eq!(cx.host().requests::<FilePreview>().len(), 1);
+}
+
+#[test]
+fn a_viewer_that_wants_a_fresh_press_says_so_and_takes_the_next_one() {
+    let net = seeded();
+    let mut cx = a_clips_page(&net);
+    cx.host()
+        .refuse::<FilePreview>(NEEDS_GESTURE, "needs a press");
+    tap(&mut cx, "files-video-screen");
+    failed(&mut cx, "The system can't play this video");
+    assert!(cx.has_text(say!(open_to_try_again)), "{:?}", cx.texts());
+    cx.host().handle::<FilePreview>(|_| Ok(true));
+    tap(&mut cx, "files-video-again");
+    assert_eq!(cx.host().requests::<FilePreview>().len(), 2);
+    assert!(!cx.has_text(say!(open_to_try_again)), "{:?}", cx.texts());
 }
 
 #[test]

@@ -10,6 +10,7 @@ use super::*;
 use crate::code::Code;
 use crate::state::{Opened, name_of};
 use view::file_preview::Preview;
+use view::methods::SaveFile;
 
 const VIDEO_H: Pixels = px(240.);
 const COPIED_CODE: &str = "files-copy-code";
@@ -322,9 +323,21 @@ pub(super) fn video_screen(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyE
     if !view.video.is_drawn_here {
         return quiet(say!(this_device_doesnt_play_videos).to_owned());
     }
+    let handed = SaveFile {
+        name: name_of(&file.path).to_owned(),
+        blobs: blobs.clone(),
+    };
+    let opening = view.video.is_opening(content).then(|| {
+        let said = div().id("said").child(say!(opening));
+        div()
+            .id("files-video-opening")
+            .child(design::spinner_after(said, &theme))
+    });
     if let Some(sentence) = view.video.refusal(content) {
-        let again = cx
-            .listener(move |view: &mut Files, _: &ClickEvent, _, cx| view.press_video(content, cx));
+        let handed = handed.clone();
+        let again = cx.listener(move |view: &mut Files, _: &ClickEvent, _, cx| {
+            view.press_video(handed.clone(), content, cx)
+        });
         let play = design::button("files-video-again", say!(play), &k.ladder, &theme, again);
         return div()
             .flex()
@@ -332,6 +345,7 @@ pub(super) fn video_screen(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyE
             .gap(design::space::SM)
             .child(quiet(sentence))
             .child(div().flex().child(play.small()))
+            .children(opening)
             .into_any_element();
     }
     let (piece, played) = match view.video.watched(content) {
@@ -339,11 +353,13 @@ pub(super) fn video_screen(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyE
         None => ("files-video-poster", design::Played::standing()),
     };
     let stands = played.stands();
+    let of_player = view.video.watched(content).is_some();
     let heard = cx.listener(move |view: &mut Files, state: &MediaState, _, cx| {
-        view.video_state(content, state, cx)
+        view.video_state(content, of_player, state, cx)
     });
-    let press =
-        cx.listener(move |view: &mut Files, _: &ClickEvent, _, cx| view.press_video(content, cx));
+    let press = cx.listener(move |view: &mut Files, _: &ClickEvent, _, cx| {
+        view.press_video(handed.clone(), content, cx)
+    });
     let said = words::plays(name_of(&file.path), stands);
     let film = VideoFile {
         name: name_of(&file.path).to_owned(),
@@ -372,6 +388,7 @@ pub(super) fn video_screen(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyE
         .w_full()
         .child(screen)
         .children(line)
+        .children(opening)
         .into_any_element()
 }
 

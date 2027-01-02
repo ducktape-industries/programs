@@ -53,6 +53,8 @@ pub(crate) fn render(view: &Files, cx: Cx, k: &Kit) -> AnyElement {
         .then(|| cx.listener(|view: &mut Files, _: &BackEvent, _, cx| view.back(cx)));
     div()
         .id("files")
+        .role(Role::Group)
+        .aria_label(say!(files))
         .relative()
         .size_full()
         .flex()
@@ -60,6 +62,10 @@ pub(crate) fn render(view: &Files, cx: Cx, k: &Kit) -> AnyElement {
         .bg(k.theme.background)
         .text_color(k.theme.foreground)
         .text_type(k.ladder.body)
+        .on_mouse_down(
+            MouseButton::Left,
+            cx.listener(|view: &mut Files, _: &MouseDownEvent, _, _| view.video.leave_tap()),
+        )
         .child(page)
         .children(super::coming(view, k))
         .children(sheet)

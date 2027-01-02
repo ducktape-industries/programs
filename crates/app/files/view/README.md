@@ -162,6 +162,15 @@ line that hangs from them and takes no room (`ui/file.rs`, `how_far`). `Video` k
 a file that is written again begins anew. A video at its end stays there, held, to be taken back; an app that tells
 no length shows no line, and there the video goes back to its first picture.
 
+## A phone plays elsewhere what its page cannot
+
+An app that draws video may not play this file. On a phone `Video` keeps the tap until the player's first state after
+`Starting`, another press or a press elsewhere on the page. If the player answers `Failed` or `Unsupported` while the
+tap stands, that tap opens the device's viewer (`file.preview`) and no error is shown first. If the app wants a
+fresher press, or the video stopped after it showed a picture, the next press on it opens the viewer. A desktop has no
+viewer to hand to: it says why and offers Play again. A still speaks for a video only while nothing plays and the
+viewer does not have it.
+
 ## The page left stays until the folder gone to is read
 
 Opening a folder takes nothing off the screen before there is something to put there: its path, its
