@@ -12,8 +12,11 @@ use view::{Div, Rems, Stateful};
 
 use crate::{Route, Time, Triggers};
 
-const LIST_W: Rems = design::widths::SIDE;
-const DETAIL_KEEPS: Rems = design::rem(280.);
+const LIST_KEEPS: Rems = design::rem(422.);
+const DETAIL_LEAST: Rems = design::rem(340.);
+const DETAIL_WANTS: Rems = design::rem(492.);
+const WIDE: Rems = design::rem(680.);
+const CHECKED: Rems = design::rem(860.);
 /// How wide the open page's words and controls run.
 const COLUMN: Rems = design::rem(560.);
 
@@ -27,25 +30,37 @@ struct Look<'a> {
 }
 
 pub(crate) fn render(
-    view: &Triggers,
+    view: &mut Triggers,
     window: &mut Window,
     cx: &mut Context<Triggers>,
 ) -> Stateful<Div> {
     let theme = *cx.global::<Theme>();
     let ladder = &window.ladder();
-    let one = cx.rem_size();
-    let has_room = cx.measure(move |size| {
-        let (keeps, side) = (LIST_W.to_pixels(one), DETAIL_KEEPS.to_pixels(one));
-        design::docks(size.width.into(), keeps.into(), side.into())
-    });
+    let rem = cx.rem_size();
+    let pane = design::SidePane::after(
+        DETAIL_LEAST.to_pixels(rem).into(),
+        LIST_KEEPS.to_pixels(rem).into(),
+    )
+    .wants(DETAIL_WANTS.to_pixels(rem).into());
+    let width = cx.measure(|size| size.width);
+    let has_detail = view.route != Route::List;
+    let docked = has_detail & !ladder.touch & pane.docks(width);
+    let columns = match (ladder.touch, docked) {
+        (true, _) => list::Columns::Phone,
+        (_, true) => list::Columns::Compact,
+        _ if width >= CHECKED.to_pixels(rem) => list::Columns::Checked,
+        _ if width >= WIDE.to_pixels(rem) => list::Columns::Wide,
+        _ => list::Columns::Compact,
+    };
     let look = Look {
         ladder,
         theme: &theme,
-        alone: ladder.touch | !has_room,
+        alone: !docked,
     };
-    let body = match look.alone {
-        true => page_alone(view, look, cx),
-        false => beside_the_list(view, look, cx),
+    view.note_checked(!has_detail & columns.has_checked());
+    let body = match docked {
+        true => beside_the_list(view, pane, columns, look, cx),
+        false => page_alone(view, columns, look, cx),
     };
     let nowhere = (!look.alone).then(|| led_nowhere(view, look, cx)).flatten();
     let pops = view.visits.pops(view.route.depth());
@@ -72,23 +87,71 @@ fn led_nowhere(view: &Triggers, look: Look, cx: &Context<Triggers>) -> Option<Di
         .led_nowhere(|view| &mut view.visits, ladder, theme, cx)
 }
 
-fn beside_the_list(view: &Triggers, look: Look, cx: &mut Context<Triggers>) -> AnyElement {
-    let opened = match (view.route, list::has_none(view)) {
-        (Route::List, true) => list::none(look),
-        (Route::List, false) => empty(
-            "triggers-pick",
-            say!(pick_trigger),
-            say!(how_it_stands_shows_here),
-            look,
-        ),
-        _ => opened(view, look, cx),
-    };
+fn beside_the_list(
+    view: &Triggers,
+    pane: design::SidePane,
+    columns: list::Columns,
+    look: Look,
+    cx: &mut Context<Triggers>,
+) -> AnyElement {
+    let list = list::shown(view, columns, look, cx);
+    let list = pane.rest(div().h_full().child(list));
+    let header = breadcrumb(view, look, cx);
+    let opened = opened(view, look, cx);
+    let side = div()
+        .h_full()
+        .flex()
+        .flex_col()
+        .border_l_1()
+        .border_color(look.theme.border)
+        .child(header)
+        .child(detail("triggers-detail", view, opened).min_h_0());
     div()
         .size_full()
         .flex()
-        .child(list::beside(view, look, cx))
-        .child(detail("triggers-detail", view, opened).h_full().min_w_0())
+        .child(list)
+        .child(pane.pane(side))
         .into_any_element()
+}
+
+fn breadcrumb(view: &Triggers, look: Look, cx: &mut Context<Triggers>) -> Div {
+    let (ladder, theme) = (look.ladder, look.theme);
+    let group = view
+        .open
+        .card()
+        .ready()
+        .and_then(Option::as_ref)
+        .and_then(|card| card.filed.0.as_ref())
+        .and_then(|filed| filed.group.as_deref());
+    let number = view
+        .route
+        .trigger()
+        .map(|id| say!(trigger_number, id))
+        .unwrap_or_default();
+    let title = match group {
+        Some(group) => format!("{group} / {number}"),
+        None => number,
+    };
+    let close = parts::pressed(cx, |view, cx| view.go(Route::List, cx));
+    let close = design::icon_button(
+        "triggers-close",
+        design::icon("panel-right-close", ladder.icon),
+        say!(close_detail),
+        ladder,
+        theme,
+        close,
+    );
+    div()
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_between()
+        .px(design::space::BLOCK)
+        .py(design::space::XS)
+        .border_b_1()
+        .border_color(theme.border)
+        .child(design::quiet(title, theme).min_w_0().truncate())
+        .child(close)
 }
 
 /// Where the open page stands. A conversation scrolls by itself.
@@ -100,32 +163,42 @@ fn detail(id: &'static str, view: &Triggers, opened: AnyElement) -> Stateful<Div
     }
 }
 
-fn page_alone(view: &Triggers, look: Look, cx: &mut Context<Triggers>) -> AnyElement {
+fn page_alone(
+    view: &Triggers,
+    columns: list::Columns,
+    look: Look,
+    cx: &mut Context<Triggers>,
+) -> AnyElement {
     let depth = view.route.depth();
     let back = cx.listener(|view: &mut Triggers, _: &ClickEvent, _, cx| view.step_back(cx));
     let under = cx.listener(|view: &mut Triggers, _: &ClickEvent, _, cx| view.step_under(cx));
     let nav = match (view.route, view.visits.landed_on(depth)) {
         (Route::List, _) => design::Nav::Child,
-        (_, false) => design::Nav::back(depth, back),
+        (route, false) => design::Nav::back_to(depth, title(route.under()), back),
         (route, true) => design::Nav::landed(depth, back, title(route.under()), under),
     };
     let body = match view.route {
-        Route::List => list::alone(view, look, cx),
-        _ => opened(view, look, cx),
+        Route::List => list::shown(view, columns, look, cx),
+        _ => {
+            let opened = opened(view, look, cx);
+            detail("triggers-page-body", view, opened)
+                .min_h_0()
+                .into_any_element()
+        }
     };
     let (ladder, theme) = (look.ladder, look.theme);
     design::page("triggers-page", title(view.route), nav, ladder, theme)
         .over_content(led_nowhere(view, look, cx))
-        .child(detail("triggers-page-body", view, body).min_h_0())
+        .child(div().flex_1().min_h_0().flex().flex_col().child(body))
         .into_any_element()
 }
 
-fn title(route: Route) -> &'static str {
+fn title(route: Route) -> String {
     match route {
-        Route::List => say!(triggers),
-        Route::Trigger(_) => say!(trigger),
-        Route::Firing(_) => say!(time_it_was_met),
-        Route::Talk(_) => say!(conversation),
+        Route::List => say!(triggers).to_owned(),
+        Route::Trigger(id) => say!(trigger_number, id),
+        Route::Firing((_, n)) => say!(alert_number, n),
+        Route::Talk(_) => say!(conversation).to_owned(),
     }
 }
 

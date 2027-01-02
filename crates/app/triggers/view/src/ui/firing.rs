@@ -5,7 +5,7 @@ use view::design::{self, Kind};
 use view::prelude::*;
 
 use super::Look;
-use super::parts::{Listed, Piece, Row, column, facts_to_come, head, ink, pressed, up, verbs};
+use super::parts::{Listed, Row, column, facts_to_come, head, ink, pressed, up, verbs};
 use crate::words::{self, Figures};
 use crate::{Route, Triggers};
 
@@ -31,12 +31,22 @@ pub(super) fn page(
         talk,
     );
     let of = &trigger.terms.words;
+    let first = firing.since;
+    let first = cx
+        .timed(move |now| design::moment(first, now))
+        .unwrap_or_default();
     column(look)
         .children(up(of, look, cx))
         .when(look.alone, |page| {
             page.child(design::quiet(of.clone(), look.theme))
         })
         .child(title.text_color(ink(stood.tone, look.theme)))
+        .child(design::fact(
+            say!(first_high_reading),
+            first,
+            look.ladder,
+            look.theme,
+        ))
         .child(head("trigger-crossed", say!(what_crossed), look))
         .child(crossed(view, trigger, look, cx))
         .child(head("trigger-found", say!(what_it_was), look))
@@ -45,14 +55,14 @@ pub(super) fn page(
         .into_any_element()
 }
 
-fn crossed(
+pub(super) fn crossed(
     view: &Triggers,
     trigger: &Trigger,
     look: Look,
     cx: &mut Context<Triggers>,
 ) -> AnyElement {
     if !view.open.knows_its_figures() {
-        return facts_to_come(design::placeholder::ROWS, look);
+        return facts_to_come("trigger-crossed-reading", design::placeholder::ROWS, look);
     }
     let list = Listed {
         id: "trigger-crossed-rows",
@@ -67,9 +77,7 @@ fn crossed(
     let rows = |crossings: &[Crossing], cx: &mut Context<Triggers>| {
         let (over, back): (Vec<_>, Vec<_>) = crossings.iter().partition(|one| one.back.is_none());
         let crossings = over.into_iter().chain(back);
-        crossings
-            .map(|one| Piece::Row(thing(view, trigger, one, cx)))
-            .collect()
+        crossings.map(|one| thing(view, trigger, one, cx)).collect()
     };
     list.drawn(held, &view.open.crossed, rows, look, cx)
 }
@@ -84,15 +92,25 @@ fn thing(
     let of = first.and_then(|part| view.open.figure(&part.figure));
     let of = of.map(|figure| &figure.of);
     let stood = Figures(&view.open).stood(&trigger.terms, crossing);
-    let back = crossing.back.and_then(|back| {
-        let back = cx.timed(move |now| words::back_since(back, now));
-        back.map(words::quiet)
-    });
+    let since = crossing.since;
+    let since = cx.timed(move |now| say!(crossing_since, since = design::moment(since, now)));
+    let back = match crossing.back {
+        Some(back) => cx
+            .timed(move |now| words::back_since(back, now))
+            .map(words::quiet),
+        None => Some(words::quiet(words::not_back_yet(
+            &view.open, trigger, crossing,
+        ))),
+    };
     Row {
         id: format!("crossed-{}", crossing.thing),
         title: words::thing(of, &crossing.thing, |account| view.named(account)),
-        about: stood.into_iter().map(words::plain).chain(back).collect(),
-        is_open: false,
+        about: since
+            .map(words::quiet)
+            .into_iter()
+            .chain(stood.into_iter().map(words::plain))
+            .chain(back)
+            .collect(),
         address: None,
         press: None,
     }
@@ -107,7 +125,7 @@ fn found(
     let part = div().flex().flex_col().gap(design::space::XS);
     let Some(found) = &firing.found else {
         let who = view.holder(firing);
-        return part.child(design::quiet(say!(who_writes_it_down, who), look.theme));
+        return part.child(design::quiet(say!(no_finding_yet, who), look.theme));
     };
     let (who, time) = (view.named(found.at.by), found.at.time);
     let by = cx.timed(move |now| words::written_by(&who, time, now));

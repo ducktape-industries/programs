@@ -34,17 +34,17 @@ pub(super) fn column(look: Look) -> Div {
     }
 }
 
-pub(super) fn to_come(look: Look<'_>) -> design::Coming<'_> {
-    design::coming("triggers-reading", say!(reading), look.ladder, look.theme)
+pub(super) fn to_come<'a>(id: &'static str, look: Look<'a>) -> design::Coming<'a> {
+    design::coming(id, say!(reading), look.ladder, look.theme)
 }
 
-pub(super) fn facts_to_come(count: usize, look: Look) -> AnyElement {
-    let shapes = to_come(look).inset().facts(count);
+pub(super) fn facts_to_come(id: &'static str, count: usize, look: Look) -> AnyElement {
+    let shapes = to_come(id, look).inset().facts(count);
     shapes.build().into_any_element()
 }
 
 pub(super) fn page_to_come(look: Look) -> AnyElement {
-    let shapes = to_come(look)
+    let shapes = to_come("triggers-page-reading", look)
         .inset()
         .head(design::Lead::Nothing)
         .facts(design::placeholder::ROWS);
@@ -105,15 +105,8 @@ pub(super) struct Row {
     pub(super) id: String,
     pub(super) title: String,
     pub(super) about: Vec<Said>,
-    pub(super) is_open: bool,
     pub(super) address: Option<String>,
     pub(super) press: Option<Press>,
-}
-
-/// What a list is made of, from top to bottom: a row, and what stands between two and is not walked.
-pub(super) enum Piece<R = Row> {
-    Row(R),
-    Between(AnyElement),
 }
 
 /// A list that is read a page at a time: what it is called, where it is held, and what it says where
@@ -132,13 +125,14 @@ impl<T: PartialEq + Clone + 'static> Listed<T> {
         self,
         held: Option<&Paged<T, Triggers>>,
         stand: &Stand,
-        pieces: impl FnOnce(&[T], &mut Context<Triggers>) -> Vec<Piece>,
+        rows: impl FnOnce(&[T], &mut Context<Triggers>) -> Vec<Row>,
         look: Look,
         cx: &mut Context<Triggers>,
     ) -> AnyElement {
         let list_held = self.held;
         let coming = || {
-            let rows = to_come(look).rows(design::Lead::Nothing, design::placeholder::ROWS);
+            let rows =
+                to_come(self.id, look).rows(design::Lead::Nothing, design::placeholder::ROWS);
             rows.build().into_any_element()
         };
         let Some(held) = held else {
@@ -157,7 +151,7 @@ impl<T: PartialEq + Clone + 'static> Listed<T> {
         if held.is_loading() {
             return coming();
         }
-        let pieces = pieces(held.rows(), cx);
+        let rows = rows(held.rows(), cx);
         let more = pressed(cx, move |view, cx| {
             if let Some(list) = list_held(view) {
                 list.more(cx);
@@ -168,17 +162,16 @@ impl<T: PartialEq + Clone + 'static> Listed<T> {
         div()
             .flex()
             .flex_col()
-            .child(self.walked(stand, pieces, held.goes_on(), look, cx))
+            .child(self.walked(stand, rows, held.goes_on(), look, cx))
             .children(more)
             .into_any_element()
     }
 
-    /// The rows, walked by the arrow keys from where the list stands. Where heads part them, no line
-    /// does.
+    /// The rows, walked by the arrow keys from where the list stands.
     fn walked(
         &self,
         stand: &Stand,
-        pieces: Vec<Piece>,
+        rows: Vec<Row>,
         goes_on: bool,
         look: Look,
         cx: &mut Context<Triggers>,
@@ -189,19 +182,9 @@ impl<T: PartialEq + Clone + 'static> Listed<T> {
             *stands(view) = stand;
             cx.notify();
         });
-        let is_parted = pieces
-            .iter()
-            .any(|piece| matches!(piece, Piece::Between(_)));
         let mut held = Vec::new();
         let mut drawn = Vec::new();
-        for piece in pieces {
-            let row = match piece {
-                Piece::Row(row) => row,
-                Piece::Between(element) => {
-                    drawn.push(Piece::Between(element));
-                    continue;
-                }
-            };
+        for row in rows {
             let title = div()
                 .text_type(ladder.body)
                 .text_color(theme.foreground)
@@ -219,29 +202,21 @@ impl<T: PartialEq + Clone + 'static> Listed<T> {
             let heard = design::heard(std::iter::once(row.title).chain(heard));
             let element = design::row(SharedString::from(row.id.clone()), ladder, theme)
                 .when(!row.about.is_empty(), |row| row.min_h(ladder.row_tall))
-                .when(is_parted, |row| row.border_b_0())
                 .aria_label(heard)
                 .when_some(row.address, |element, address| element.resource(address))
-                .when(row.is_open, |element| element.bg(theme.sidebar_raised))
                 .child(words);
             let presses = Presses::of(row.id);
             held.push(match row.press {
                 Some(press) => presses.press(press),
                 None => presses.idle(),
             });
-            drawn.push(Piece::Row((element, row.is_open)));
+            drawn.push(element);
         }
         let list = design::options(self.id, self.named, stand, held, moved);
         let (list, made) = design::partly(list, goes_on);
-        let mut rows = 0;
-        let drawn = drawn.into_iter().map(|piece| match piece {
-            Piece::Between(element) => element,
-            Piece::Row((element, is_open)) => {
-                let at = rows;
-                rows += 1;
-                let element = element.when(made.is_lit(at), |element| element.bg(theme.hover));
-                made.option(at, element, is_open).into_any_element()
-            }
+        let drawn = drawn.into_iter().enumerate().map(|(at, element)| {
+            let element = element.when(made.is_lit(at), |element| element.bg(theme.hover));
+            made.option(at, element, false)
         });
         list.flex().flex_col().children(drawn)
     }

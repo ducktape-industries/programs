@@ -4,6 +4,7 @@
 extern crate view as _;
 
 mod amount;
+mod listing;
 mod open;
 #[cfg(test)]
 mod tests;
@@ -15,10 +16,7 @@ use std::future::Future;
 use ownership_role::ask::GroupWith;
 use ownership_role::{WhichGroup, lists_any};
 use serde::{Deserialize, Serialize};
-use triggers_contract::{
-    Card, Firing, PROGRAM, PageRequest, TriggerId, ask, firing_named, firing_step,
-};
-use view::Paged;
+use triggers_contract::{Firing, PROGRAM, TriggerId, firing_named, firing_step};
 use view::accounts::Accounts;
 use view::methods::ChainHeads;
 use view::prelude::*;
@@ -117,10 +115,9 @@ pub struct Triggers {
     /// The id triggers runs under on this network, which its links and conversations are named by.
     #[serde(skip)]
     runs_as: String,
+    arrangement: listing::Arrangement,
     #[serde(skip)]
-    triggers: Option<Paged<Card, Triggers>>,
-    #[serde(skip)]
-    stand: design::Stand,
+    list: listing::Listing,
     #[serde(skip)]
     open: Open,
     /// Whether the reader is one of those who own this network.
@@ -150,7 +147,8 @@ impl View for Triggers {
     const MIN_WINDOW_WIDTH: view::Rems = view::design::rem(320.);
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
-        self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
+        self.accounts =
+            Accounts::follow_then(cx, |view| &mut view.accounts, Self::list_accounts_changed);
         view::Visits::follow_links(cx, |view| &mut view.visits, route_of, Self::go);
         self.visits = view::Visits::follow(
             cx,
@@ -176,7 +174,7 @@ impl View for Triggers {
         .detach();
         cx.observe_self(|view, _, cx| view.read_whether_it_owns(cx))
             .detach();
-        self.triggers = Some(Self::every_trigger(cx));
+        self.follows_list(cx);
         self.read_open(cx);
     }
 }
@@ -184,22 +182,6 @@ impl View for Triggers {
 export_view!(Triggers);
 
 impl Triggers {
-    fn every_trigger(cx: &mut Context<Self>) -> Paged<Card, Triggers> {
-        Paged::new(
-            |reading, after| {
-                let page = PageRequest::resume(after, PAGE);
-                let triggers = reading.host().query(ask::Triggers { page });
-                async move {
-                    let triggers = triggers.await?;
-                    let read = triggers.items.iter().filter_map(|card| card.read());
-                    Ok((read.collect(), triggers.next))
-                }
-            },
-            |view: &mut Self| view.triggers.as_mut(),
-            cx,
-        )
-    }
-
     fn read_whether_it_owns(&mut self, cx: &mut Context<Self>) {
         if let Some(account) = self.account {
             let owns = GroupWith::listing(WhichGroup::Owners, account);
@@ -230,9 +212,6 @@ impl Triggers {
     }
 
     pub(crate) fn go(&mut self, route: Route, cx: &mut Context<Self>) {
-        if let Some(trigger) = route.trigger() {
-            self.stand = self.stand.goes_to(trigger.to_string(), self.stand.at());
-        }
         if route.trigger() != self.route.trigger() {
             self.open = Open::default();
         }

@@ -76,19 +76,6 @@ pub(crate) fn question(question: Question) -> String {
     say!(question_of_a_layer, layer, asks)
 }
 
-/// What is said where no trigger that watches answers a question: whether one that is met does, or why
-/// none can.
-pub(crate) fn nobody_asks(question: Question, is_met: bool) -> &'static str {
-    match question {
-        _ if is_met => say!(it_is_met_above),
-        Question {
-            layer: Layer::App,
-            asks: Asks::Room,
-        } => say!(a_devices_room_stays_on_it),
-        _ => say!(no_trigger_watches_this),
-    }
-}
-
 /// The time a trigger is met now.
 fn met(card: &Card) -> Option<&Firing> {
     card.last.as_ref().filter(|last| last.over.is_none())
@@ -105,8 +92,7 @@ pub(crate) fn stands(card: &Card, holder: &str, ender: &str, now: u64) -> Said {
         return met_since(met.since, holder, now);
     }
     if card.silent.is_some() {
-        let since = design::moment(trigger.judged, now);
-        return bad(say!(not_judged_since, since));
+        return bad(say!(not_checking).to_owned());
     }
     let is_new = !was_judged(trigger);
     match &card.last {
@@ -119,11 +105,6 @@ pub(crate) fn stands(card: &Card, holder: &str, ender: &str, now: u64) -> Said {
     }
 }
 
-/// Whether a trigger that stands only watches, as its place in a list says by itself.
-pub(crate) fn only_watches(card: &Card) -> bool {
-    card.last.is_none() && card.silent.is_none() && was_judged(&card.trigger)
-}
-
 fn was_judged(trigger: &Trigger) -> bool {
     trigger.judged > trigger.set.time
 }
@@ -131,10 +112,16 @@ fn was_judged(trigger: &Trigger) -> bool {
 /// When a trigger that stands was judged last, where how it stands does not say so already.
 pub(crate) fn judged(card: &Card, now: u64) -> Option<String> {
     let trigger = &card.trigger;
-    let is_said = card.silent.is_some() && met(card).is_none();
-    let stands = trigger.ended.is_none() && !is_said;
-    let is_judged = stands && was_judged(trigger);
-    is_judged.then(|| say!(judged_last, when = design::moment(trigger.judged, now)))
+    if trigger.ended.is_some() {
+        return None;
+    }
+    if was_judged(trigger) {
+        return Some(say!(
+            judged_last,
+            when = design::moment(trigger.judged, now)
+        ));
+    }
+    card.silent.as_ref().map(|_| say!(never_checked).to_owned())
 }
 
 fn met_since(since: u64, holder: &str, now: u64) -> Said {
@@ -189,7 +176,7 @@ impl Figures<'_> {
         figure.map_or_else(|| say!(figure_of_id, id), |figure| title(figure).to_owned())
     }
 
-    fn unit(&self, id: &str) -> Unit {
+    pub(crate) fn unit(&self, id: &str) -> Unit {
         let figure = self.0.figure(id);
         figure.map_or(Unit::Count, |figure| figure.unit)
     }
@@ -218,18 +205,8 @@ impl Figures<'_> {
         }
     }
 
-    /// What the value is held against.
-    pub(crate) fn limit(&self, part: &Part) -> String {
-        let than = match part.is.than() {
-            Than::Number(number) => amount(self.unit(&part.figure), *number),
-            Than::WeekBefore(millionths) => {
-                say!(share_of_a_week_before, share = share(*millionths))
-            }
-            Than::ShareOf { figure, millionths } => {
-                let whole = self.called(figure);
-                say!(share_of_another, share = share(*millionths), whole)
-            }
-        };
+    fn limit(&self, part: &Part) -> String {
+        let than = than(part, |id| self.0.figure(id), |id| self.called(id));
         match part.is {
             Is::Over(_) => say!(over_so_much, than),
             Is::Under(_) => say!(under_so_much, than),
@@ -267,6 +244,53 @@ impl Figures<'_> {
         }
         said
     }
+}
+
+fn than<'a>(
+    part: &Part,
+    figure: impl Fn(&str) -> Option<&'a Figure>,
+    called: impl Fn(&str) -> String,
+) -> String {
+    match part.is.than() {
+        Than::Number(number) => amount(
+            figure(&part.figure).map_or(Unit::Count, |figure| figure.unit),
+            *number,
+        ),
+        Than::WeekBefore(millionths) => say!(share_of_a_week_before, share = share(*millionths)),
+        Than::ShareOf { figure, millionths } => {
+            let whole = called(figure);
+            say!(share_of_another, share = share(*millionths), whole)
+        }
+    }
+}
+
+pub(crate) fn test<'a>(
+    part: &Part,
+    full: bool,
+    figure: impl Fn(&str) -> Option<&'a Figure>,
+) -> (String, String) {
+    let called = |id: &str| {
+        if let Some(figure) = figure(id).filter(|_| id.bytes().all(|byte| byte.is_ascii_digit())) {
+            return title(figure).to_owned();
+        }
+        match full {
+            true => id,
+            false => id.rsplit_once(':').map_or(id, |(_, name)| name),
+        }
+        .to_owned()
+    };
+    let name = called(&part.figure);
+    let span = match part.span {
+        Span::Reading => "",
+        Span::Hour => " [1h]",
+        Span::Day => " [1d]",
+    };
+    let sign = match part.is {
+        Is::Over(_) => ">",
+        Is::Under(_) => "<",
+    };
+    let than = than(part, &figure, called);
+    (format!("{name}{span}"), format!("{sign} {than}"))
 }
 
 /// A thing as its reader knows it. An account goes by its name, which `named` answers.
@@ -307,19 +331,26 @@ pub(crate) fn about(of: Option<&Of>, things: &[String], except: &[String]) -> Op
     })
 }
 
-/// Whom it wakes, the first who can act then.
-pub(crate) fn wakes(names: &[String]) -> String {
-    let names = names.iter().cloned();
-    let said = names.reduce(|before, next| say!(or_else, before, next));
-    said.unwrap_or_default()
-}
-
 pub(crate) fn set_by(who: &str, time: u64, now: u64) -> String {
     say!(set_by, who, when = design::moment(time, now))
 }
 
 pub(crate) fn written_by(who: &str, time: u64, now: u64) -> String {
     say!(written_by, who, when = design::moment(time, now))
+}
+
+pub(crate) fn not_back_yet(open: &Open, trigger: &Trigger, crossing: &Crossing) -> String {
+    let ([part], [stood]) = (trigger.terms.when.as_slice(), crossing.stood.as_slice()) else {
+        return say!(not_back_yet).to_owned();
+    };
+    if !matches!(part.is.than(), Than::Number(_)) {
+        return say!(not_back_yet).to_owned();
+    }
+    let limit = amount(Figures(open).unit(&part.figure), stood.limit);
+    match part.is {
+        Is::Over(_) => say!(not_back_at_most, limit),
+        Is::Under(_) => say!(not_back_at_least, limit),
+    }
 }
 
 pub(crate) fn back_since(time: u64, now: u64) -> String {

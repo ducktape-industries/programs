@@ -1,15 +1,17 @@
-//! What people and agents do with a trigger: set one, set one in place of another, and end one. One that
-//! stands goes on under the new id of a program it names.
+//! What people and agents do with a trigger: set one, set one in place of another, put it in a group, and
+//! end one. One that stands goes on under the new id of a program it names.
 use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, invalid, unauthorized, wrong_state};
 use identity_role::AsksAccount as _;
 use ownership_role::operates;
 use subscriptions_trait::{Hears, seated, subscribe, unsubscribe};
 
 use crate::figures::{self, are_of_the_same};
-use crate::state::{ENDED, JUDGED, ON, QUESTIONS, STANDING, TRIGGERS, numbered, trigger};
+use crate::state::{
+    ENDED, GROUPS, JUDGED, ON, QUESTIONS, STANDING, TRIGGERS, group_of, numbered, trigger,
+};
 use crate::{
-    Ended, Part, Question, Span, Stamp, Terms, Than, Trigger, TriggerId, WasSet, accounts, firing,
-    judging, telling,
+    Ended, Filed, LONGEST_GROUP, Part, Question, Span, Stamp, Terms, Than, Trigger, TriggerId,
+    WasSet, accounts, firing, judging, telling,
 };
 
 pub(crate) fn stamp(ctx: &ExecCtx) -> Result<Stamp, Error> {
@@ -21,7 +23,8 @@ pub(crate) fn stamp(ctx: &ExecCtx) -> Result<Stamp, Error> {
     })
 }
 
-/// Sets a trigger. One that says no question answers that of the one it stands in for.
+/// Sets a trigger. It stays in the group of the one it stands in for, and where it says no question it
+/// answers that one's.
 pub(crate) fn set(
     ctx: &ExecCtx,
     terms: Terms,
@@ -40,9 +43,14 @@ pub(crate) fn set(
         (None, Some(before)) => QUESTIONS.get(ctx, &before)?,
         (question, _) => question,
     };
+    let filed = in_place_of.map(|before| GROUPS.get(ctx, &before));
+    let filed = filed.transpose()?.flatten();
     let id = numbered(ctx)?;
     if let Some(question) = question {
         QUESTIONS.put(ctx, &id, &question);
+    }
+    if let Some(filed) = filed {
+        GROUPS.put(ctx, &id, &filed);
     }
     let trigger = Trigger {
         id,
@@ -212,6 +220,41 @@ pub(crate) fn end(ctx: &ExecCtx, id: TriggerId) -> Result<(), Error> {
     let trigger = standing(ctx, id)?;
     may_end(ctx, &trigger)?;
     ends(ctx, trigger, stamp(ctx)?, None)
+}
+
+/// The name of a group as it is kept.
+fn named(group: &str) -> Result<String, Error> {
+    let group = group.trim();
+    let breaks_line = |c: char| c.is_control() | matches!(c, '\u{2028}' | '\u{2029}');
+    let is_one_line =
+        !group.is_empty() & !group.contains(breaks_line) & (group.chars().count() <= LONGEST_GROUP);
+    match is_one_line {
+        true => Ok(group.to_owned()),
+        false => Err(invalid(format!(
+            "the name of a group is one line of 1 to {LONGEST_GROUP} letters: send group null to take triggers out of theirs"
+        ))),
+    }
+}
+
+/// Files triggers in a group, or in none. One that is there already stays as it was filed, so that it goes
+/// on saying where it came from.
+pub(crate) fn group(
+    ctx: &ExecCtx,
+    triggers: &[TriggerId],
+    group: Option<String>,
+) -> Result<(), Error> {
+    let at = stamp(ctx)?;
+    let group = group.as_deref().map(named).transpose()?;
+    for id in triggers {
+        trigger(ctx, *id)?;
+        let before = group_of(ctx, *id)?;
+        if before == group {
+            continue;
+        }
+        let group = group.clone();
+        GROUPS.put(ctx, id, &Filed { group, before, at });
+    }
+    Ok(())
 }
 
 pub(crate) fn renamed(ctx: &ExecCtx, from: &str, to: &str) -> Result<(), Error> {

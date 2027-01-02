@@ -8,11 +8,12 @@ use store::{Listing, Set};
 
 use crate::figures::Asked;
 use crate::state::{
-    BEGAN, CROSSED, ENDED, FIRINGS, JUDGED, QUESTIONS, STANDING, TRIGGERS, firing, trigger,
+    BEGAN, CROSSED, ENDED, FIRINGS, GROUPS, JUDGED, QUESTIONS, STANDING, TRIGGERS, firing,
+    group_of, trigger,
 };
 use crate::{
-    Card, Crossing, Firing, Over, PageRequest, PageResponse, Query, Reply, Trigger, TriggerId,
-    Waited, firing_named,
+    Card, Crossing, Firing, Line, Met, Over, PageRequest, PageResponse, PageRows, Query, Reply,
+    Stopped, Trigger, TriggerId, Waited, firing_named,
 };
 
 pub(crate) fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
@@ -28,6 +29,11 @@ pub(crate) fn query(ctx: &QueryCtx, query: Query) -> Result<Reply, Error> {
             let first = JUDGED.scan(ctx, JUDGED.prefix_of(&()).limit(1))?.pop();
             let longest = first.map(|(judged, trigger)| Waited { trigger, judged });
             Reply::LongestUnjudged(longest.map(Open::from))
+        }
+        Query::Listed { page } => Reply::Listed(lines(ctx, &page)?),
+        Query::Judged { triggers } => {
+            let each = triggers.into_iter().map(|trigger| judged(ctx, trigger));
+            Reply::Judged(each.collect::<Result<_, _>>()?)
         }
         Query::Firings {
             trigger: Some(trigger),
@@ -71,12 +77,53 @@ fn card(ctx: &QueryCtx, asked: &mut Asked, trigger: Trigger) -> Result<Card, Err
     let last = FIRINGS.get(ctx, &(trigger.id, trigger.firings))?;
     let silent = asked.silent(&trigger)?;
     let question = Later(QUESTIONS.get(ctx, &trigger.id)?);
+    let filed = Later(GROUPS.get(ctx, &trigger.id)?);
     Ok(Card {
         trigger,
         last,
         silent,
         question,
+        filed,
     })
+}
+
+fn line(ctx: &QueryCtx, asked: &mut Asked, id: TriggerId) -> Result<Line, Error> {
+    let trigger = trigger(ctx, id)?;
+    let met = trigger.open.map(|n| firing(ctx, id, n)).transpose()?;
+    let why = asked.silent(&trigger)?;
+    Ok(Line {
+        trigger: id,
+        group: group_of(ctx, id)?,
+        question: QUESTIONS.get(ctx, &id)?,
+        set: trigger.set.time,
+        met: met.map(|firing| Met {
+            n: firing.n,
+            since: firing.since,
+            holder: firing.holder,
+        }),
+        stopped: why.map(|why| Stopped {
+            why,
+            judged: trigger.judged,
+        }),
+        words: trigger.terms.words,
+        when: trigger.terms.when,
+        wake: trigger.terms.wake,
+    })
+}
+
+fn lines(ctx: &QueryCtx, page: &PageRequest) -> Result<PageRows<Open<Line>>, Error> {
+    let listing = page.listing(ctx, PageRequest::scope_of(&"listed"))?;
+    let ids = STANDING.scan(ctx, backwards(STANDING.prefix_of(&()), &listing))?;
+    let rows = ids.into_iter().map(|id| (STANDING.key(&id), id));
+    let mut asked = Asked::of(ctx);
+    let page = listing.reply_descending(rows);
+    let lines = page.try_map(|id| line(ctx, &mut asked, id).map(Open::from))?;
+    Ok(PageRows::from(lines))
+}
+
+fn judged(ctx: &QueryCtx, id: TriggerId) -> Result<(TriggerId, Option<u64>), Error> {
+    let stands = TRIGGERS.get(ctx, &id)?.filter(|one| one.ended.is_none());
+    Ok((id, stands.map(|one| one.judged)))
 }
 
 fn cards(
@@ -170,6 +217,7 @@ fn stands(card: Card) -> (Stage, u64) {
         last,
         silent,
         question: _,
+        filed: _,
     } = card;
     if let Some(ended) = trigger.ended {
         return (is("ended", Tone::Quiet), ended.at.time);

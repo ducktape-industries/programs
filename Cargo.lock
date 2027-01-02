@@ -16038,6 +16038,7 @@ dependencies = [
  "abi",
  "conversation",
  "ducklink",
+ "futures",
  "identity-role",
  "messaging-trait",
  "metrics-contract",

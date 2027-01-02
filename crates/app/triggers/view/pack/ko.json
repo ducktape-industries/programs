@@ -1,7 +1,11 @@
 {
-  "a_devices_room_stays_on_it": [
-    "A device never tells how much room it has left, so this can't be seen here",
-    "기기에 남은 공간은 앱 밖으로 나오지 않아 여기서 볼 수 없습니다"
+  "a_figure_did_not_read": [
+    "A metric could not be read",
+    "지표 하나를 읽지 못했습니다"
+  ],
+  "a_trigger_did_not_read": [
+    "A trigger could not be read",
+    "트리거 하나를 읽지 못했습니다"
   ],
   "about_one": [
     "Of {thing}",
@@ -11,9 +15,25 @@
     "account {number}",
     "계정 {number}"
   ],
+  "alert_number": [
+    "Alert #{n}",
+    "알림 #{n}"
+  ],
+  "alerts": [
+    "Alerts",
+    "알림"
+  ],
+  "alerts_total": [
+    "{count, plural, one {# alert} other {# alerts}}",
+    "알림 {count}개"
+  ],
+  "at_alert": [
+    "At alert",
+    "알림 당시"
+  ],
   "at_the_first_reading": [
-    "At the first reading that says so.",
-    "측정값이 한 번이라도 조건을 충족하면 작동합니다."
+    "1 reading",
+    "1회"
   ],
   "back_since": [
     "Back since {when}",
@@ -23,6 +43,22 @@
     "{about}, but not {things}",
     "{about}, {things} 제외"
   ],
+  "checked_column": [
+    "Checked",
+    "최근 확인"
+  ],
+  "clear_search": [
+    "Clear search",
+    "검색 지우기"
+  ],
+  "close_detail": [
+    "Close details",
+    "상세 닫기"
+  ],
+  "collapse_all": [
+    "Collapse all",
+    "모두 접기"
+  ],
   "conversation": [
     "Conversation",
     "대화"
@@ -30,6 +66,10 @@
   "days": [
     "{amount} d",
     "{amount}일"
+  ],
+  "each_check": [
+    "Every {minutes} minutes",
+    "{minutes}분마다"
   ],
   "each_of_these": [
     "Each by itself: {things}",
@@ -40,12 +80,16 @@
     "모든 항목을 개별 확인"
   ],
   "each_time_it_was_met": [
-    "Each time it was met",
-    "작동 기록"
+    "Alert history",
+    "알림 기록"
   ],
   "end_this_trigger": [
-    "End this trigger",
-    "트리거 끝내기"
+    "End trigger",
+    "트리거 종료"
+  ],
+  "end_trigger": [
+    "End trigger",
+    "트리거 종료"
   ],
   "ended_by": [
     "Ended by {who}, {when}",
@@ -55,29 +99,45 @@
     "{when}, everything is back",
     "{when} 모두 정상 범위로 복귀"
   ],
+  "expand_all": [
+    "Expand all",
+    "모두 펼치기"
+  ],
   "figure_of_id": [
     "Figure {id}",
     "지표 {id}번"
   ],
+  "first_high_reading": [
+    "First qualifying reading",
+    "처음 기준을 넘은 시각"
+  ],
   "for_readings_in_a_row": [
-    "For {readings, plural, one {# reading} other {# readings}} in a row, five minutes apart.",
-    "5분 간격으로 {readings, plural, other {#번}} 연속 조건을 충족하면 작동합니다."
+    "{readings, plural, one {# reading} other {# readings in a row}}",
+    "{readings}회 연속"
+  ],
+  "group": [
+    "Group",
+    "그룹"
+  ],
+  "group_by": [
+    "Group by",
+    "분류 기준"
   ],
   "hours": [
     "{amount} h",
     "{amount}시간"
   ],
-  "how_it_stands_shows_here": [
-    "How it stands shows here.",
-    "현재 상태를 확인할 수 있습니다."
+  "how_to_group": [
+    "No groups yet. Tell an agent which triggers to put together.",
+    "그룹이 없습니다. 함께 볼 트리거를 에이전트에게 알려 주세요."
   ],
-  "it_is_met_above": [
-    "It is met now, see the top of the list",
-    "맨 위에서 작동 중입니다"
+  "interval": [
+    "Interval",
+    "확인 주기"
   ],
   "it_was_never_met": [
-    "It was never met.",
-    "아직 작동한 적이 없습니다."
+    "No alerts yet.",
+    "아직 알림이 없습니다."
   ],
   "its_figure_ended": [
     "{figure} ended, so nothing is judged by it any more. Set the trigger anew on another figure.",
@@ -96,32 +156,28 @@
     "{when} 트리거 종료로 해제"
   ],
   "judged_from_the_next_reading": [
-    "Judged from the next reading on",
-    "다음 측정부터 확인"
+    "Waiting for the first check",
+    "첫 확인 대기 중"
   ],
   "judged_last": [
-    "Judged last {when}",
-    "마지막 확인: {when}"
+    "Last checked {when}",
+    "최근 확인 {when}"
   ],
   "last_met": [
-    "Last met {when}",
-    "마지막 작동: {when}"
+    "Last alert {when}",
+    "최근 알림 {when}"
   ],
   "leave_it_as_it_is": [
-    "Leave it as it is",
-    "그대로 두기"
-  ],
-  "met_now": [
-    "Met now",
-    "지금 작동 중"
+    "Keep trigger",
+    "트리거 유지"
   ],
   "met_since_who": [
-    "Since {since} · Sent to {who}",
-    "{since}부터 작동 중 · {who}에게 알림"
+    "Alert since {since} · {who}",
+    "{since}부터 알림 중 · {who}"
   ],
   "met_when": [
-    "Met when",
-    "작동 조건"
+    "Alert conditions",
+    "알림 조건"
   ],
   "milliseconds": [
     "{amount} ms",
@@ -131,9 +187,17 @@
     "{amount} min",
     "{amount}분"
   ],
-  "no_trigger_watches_this": [
-    "No trigger watches this",
-    "지켜보는 트리거가 없습니다"
+  "next_recipient": [
+    "If the recipient hasn’t replied or started work after 15 minutes, the next check tries the next available recipient, then the person who set the trigger if no one is left.",
+    "15분 뒤에도 답변이나 작업이 없으면 다음 확인에서 연락 가능한 다음 사람에게 알립니다. 더 이상 연락할 사람이 없으면 트리거를 설정한 사람에게 알립니다."
+  ],
+  "no_finding_yet": [
+    "{who} hasn’t recorded a finding yet.",
+    "{who}님이 아직 확인 결과를 남기지 않았습니다."
+  ],
+  "no_matches": [
+    "No matching triggers",
+    "검색과 일치하는 트리거가 없습니다"
   ],
   "no_value_now": [
     "There is no value for {things} now.",
@@ -143,9 +207,29 @@
     "Nobody wrote down what it was",
     "기록된 원인 없음"
   ],
-  "not_judged_since": [
-    "Not judged since {since}",
-    "{since}부터 확인 불가"
+  "crossing_since": [
+    "First qualified at {since}",
+    "처음 조건을 충족한 시각: {since}"
+  ],
+  "not_back_at_least": [
+    "Back to {limit} or more: Not yet",
+    "{limit} 이상으로 복귀: 아직 아님"
+  ],
+  "not_back_at_most": [
+    "Back to {limit} or fewer: Not yet",
+    "{limit} 이하로 복귀: 아직 아님"
+  ],
+  "not_back_yet": [
+    "Back within limit: Not yet",
+    "정상 범위로 복귀: 아직 아님"
+  ],
+  "not_checking": [
+    "Not checking",
+    "확인 중단"
+  ],
+  "never_checked": [
+    "Never checked",
+    "확인한 적 없음"
   ],
   "nothing_has_this_number": [
     "Nothing has this number.",
@@ -159,17 +243,17 @@
     "No trigger is set yet",
     "설정된 트리거가 없습니다"
   ],
+  "notify_column": [
+    "Notify",
+    "알림 받을 사람"
+  ],
+  "of_triggers": [
+    "{found} of {total}",
+    "{total}개 중 {found}개"
+  ],
   "open_conversation": [
-    "Open the conversation",
-    "대화 열기"
-  ],
-  "or_else": [
-    "{before}, or else {next}",
-    "{before}, 없으면 {next}"
-  ],
-  "other_triggers": [
-    "Other triggers",
-    "그 밖의 트리거"
+    "Conversation",
+    "대화 보기"
   ],
   "over_a_day": [
     "{figure}, over a day",
@@ -183,10 +267,6 @@
     "over {than}",
     "{than} 초과"
   ],
-  "pick_trigger": [
-    "Pick a trigger",
-    "트리거 고르기"
-  ],
   "question_of_a_layer": [
     "{layer} · {asks}",
     "{layer} · {asks}"
@@ -194,6 +274,14 @@
   "reading": [
     "Reading",
     "불러오는 중"
+  ],
+  "required": [
+    "Required",
+    "연속 횟수"
+  ],
+  "search_triggers": [
+    "Search name, metric, group or recipient",
+    "이름, 지표, 그룹, 알림 받을 사람 검색"
   ],
   "seconds": [
     "{amount} s",
@@ -223,6 +311,10 @@
     "{share} of {whole}",
     "{whole}의 {share}"
   ],
+  "since_column": [
+    "Since",
+    "시작 시각"
+  ],
   "since_to": [
     "{since} to {over}",
     "{since}부터 {over}까지"
@@ -231,9 +323,21 @@
     "Since {since}",
     "{since}부터"
   ],
+  "status": [
+    "Status",
+    "상태"
+  ],
+  "stopped_total": [
+    "{count} not checking",
+    "확인 중단 {count}개"
+  ],
   "tell_an_agent_to_notice": [
     "Tell an agent what it should notice by itself. It picks the figure and the limit and sets it here.",
     "자동으로 감지할 상황을 에이전트에게 알려 주세요. 에이전트가 지표와 기준값을 정해 트리거를 설정합니다."
+  ],
+  "test": [
+    "Test",
+    "조건"
   ],
   "the_app": [
     "Ducktape app",
@@ -259,13 +363,13 @@
     "This did not read: {why}.",
     "읽을 수 없습니다: {why}."
   ],
-  "time_it_was_met": [
-    "Time it was met",
-    "작동 시점"
-  ],
   "trigger": [
     "Trigger",
     "트리거"
+  ],
+  "trigger_number": [
+    "Trigger #{id}",
+    "트리거 #{id}"
   ],
   "triggers": [
     "Triggers",
@@ -275,29 +379,41 @@
     "Triggers did not read: {why}.",
     "트리거를 읽을 수 없습니다: {why}."
   ],
+  "triggers_total": [
+    "{count, plural, one {# trigger} other {# triggers}}",
+    "트리거 {count}개"
+  ],
+  "try_another_search": [
+    "Try a different name, metric, group or recipient.",
+    "다른 이름, 지표, 그룹 또는 알림 받을 사람을 검색해 보세요."
+  ],
   "under_so_much": [
     "under {than}",
     "{than} 미만"
+  ],
+  "ungrouped": [
+    "Ungrouped",
+    "그룹 없음"
   ],
   "watching": [
     "Watching",
     "확인 중"
   ],
   "what_crossed": [
-    "What crossed",
-    "기준을 벗어난 항목"
+    "Reading at alert",
+    "알림 당시 측정값"
   ],
   "what_ending_takes": [
-    "It wakes nobody any more. Each time it was met stays here.",
-    "더 이상 에이전트를 호출하지 않습니다. 작동 기록은 남습니다."
+    "End this trigger? No one will get further alerts.",
+    "트리거를 종료하시겠습니까? 더 이상 알림을 보내지 않습니다."
   ],
   "what_it_is": [
     "The limits set on this workspace's figures: how each stands, whom it wakes, and what it was each time one was met.",
     "워크스페이스 지표에 설정한 기준값입니다. 현재 상태와 호출할 에이전트, 작동할 때마다 기록된 원인을 확인합니다."
   ],
   "what_it_was": [
-    "What it was",
-    "원인"
+    "What happened",
+    "확인 결과"
   ],
   "whether_it_fails": [
     "Does it fail?",
@@ -315,13 +431,9 @@
     "Is there room left?",
     "자리가 남았는지"
   ],
-  "who_writes_it_down": [
-    "{who} writes it down once it is known.",
-    "{who, particle, 이/가} 원인을 확인하면 여기에 기록합니다."
-  ],
   "whom_it_wakes": [
-    "Whom it wakes",
-    "호출 대상"
+    "Recipients",
+    "알림 받을 사람"
   ],
   "written_by": [
     "Written by {who}, {when}",

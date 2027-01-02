@@ -41,6 +41,17 @@
       }
     ],
     [
+      "(u64, Option<u64>)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "Option<u64>"
+          ]
+        }
+      }
+    ],
+    [
       "Asked",
       {
         "struct": {
@@ -146,6 +157,10 @@
               [
                 "question",
                 "Later<Option<Question>>"
+              ],
+              [
+                "filed",
+                "Later<Option<Filed>>"
               ]
             ]
           }
@@ -192,6 +207,29 @@
               [
                 "replaced_by",
                 "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Filed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "group",
+                "Option<String>"
+              ],
+              [
+                "before",
+                "Option<String>"
+              ],
+              [
+                "at",
+                "Stamp"
               ]
             ]
           }
@@ -309,6 +347,16 @@
       }
     ],
     [
+      "Later<Option<Filed>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<Filed>"
+          ]
+        }
+      }
+    ],
+    [
       "Later<Option<Question>>",
       {
         "tuple": {
@@ -381,6 +429,53 @@
       }
     ],
     [
+      "Line",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "trigger",
+                "u64"
+              ],
+              [
+                "words",
+                "String"
+              ],
+              [
+                "group",
+                "Option<String>"
+              ],
+              [
+                "question",
+                "Option<Question>"
+              ],
+              [
+                "when",
+                "Vec<Part>"
+              ],
+              [
+                "wake",
+                "Vec<u64>"
+              ],
+              [
+                "set",
+                "u64"
+              ],
+              [
+                "met",
+                "Option<Met>"
+              ],
+              [
+                "stopped",
+                "Option<Stopped>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "LinkEnds",
       {
         "struct": {
@@ -431,6 +526,29 @@
               [
                 "page",
                 "PageRequest"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Met",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "since",
+                "u64"
+              ],
+              [
+                "holder",
+                "u64"
               ]
             ]
           }
@@ -552,6 +670,11 @@
               "Op__SetFor"
             ],
             [
+              6,
+              "Group",
+              "Op__Group"
+            ],
+            [
               255,
               "ByTrait",
               "TraitsByName"
@@ -592,6 +715,25 @@
               [
                 "what",
                 "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Group",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "triggers",
+                "Vec<u64>"
+              ],
+              [
+                "group",
+                "Option<String>"
               ]
             ]
           }
@@ -714,6 +856,19 @@
       }
     ],
     [
+      "Open<Line>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<WaitEnd>",
       {
         "sequence": {
@@ -760,6 +915,26 @@
       }
     ],
     [
+      "Option<Filed>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Filed"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Firing>",
       {
         "enum": {
@@ -794,6 +969,26 @@
               1,
               "Some",
               "Found"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Met>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Met"
             ]
           ]
         }
@@ -954,6 +1149,26 @@
               1,
               "Some",
               "Standing"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Stopped>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Stopped"
             ]
           ]
         }
@@ -1227,6 +1442,25 @@
       }
     ],
     [
+      "PageRows<Open<Line>>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "items",
+                "Vec<Open<Line>>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Part",
       {
         "struct": {
@@ -1304,6 +1538,16 @@
               9,
               "LongestUnjudged",
               "Query__LongestUnjudged"
+            ],
+            [
+              10,
+              "Listed",
+              "Query__Listed"
+            ],
+            [
+              11,
+              "Judged",
+              "Query__Judged"
             ]
           ]
         }
@@ -1386,6 +1630,21 @@
       }
     ],
     [
+      "Query__Judged",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "triggers",
+                "Vec<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__LinkEnds",
       {
         "struct": {
@@ -1416,6 +1675,21 @@
           "fields": {
             "unnamed_fields": [
               "LinkStandings"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Listed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
+              ]
             ]
           }
         }
@@ -1547,6 +1821,16 @@
               8,
               "LongestUnjudged",
               "Reply__LongestUnjudged"
+            ],
+            [
+              9,
+              "Listed",
+              "Reply__Listed"
+            ],
+            [
+              10,
+              "Judged",
+              "Reply__Judged"
             ]
           ]
         }
@@ -1589,6 +1873,18 @@
       }
     ],
     [
+      "Reply__Judged",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<(u64, Option<u64>)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Reply__LinkEnds",
       {
         "struct": {
@@ -1619,6 +1915,18 @@
           "fields": {
             "unnamed_fields": [
               "PageResponse<(Vec<String>, Option<Standing>)>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Listed",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageRows<Open<Line>>"
             ]
           }
         }
@@ -2028,6 +2336,25 @@
       }
     ],
     [
+      "Stopped",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "why",
+                "Silent"
+              ],
+              [
+                "judged",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "String",
       {
         "sequence": {
@@ -2057,6 +2384,10 @@
               [
                 "questions/",
                 "Question"
+              ],
+              [
+                "groups/",
+                "Filed"
               ],
               [
                 "standing/",
@@ -2458,6 +2789,19 @@
       }
     ],
     [
+      "Vec<(u64, Option<u64>)>",
+      {
+        "sequence": {
+          "elements": "(u64, Option<u64>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Open<Card>>",
       {
         "sequence": {
@@ -2488,6 +2832,19 @@
       {
         "sequence": {
           "elements": "Open<Firing>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Open<Line>>",
+      {
+        "sequence": {
+          "elements": "Open<Line>",
           "length_range": {
             "end": 4294967295,
             "start": 0

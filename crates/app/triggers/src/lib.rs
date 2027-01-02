@@ -98,6 +98,7 @@ impl Awaiting for Triggers {
                 in_place_of,
             } => set::set(&ctx, terms, in_place_of, Some(question)),
             Op::End { trigger } => set::end(&ctx, trigger),
+            Op::Group { triggers, group } => set::group(&ctx, &triggers, group),
             Op::Found {
                 trigger,
                 firing,
@@ -126,6 +127,16 @@ pub fn describe(op: &Op) -> describe::Description {
             "End a trigger",
             vec![field("trigger", Value::count(*trigger))],
         ),
+        Op::Group { triggers, group } => {
+            let triggers = triggers.iter().map(|trigger| Value::count(*trigger));
+            let mut fields: Vec<_> = triggers.map(|one| field("trigger", one)).collect();
+            fields.extend(group.as_ref().map(|group| field("in", Value::text(group))));
+            let title = match group {
+                Some(_) => "Put triggers in a group",
+                None => "Take triggers out of their group",
+            };
+            (title, fields)
+        }
         Op::Found {
             trigger,
             firing,

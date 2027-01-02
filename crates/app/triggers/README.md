@@ -7,9 +7,13 @@ moment a trigger is met, the agent it names is woken in a conversation of its ow
 limit, how it went until then, what went live around that time and what was found before. It finds the
 cause and mends it. It isn't told again while the trouble lasts, and it hears once it is over.
 
-Each trigger answers one question, and there are sixteen: whether something is alive, in time, without
-failing and with room to spare, asked of the programs, the app, the computers and the network. The list
-shows them by it, so what nobody watches is seen before it goes wrong.
+There may be hundreds. Whoever looks after them puts each in a group, by names of the network's own: after the
+parts of a shop, of a school, of a company. The screen parts its list by how each stands or by those groups, and
+finds one by its words, its figure, its group or whom it wakes.
+
+A trigger can say as well which question it answers, one of sixteen: whether something is alive, in time, without
+failing and with room to spare, asked of the programs, the app, the computers and the network. What nobody
+watches is found by it before it goes wrong.
 
 A new network starts with a few, set in its founder's name together with its team: only such as are wrong on any
 network, a laptop that sleeps at night among them. They are its own to move and to end, and no limit moves by itself.
@@ -26,15 +30,15 @@ one a trigger answers as `question`:
 | `node`: one computer | a computer that says nothing | one that is behind the others, or whose ops come late | one that begins to follow the blocks again and again | its disk, its memory |
 | `network`: all computers together, and what goes to others and comes from them | no block comes | blocks come slower than they should | what comes from outside is not read | the work in a block beside the time there is for it |
 
-- **Read the list by these sixteen to find a gap.** A question nobody asks is a trigger to set, or has a reason
-  that holds on this network, such as one laptop that is asleep each night.
+- **Go through `listed` by these sixteen to find a gap.** It names the question of each trigger. One nobody asks
+  is a trigger to set, or has a reason that holds on this network, such as one laptop that is asleep each night.
 - **Ask of each thing there is, not of a name.** The computers count ops, queries, disks and memory of whatever
   runs, so a trigger on such a figure with `things` empty also watches the program or the computer that comes
   tomorrow. Name things only where one of them is truly unlike the others, and say in `why` what makes it so.
 - **The layer is the one it goes wrong in, not what caused it.** A screen that waits is of `app`, whichever
   program is slow to answer it: whoever is woken reads that in what crossed.
 - **A question is about what somebody mends.** That a library has a new release is news. A trigger that only
-  brings news says no question and stands below the others.
+  brings news says no question.
 
 ## Set one
 
@@ -47,7 +51,7 @@ Mina says: "last month the orders at the quay sat there for two hours, and I had
    computers count.
 2. **See how it goes by itself.** Ask metrics `lines` for the last week or two. A limit belongs where the
    figure doesn't go on a day when all is well, and below what already hurts.
-3. **Say which question it answers** (`## What to ask`), and look what the list has under it already.
+3. **Say which question it answers** (`## What to ask`), and look in `listed` what answers it already.
 4. **Say what has happened.** `words` is one line in the language of those who read it, and stands as the
    title of everything that comes of it. `why` is what it means and where the limit is from. Whoever is
    woken a year from now has those two and nothing else of yours.
@@ -76,7 +80,8 @@ Mina says: "last month the orders at the quay sat there for two hours, and I had
    It answers the trigger's number, and as `absent` those of `things` that have no value now. That is right
    for one still to come, and for an op of which nothing came in the last days. Any other is a slip of the pen:
    metrics `standings` names each thing as it is written here.
-7. **Look at `trigger`** ten minutes later. `judged` says when it was judged last, and `silent` why it isn't now.
+7. **Put it in a group** (`## Put triggers in groups`), or it stands among those nobody finds by one.
+8. **Look at `trigger`** ten minutes later. `judged` says when it was judged last, and `silent` why it isn't now.
 
 Some conditions need more than one part, and all parts have to be so of one and the same thing:
 
@@ -96,8 +101,27 @@ all programs watches the program somebody puts up tomorrow.
 To move a limit, set the trigger anew with `in_place_of`. Where it woke somebody for nothing, move it or end
 it: one that is met every day and means nothing teaches whoever it wakes to look away.
 
-`set` is `set_for` with no question. The trigger then goes on answering that of the one it stands in for, and
-where there is none it stands below the others.
+`set` is `set_for` with no question. The trigger then goes on answering that of the one it stands in for. Either
+way it stays in that one's group.
+
+## Put triggers in groups
+
+People look for a trigger by the part of their work it is about, and only they know what they call that. So a group
+is a name of theirs, and this program knows none:
+
+```json
+{"group": {"triggers": [7, 9, 12], "group": "Orders"}}
+```
+
+- **Look in `listed` first.** It names the group of each trigger. Spell one that is there letter for letter, since
+  `orders` and `Orders` are two. Where there is none that fits, ask what they call that part, or take the name they
+  use when they speak of it.
+- **A trigger is in one group or in none**, and a group is there as long as a trigger is in it. To rename one, send
+  all its triggers with the new name. `"group": null` takes them out.
+- **What was moved by mistake goes back.** `trigger` and `triggers` say in `filed` who moved each last, when, and the
+  group it was in `before`. Send those with that group again.
+- **Nothing else changes.** What a trigger is held against, whom it wakes and how long it has been met stay as they
+  were, so move them as often as somebody asks.
 
 ## When you are woken
 
@@ -133,7 +157,7 @@ next in `wake`.
 
 ## Find what no trigger watches
 
-A question that stands empty in the list (`## What to ask`) is the first place to look. But most of what goes
+A question that no trigger of `listed` answers (`## What to ask`) is the first place to look. But most of what goes
 wrong was never thought of. When somebody asks how the network is, or wants all of it looked over, metrics
 `moved` answers what was far from the day before and from the same day a week before, whatever program it is of. Look into what you can't explain, and mend what is wrong. Where it would come again unseen, set
 a trigger on the figure that showed it. `firings` with `trigger` null lists what went wrong lately and what it
@@ -155,8 +179,8 @@ A task can wait on either link: on a trigger until it is ended, on a time it was
 
 ## Links
 
-- `duck://example-0a1b2c3d/@ducktape-industries/triggers` opens the triggers that stand: those that are met,
-  then each question with those that answer it. Send it when somebody asks what is watched here.
+- `duck://example-0a1b2c3d/@ducktape-industries/triggers` opens the triggers that stand, by how each stands or by
+  its group. Send it when somebody asks what is watched here.
 - `duck://example-0a1b2c3d/@ducktape-industries/triggers/7` opens trigger 7: its limits, whom it wakes, and each
   time it was met. Whoever may end it ends it there.
 - `duck://example-0a1b2c3d/@ducktape-industries/triggers/7-2` opens the second time it was met: what crossed it,
@@ -252,7 +276,25 @@ so an old text calls nobody anew, and with who wrote them, so none passes for th
 
 What a trigger answers is said by whoever sets it and never worked out from its figure: the same one answers
 another question by its direction and its limit, as `ops` over a number and under one. It stands beside
-the trigger in a table of its own (`questions/`), and `Card` carries it to whoever asks.
+the trigger in a table of its own (`questions/`), and `Card` and `Line` carry it to whoever asks.
+
+## Its group
+
+Where a trigger is found is no condition, so it is none of its `Terms`: moving one sets nothing anew and leaves the
+readings it has counted and the time it is met. The name stands for each trigger in a table of its own (`groups/`),
+and a group is nothing beside the triggers that have its name, so none is ever empty and none has an owner. Since
+anyone moves any trigger, its row keeps who did last, when, and the group before, also where it was taken out of one.
+One that ended keeps its row and is moved like any other, so that renaming a group isn't refused because one of it
+ended meanwhile.
+
+## The list
+
+`listed` answers all that stand in a line each, for a screen that parts, counts and searches the whole of them: it
+leaves out `why`, which is longer than all the rest, and when each was judged, which moves for every one of them
+every five minutes and would send the whole list again each time. `judged` answers that alone, of the few whoever
+shows it has in sight.
+Each `listed` page asks Metrics for each distinct figure it needs, also when that figure names a different
+percentile. The view reads the pages and asks Metrics once per distinct figure for the names and units it draws.
 
 ## Rows
 
@@ -261,6 +303,7 @@ the trigger in a table of its own (`questions/`), and `Card` carries it to whoev
 | `last` | the newest trigger's number |
 | `triggers/` | trigger → `Trigger`: its terms, who set and ended it, when it was judged last, why its last judging was refused if it was, which things it names have no value, how often it was met, and which of those times is not over |
 | `questions/` | trigger → `Question`, where whoever set it said one |
+| `groups/` | trigger → `Filed`: the name of the group it is in, or none once it was taken out of one, who moved it there and when, and the group before |
 | `standing/`, `ended/` | the triggers that are judged, and those that ended |
 | `judged/` | (when it was judged last, trigger), of those that stand |
 | `on/` | (figure, trigger): which are judged once that figure was read |
@@ -278,9 +321,15 @@ set anew, and its `judged` stays where it was until then.
 
 ## Its view
 
-`triggers-view` lists what stands: what is met now first, with whom each was sent to, then the sixteen questions
-over the triggers that answer them, and last those of which nobody said it. A question with none says so, once
-the whole list was read. Where nobody said it of any, it is one list. A trigger opens with its limits in words
-and each time it was met; one of those opens with what crossed, what it was, and the way to its conversation.
-Whoever may end a trigger ends it there. Setting one is work, so an agent does it. What a figure is called, in
-which unit it counts and in which languages, is asked of metrics.
+`triggers-view` reads every page of standing triggers (`listed`) and parts them by status (alert, not checking,
+watching) or by group, in sections that fold. What is met stands first, in a group as well, and a folded
+section says how many of its triggers are met and how many aren't judged, so nothing that is wrong is folded away.
+Parting, counting and searching are the view's: it searches what a figure is called in the reader's language and
+what each account is called, and neither is known here. While something is searched for, every section it is found in is
+open, and the folds are as they were once the field is empty.
+
+A wide window draws a table, and a trigger opens beside it. Only that table shows when each was judged last, so only
+it asks `judged`, of the rows in sight. On a phone and in a narrow pane a trigger opens as a page of its own. It shows its limits, whom it
+wakes and each time it was met; one of those opens with what crossed, what it was, and the way to its conversation.
+Whoever may end a trigger ends it there. Setting one or putting it in a group is work, so an agent does it. What a
+figure is called and in which unit it counts is asked of metrics.

@@ -80,7 +80,7 @@ impl<'c> Asked<'c> {
         let silent = match named(self.ctx, id)? {
             None => ended(self.ctx, id).then(|| Silent::Ended { figure: figure() }),
             Some(named) => named.trouble.map(|trouble| Silent::Unread {
-                figure: figure(),
+                figure: named.figure,
                 why: trouble.why,
             }),
         };

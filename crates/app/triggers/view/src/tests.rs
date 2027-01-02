@@ -7,8 +7,9 @@ use std::rc::Rc;
 use abi::open::Later;
 use metrics_contract::{Figure, From as ComesFrom, Kind, Of, Takes, Tongue, Unit};
 use triggers_contract::{
-    Asks, Contract, Crossing, Ended, Found, Is, Layer, MILLION, Op, Over, PageResponse, Part,
-    Query, Question, Reply, Silent, Span, Stamp, Stood, Terms, Than, Trigger,
+    Asks, Card, Contract, Crossing, Ended, Filed, Found, Is, Layer, Line, MILLION, Met, Op, Over,
+    PageRequest, PageResponse, PageRows, Part, Query, Question, Reply, Silent, Span, Stamp, Stood,
+    Stopped, Terms, Than, Trigger,
 };
 use view::methods::{ChainHeads, Head, HostNavigate, HostRoute, HostSession, Navigation, Session};
 use view::prelude::{Query as Asked, Submit};
@@ -25,6 +26,7 @@ const OWNER: u64 = 18;
 const ADA: u64 = 21;
 const BO: u64 = 17;
 const CY: u64 = 30;
+const FINN: u64 = 31;
 
 const TALKS: &str = "acme/talks";
 const WORDS: &str = "Orders wait and nobody takes them";
@@ -87,6 +89,7 @@ fn watching(id: u64, words: &str) -> Card {
         last: None,
         silent: None,
         question: Later(None),
+        filed: Later(None),
     }
 }
 
@@ -152,6 +155,7 @@ fn called(account: u64) -> String {
         ADA => "ada",
         BO => "bo",
         CY => "cy",
+        FINN => "finn",
         other => panic!("nobody here is account {other}"),
     };
     name.into()
@@ -193,9 +197,68 @@ fn page<T>(items: Vec<T>) -> PageResponse<T> {
     }
 }
 
+fn line(card: &Card) -> Line {
+    let trigger = &card.trigger;
+    Line {
+        trigger: trigger.id,
+        words: trigger.terms.words.clone(),
+        group: card.filed.0.as_ref().and_then(|filed| filed.group.clone()),
+        question: card.question.0,
+        when: trigger.terms.when.clone(),
+        wake: trigger.terms.wake.clone(),
+        set: trigger.set.time,
+        met: card
+            .last
+            .as_ref()
+            .filter(|last| last.over.is_none())
+            .map(|last| Met {
+                n: last.n,
+                since: last.since,
+                holder: last.holder,
+            }),
+        stopped: card.silent.clone().map(|why| Stopped {
+            why,
+            judged: trigger.judged,
+        }),
+    }
+}
+
 fn answer(world: &World, asked: Query) -> Reply {
     match asked {
-        Query::Triggers { .. } => Reply::Triggers(page(world.triggers.clone()).map(From::from)),
+        Query::Listed { page } => {
+            let scope = PageRequest::scope_of(&"listed");
+            let after = page
+                .open(&scope)
+                .expect("listed cursor")
+                .map(|cursor| u64::from_be_bytes(cursor.after.try_into().expect("trigger key")));
+            let mut items: Vec<_> = world
+                .triggers
+                .iter()
+                .filter(|card| card.trigger.ended.is_none())
+                .filter(|card| after.is_none_or(|after| card.trigger.id < after))
+                .collect();
+            items.sort_unstable_by_key(|card| std::cmp::Reverse(card.trigger.id));
+            let limit = usize::try_from(page.limit()).unwrap_or(usize::MAX);
+            let end = limit.min(items.len());
+            let next = (end < items.len()).then(|| {
+                let after = items[end - 1].trigger.id.to_be_bytes().to_vec();
+                abi::encode(&(0u64, scope, after))
+            });
+            let items = items
+                .into_iter()
+                .take(end)
+                .map(|card| line(card).into())
+                .collect();
+            Reply::Listed(PageRows { items, next })
+        }
+        Query::Judged { triggers } => {
+            let judged = triggers.into_iter().map(|id| {
+                let trigger = world.triggers.iter().find(|card| card.trigger.id == id);
+                let stands = trigger.filter(|card| card.trigger.ended.is_none());
+                (id, stands.map(|card| card.trigger.judged))
+            });
+            Reply::Judged(judged.collect())
+        }
         Query::Trigger { trigger } => {
             let mut triggers = world.triggers.iter();
             let card = triggers.find(|card| card.trigger.id == trigger).cloned();
@@ -284,65 +347,144 @@ fn a_route_names_the_page_it_opens() {
 }
 
 #[test]
-fn the_list_says_how_each_stands_and_who_has_one_that_is_met() {
-    let mut refused = watching(5, "A disk is nearly full");
-    refused.trigger.judged = NOW - HOUR;
-    refused.silent = Some(Silent::Refused {
-        why: "it took too long".into(),
-    });
-    let mut fresh = watching(4, "A computer tells nothing");
-    (fresh.trigger.set.time, fresh.trigger.judged) = (NOW - MINUTE, NOW - MINUTE);
-    let mut unread = watching(3, "Nothing is sent any more");
-    unread.trigger.judged = NOW - 2 * HOUR;
-    unread.silent = Some(Silent::Unread {
-        figure: WAITING.into(),
-        why: "no program acme/orders runs here".into(),
-    });
-    let quiet = watching(8, "Answers cost twice what they did");
-    let triggers = vec![quiet, met(), refused, fresh, unread];
-    let cx = opened_by(CY, a_world(triggers), "");
-    says(&cx, "Since 9:00 AM · Sent to ada");
-    says(&cx, "Not judged since 11:00 AM");
-    says(&cx, "Not judged since 10:00 AM");
-    says(&cx, say!(judged_from_the_next_reading));
-    let texts = cx.texts();
-    let at = |said: &str| texts.iter().position(|text| text.contains(said));
-    assert!(
-        at(WORDS) < at("Answers cost"),
-        "one that is met is not first: {texts:?}"
+fn all_pages_count_without_drawing_all_rows_or_reading_every_check() {
+    let mut triggers = Vec::new();
+    for id in 1..=200 {
+        let mut card = watching(id, &format!("Freezer {id:03}"));
+        card.filed = Later(Some(Filed {
+            group: Some("North wing".into()),
+            before: None,
+            at: stamp(ADA, NOW),
+        }));
+        triggers.push(card);
+    }
+    let (mut cx, _) = seated(Some(CY), a_world(triggers));
+    cx.simulate_resize(1064., 844.);
+    cx.simulate_range("triggers-rows", 0..4);
+    cx.run_until_parked();
+    says(&cx, "200 triggers");
+    assert!(cx.find("200").is_none());
+    let asked = cx.host().requests::<Asked<Contract>>();
+    assert_eq!(
+        asked
+            .iter()
+            .filter(|query| matches!(query, Query::Listed { .. }))
+            .count(),
+        4
     );
+    assert!(
+        asked
+            .iter()
+            .any(|query| { matches!(query, Query::Judged { triggers } if triggers == &[1, 2, 3]) })
+    );
+    cx.simulate_range("triggers-rows", 198..201);
+    cx.run_until_parked();
+    says(&cx, "Freezer 200");
+    let asked = cx.host().requests::<Asked<Contract>>();
+    assert!(asked.iter().any(|query| {
+        matches!(query, Query::Judged { triggers } if triggers == &[198, 199, 200])
+    }));
+    assert!(asked.iter().all(|query| match query {
+        Query::Judged { triggers } => triggers.len() <= 32,
+        _ => true,
+    }));
+    press(&mut cx, "200");
+    says(&cx, "North wing / Trigger #200");
+    assert!(!cx.has_text("Checked"));
+    press(&mut cx, "triggers-close");
+    says(&cx, "Checked");
+    let checked_asks = |cx: &TestAppContext| {
+        cx.host()
+            .requests::<Asked<Contract>>()
+            .iter()
+            .filter(|query| matches!(query, Query::Judged { .. }))
+            .count()
+    };
+    cx.simulate_resize(740., 844.);
+    cx.run_until_parked();
+    assert!(!cx.has_text("Checked"));
+    let before = checked_asks(&cx);
+    cx.simulate_range("triggers-rows", 1..4);
+    cx.run_until_parked();
+    assert_eq!(checked_asks(&cx), before);
+    cx.simulate_resize(1064., 844.);
+    cx.run_until_parked();
+    says(&cx, "Checked");
+    assert!(checked_asks(&cx) > before);
 }
 
 #[test]
-fn each_question_stands_over_what_answers_it_and_one_nobody_asks_says_so() {
-    const DISK: &str = "A disk is nearly full";
-    const OLD: &str = "Set before there were questions";
-    let disk = asking(watching(8, DISK), Layer::Node, Asks::Room);
-    let waits = asking(met(), Layer::Program, Asks::InTime);
-    let cx = opened_by(CY, a_world(vec![watching(4, OLD), disk, waits]), "");
-    let texts = cx.texts();
-    let at = |said: &str| {
-        let at = texts.iter().position(|text| text == said);
-        at.unwrap_or_else(|| panic!("{said:?} is not among {texts:?}"))
-    };
-    let in_order = [
-        say!(met_now),
-        WORDS,
-        say!(the_programs),
-        say!(it_is_met_above),
-        say!(the_app),
-        say!(a_devices_room_stays_on_it),
-        say!(the_computers),
-        DISK,
-        say!(the_workspace),
-        say!(other_triggers),
-        OLD,
-    ];
-    let places = in_order.map(at);
-    assert!(places.is_sorted(), "{places:?} of {texts:?}");
-    let asked_by_nobody = say!(no_trigger_watches_this);
-    let gaps = texts.iter().filter(|text| *text == asked_by_nobody);
-    assert_eq!(gaps.count(), 16 - 3, "{texts:?}");
+fn a_folded_group_still_says_what_is_wrong_and_search_restores_its_fold() {
+    let filed = Later(Some(Filed {
+        group: Some("Cold storage".into()),
+        before: None,
+        at: stamp(ADA, NOW),
+    }));
+    let mut alert = met();
+    alert.filed = filed.clone();
+    // An alert with a stopped check belongs to the alert count only.
+    alert.silent = Some(Silent::Refused {
+        why: "No reading".into(),
+    });
+    let mut stopped = watching(9, "Unanswered checks");
+    stopped.silent = alert.silent.clone();
+    stopped.filed = filed;
+    stopped.trigger.terms.wake = vec![ADA, FINN];
+    let ungrouped = watching(8, "Temperature is rising");
+    let (mut cx, _) = seated(Some(CY), a_world(vec![alert, stopped, ungrouped]));
+    cx.simulate_resize(1064., 844.);
+    press(&mut cx, "triggers-by-group");
+    says(&cx, "Cold storage");
+    says(&cx, "1 alert");
+    says(&cx, "1 not checking");
+    assert!(cx.find("7").is_none());
+    assert!(cx.find("9").is_none());
+    assert!(cx.find("8").is_some());
+    cx.simulate_input("triggers-search", "cold storage #9 unanswered");
+    cx.run_until_parked();
+    assert!(cx.find("9").is_some());
+    press(&mut cx, "triggers-group-Cold storage");
+    assert!(cx.find("9").is_none());
+    cx.simulate_input("triggers-search", "orders taken FINN");
+    cx.run_until_parked();
+    says(&cx, "1 of 3");
+    says(&cx, "1 of 2");
+    assert!(cx.find("9").is_some());
+    assert!(cx.find("8").is_none());
+    press(&mut cx, "triggers-clear");
+    assert!(cx.find("9").is_none());
+    assert!(cx.find("8").is_some());
+    press(&mut cx, "triggers-by-status");
+    assert!(cx.find("9").is_some());
+}
+
+#[test]
+fn going_back_to_the_phone_list_keeps_the_search() {
+    let mut cards = Vec::new();
+    for id in 1..=40 {
+        let title = if id % 2 == 0 { "Freezer" } else { "Battery" };
+        cards.push(watching(id, &format!("{title} {id:02}")));
+    }
+    let (mut cx, _) = seated(Some(CY), a_world(cards));
+    cx.simulate_touch(true);
+    cx.simulate_resize(390., 844.);
+    cx.simulate_input("triggers-search", "freezer");
+    cx.run_until_parked();
+    says(&cx, "20 of 40");
+    cx.simulate_range("triggers-rows", 15..20);
+    cx.run_until_parked();
+    press(&mut cx, "30");
+    says(&cx, "Freezer 30");
+    cx.simulate_back();
+    cx.run_until_parked();
+    says(&cx, "20 of 40");
+    assert!(cx.find("31").is_none());
+    assert!(
+        cx.host()
+            .requests::<Asked<Contract>>()
+            .iter()
+            .all(|asked| { !matches!(asked, Query::Judged { .. }) })
+    );
 }
 
 #[test]
@@ -352,12 +494,13 @@ fn a_trigger_says_its_limits_in_its_figures_words() {
     let cx = opened_by(CY, a_world(vec![card]), "7");
     says(&cx, "Programs · Is it in time?");
     says(&cx, "There is no value for harbour-kiosk now.");
-    says(&cx, "Orders waiting, over an hour");
-    says(&cx, "over 20");
-    says(&cx, "over 50% of Orders taken");
-    says(&cx, "For 2 readings in a row, five minutes apart.");
+    says(&cx, "Orders waiting [1h]");
+    says(&cx, "> 20");
+    says(&cx, "> 50% of Orders taken");
+    says(&cx, "2 readings in a row");
+    says(&cx, "Every 5 minutes");
     says(&cx, "Each one there is, by itself, but not test-shop");
-    says(&cx, "ada, or else bo");
+    says(&cx, "ada → bo");
     says(&cx, "The kiosk had lost its login");
     says(&cx, "9:00 AM to 10:00 AM");
 }
@@ -381,8 +524,22 @@ fn one_whose_figure_ended_says_that_it_watches_nothing() {
         figure: "19".into(),
     });
     let cx = opened_by(CY, a_world(vec![card]), "9");
-    says(&cx, "Not judged since 9:00 AM");
+    says(&cx, "Not checking");
+    says(&cx, "Last checked 9:00 AM");
     says(&cx, &say!(its_figure_ended, figure = "Figure 19"));
+}
+
+#[test]
+fn a_trigger_that_never_checked_does_not_use_its_set_time_as_a_check() {
+    let mut card = watching(9, "A disk is nearly full");
+    card.trigger.judged = card.trigger.set.time;
+    card.silent = Some(Silent::Refused {
+        why: "No reading".into(),
+    });
+    let cx = opened_by(CY, a_world(vec![card]), "9");
+    says(&cx, "Not checking");
+    says(&cx, "Never checked");
+    assert!(!cx.has_text("Last checked 7:00 AM"));
 }
 
 #[test]
@@ -393,26 +550,28 @@ fn one_that_is_met_says_as_well_why_it_is_judged_no_more() {
         why: "no program acme/orders runs here.".into(),
     });
     let cx = opened_by(CY, a_world(vec![card]), "7");
-    says(&cx, "Since 9:00 AM · Sent to ada");
+    says(&cx, "Alert since 9:00 AM · ada");
     says(
         &cx,
         "Orders taken is not read now, so nothing is judged by it: no program acme/orders runs here.",
     );
-    says(&cx, "Judged last 11:55 AM");
+    says(&cx, "Last checked 11:55 AM");
 }
 
 #[test]
 fn what_crossed_reads_against_the_limit_of_then() {
     let mut cx = opened_by(CY, a_world(vec![met()]), "7");
     press(&mut cx, "time-2");
-    says(&cx, "Since 9:00 AM · Sent to ada");
+    says(&cx, "First qualifying reading");
+    says(&cx, "9:00 AM");
+    says(&cx, "Alert since 9:00 AM · ada");
     says(&cx, "harbour-cafe");
     says(
         &cx,
         "Orders waiting, over an hour: 1,041, over 20, over 50% of Orders taken (45)",
     );
     says(&cx, "Back since 10:00 AM");
-    says(&cx, "ada writes it down once it is known.");
+    says(&cx, "ada hasn’t recorded a finding yet.");
 }
 
 #[test]

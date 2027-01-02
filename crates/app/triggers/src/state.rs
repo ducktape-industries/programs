@@ -6,7 +6,7 @@ use ::program::{Error, ExecCtx, QueryCtx, not_found};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::{Item, Map, Set};
 
-use crate::{Crossing, Firing, Question, Trigger, TriggerId};
+use crate::{Crossing, Filed, Firing, Question, Trigger, TriggerId};
 
 /// A thing of a trigger that is not plainly within its limits: whether it is taken for crossed, and how
 /// many readings in a row say otherwise by now, since which one, and which was the last looked at.
@@ -31,6 +31,8 @@ pub const LAST: Item<TriggerId> = Item::new("last");
 pub const TRIGGERS: Map<TriggerId, Trigger> = Map::new("triggers/");
 /// What a trigger answers, where whoever set it said.
 pub const QUESTIONS: Map<TriggerId, Question> = Map::new("questions/");
+/// Where a trigger is filed, from the first time somebody put it in a group.
+pub const GROUPS: Map<TriggerId, Filed> = Map::new("groups/");
 pub const STANDING: Set<TriggerId> = Set::new("standing/");
 pub const ENDED: Set<TriggerId> = Set::new("ended/");
 
@@ -60,6 +62,7 @@ pub const TABLES: &[Table] = &[
     LAST.table(),
     TRIGGERS.table(),
     QUESTIONS.table(),
+    GROUPS.table(),
     STANDING.table(),
     ENDED.table(),
     JUDGED.table(),
@@ -78,6 +81,11 @@ pub(crate) fn trigger(ctx: &QueryCtx, id: TriggerId) -> Result<Trigger, Error> {
             "there is no trigger {id}: Triggers lists the ones that stand"
         ))
     })
+}
+
+/// The group a trigger is in now.
+pub(crate) fn group_of(ctx: &QueryCtx, id: TriggerId) -> Result<Option<String>, Error> {
+    Ok(GROUPS.get(ctx, &id)?.and_then(|filed| filed.group))
 }
 
 pub(crate) fn firing(ctx: &QueryCtx, trigger: TriggerId, n: u64) -> Result<Firing, Error> {

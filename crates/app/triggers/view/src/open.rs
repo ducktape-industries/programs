@@ -19,6 +19,7 @@ pub(crate) struct Open {
     pub(crate) times: Option<Paged<Firing, Triggers>>,
     pub(crate) firing: Reread<Option<Firing>>,
     pub(crate) crossings: Option<Paged<Crossing, Triggers>>,
+    crossing_time: Option<Time>,
     pub(crate) other: Reread<Option<Card>>,
     /// Where the reader stands among the times it was met, and among what crossed it at one.
     pub(crate) stand: design::Stand,
@@ -57,8 +58,7 @@ impl Open {
         let shown = self.firing.ready().and_then(Option::as_ref);
         let shown = shown.map(|firing| (firing.trigger, firing.n));
         if route.time().is_none() || route.time() != shown {
-            (self.firing, self.crossings) = (Reread::default(), None);
-            self.crossed = design::Stand::default();
+            self.firing = Reread::default();
         }
     }
 }
@@ -88,6 +88,7 @@ impl Triggers {
         if let Some(time) = self.route.time() {
             self.read_the_time(time, cx);
         }
+        self.read_crossings(cx);
     }
 
     /// The figures it reads are metrics' to name.
@@ -105,6 +106,7 @@ impl Triggers {
                 |_, _| {},
             );
         }
+        self.read_crossings(cx);
         let replaced_by = trigger.ended.and_then(|ended| ended.replaced_by);
         if let Some(trigger) = replaced_by.or(trigger.in_place_of) {
             cx.stand(
@@ -142,8 +144,18 @@ impl Triggers {
             |firing| firing.and_then(|firing| firing.read()),
             |_, _| {},
         );
-        if self.open.crossings.is_none() {
-            self.open.crossings = Some(Self::every_crossing((trigger, firing), cx));
+    }
+
+    fn read_crossings(&mut self, cx: &mut Context<Self>) {
+        let current = self
+            .open
+            .trigger()
+            .and_then(|trigger| trigger.open.map(|n| (trigger.id, n)));
+        let time = self.route.time().or(current);
+        if time != self.open.crossing_time {
+            self.open.crossed = design::Stand::default();
+            self.open.crossing_time = time;
+            self.open.crossings = time.map(|time| Self::every_crossing(time, cx));
         }
     }
 

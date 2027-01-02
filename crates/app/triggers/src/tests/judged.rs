@@ -67,7 +67,7 @@ fn a_limit_may_be_one_to_stay_over() {
 }
 
 /// How long an order took to pack, a figure that takes a spread, by its id.
-fn packing(world: &World) -> String {
+pub(super) fn packing(world: &World) -> String {
     let packing = Definition {
         title: "Time to pack an order".into(),
         meaning: String::new(),

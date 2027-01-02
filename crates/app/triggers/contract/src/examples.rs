@@ -49,6 +49,13 @@ pub(crate) fn set() -> Op {
     }
 }
 
+pub(crate) fn group() -> Op {
+    Op::Group {
+        triggers: vec![7, 9],
+        group: Some("Orders".into()),
+    }
+}
+
 pub(crate) fn set_for() -> Op {
     Op::SetFor {
         question: Question {
@@ -125,6 +132,16 @@ pub(crate) fn crossings() -> Query {
 
 pub(crate) fn longest_unjudged() -> Query {
     Query::LongestUnjudged
+}
+
+pub(crate) fn listed() -> Query {
+    Query::Listed { page: page() }
+}
+
+pub(crate) fn judged() -> Query {
+    Query::Judged {
+        triggers: vec![REFUSED, 9],
+    }
 }
 
 pub(crate) fn link_previews() -> Query {
