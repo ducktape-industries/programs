@@ -270,8 +270,9 @@ pub(crate) fn test<'a>(
     figure: impl Fn(&str) -> Option<&'a Figure>,
 ) -> (String, String) {
     let called = |id: &str| {
-        if let Some(figure) = figure(id).filter(|_| id.bytes().all(|byte| byte.is_ascii_digit())) {
-            return title(figure).to_owned();
+        if id.bytes().all(|byte| byte.is_ascii_digit()) {
+            return figure(id)
+                .map_or_else(|| say!(figure_of_id, id), |figure| title(figure).to_owned());
         }
         match full {
             true => id,

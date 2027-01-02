@@ -583,6 +583,14 @@ fn a_figure_is_called_in_its_readers_language() {
 }
 
 #[test]
+fn a_figure_that_is_gone_is_called_by_its_number() {
+    let mut gone = part(Is::Over(Than::Number(20)));
+    gone.figure = "17".into();
+    let (name, limit) = words::test(&gone, false, |_| None);
+    assert_eq!((name.as_str(), limit.as_str()), ("Figure 17 [1h]", "> 20"));
+}
+
+#[test]
 fn a_time_that_is_over_says_what_it_was() {
     let mut cx = opened_by(CY, a_world(vec![met()]), "7-1");
     says(&cx, "9:00 AM to 10:00 AM, everything is back");
