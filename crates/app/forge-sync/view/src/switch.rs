@@ -4,7 +4,7 @@ use ::program::preview::LinkAction;
 use abi::NetworkId;
 use crosspond_contract::offered::{Offered, Stands};
 use ducklink::on_chain;
-use forge_sync_contract::{CODE, Copied, Copying, Op, ROLE, ask};
+use forge_sync_contract::{Copied, Copying, Op, ROLE, ask};
 use setting_view::ui::On;
 use switch_card::{Known, Switch, Turns, card, known, state, vote};
 use validators_role::Motion;
@@ -21,13 +21,6 @@ pub struct Code {
     known: Known,
     copied: Option<Copied>,
     offers: Vec<LinkAction>,
-}
-
-/// The path of the link to a switch, where `route` is one.
-pub fn path_of(route: &str) -> Option<Vec<String>> {
-    let path = ducklink::tail(route.trim_matches('/')).ok()?;
-    let is_one = path.first().is_some_and(|kind| kind == CODE);
-    is_one.then_some(path)
 }
 
 pub async fn read(

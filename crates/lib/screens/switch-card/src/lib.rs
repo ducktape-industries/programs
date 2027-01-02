@@ -22,6 +22,14 @@ use vote_view::open::Vote;
 use vote_view::ui::NEEDS_AN_ACCOUNT;
 use vote_view::voters::named;
 
+/// The path of the link to a switch of `kind`, where `route` is one. The app decoded the link, so a port
+/// stands in the address as it is (`127.0.0.1:8080`), and nothing here decodes it again.
+pub fn path_of(route: &str, kind: &str) -> Option<Vec<String>> {
+    let path = route.trim_matches('/').split('/').map(str::to_owned);
+    let path: Vec<String> = path.collect();
+    (path.first()? == kind).then_some(path)
+}
+
 /// What a vote makes of the switch.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Turns {

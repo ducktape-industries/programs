@@ -66,7 +66,7 @@ fn opens(world: World, votes: Votes, network: NetworkId) -> TestAppContext {
 
 /// Follows the link to the switch.
 fn follows(cx: &mut TestAppContext, network: NetworkId) {
-    let route = format!("channel/{}/https/harbor.example", abi::hex(&network));
+    let route = format!("channel/{}/https/harbor.example:8443", abi::hex(&network));
     goes_to(cx, &route);
 }
 

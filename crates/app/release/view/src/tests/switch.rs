@@ -85,7 +85,7 @@ fn offers(followed: Option<Followed>, offers: Vec<LinkAction>) -> Releases {
 fn opens(releases: Releases, votes: Votes, network: [u8; 32]) -> TestAppContext {
     let (mut cx, _) = shows_on_chain(releases, votes);
     cx.host().handle::<NamedSubmit>(|_| Ok(applied(Vec::new())));
-    let route = format!("from/{}/https/harbor.example", abi::hex(&network));
+    let route = format!("from/{}/https/harbor.example:8443", abi::hex(&network));
     cx.host().stream::<HostRoute>().send(route);
     cx.run_until_parked();
     cx

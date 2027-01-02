@@ -12679,7 +12679,6 @@ dependencies = [
  "crosspond-contract",
  "crosspond-role",
  "crosspond-trait",
- "ducklink",
  "futures",
  "halo-role",
  "program",

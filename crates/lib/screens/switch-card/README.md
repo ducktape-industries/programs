@@ -9,6 +9,7 @@ client that asks the same link sends the same op.
 
 - `Switch` is what a view says of its own thing: its title, how it stands, what it means, and what its
   program offers this reader.
+- `path_of` reads the link the app opened the view by, which the app decoded.
 - `known` reads what the other network is called here, and why no link to it is open.
 - `state` says how it stands in the words the switches share.
 - `vote` finds the open vote that turns it. While one is open its request stands in place of the button.

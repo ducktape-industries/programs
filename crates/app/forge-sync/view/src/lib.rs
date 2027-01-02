@@ -9,8 +9,10 @@ mod switch;
 #[cfg(test)]
 mod tests;
 
+use forge_sync_contract::CODE;
 use serde::{Deserialize, Serialize};
 use setting_view::{Keeps, Setting, ui};
+use switch_card::path_of;
 use view::design::Ladder;
 use view::prelude::*;
 use view::{Div, Visits};
@@ -46,7 +48,7 @@ impl View for CopiedCode {
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         setting_view::attach(cx);
-        let switch_of = |route: &str| switch::path_of(route).map(Some);
+        let switch_of = |route: &str| path_of(route, CODE).map(Some);
         Visits::follow_links(cx, |view| &mut view.visits, switch_of, Self::opens);
     }
 }

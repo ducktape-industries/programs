@@ -8,7 +8,7 @@ use identity_role::AccountNumber;
 use setting_view::ui;
 use store::PageRequest;
 use store::labels::LinkPreviews;
-use switch_card::{Switch, Turns, card, leads_nowhere, state, vote};
+use switch_card::{Switch, Turns, card, leads_nowhere, path_of, state, vote};
 use validators_role::Motion;
 use view::Div;
 use view::design::Ladder;
@@ -28,15 +28,8 @@ pub(crate) struct Chat {
     offers: Vec<LinkAction>,
 }
 
-/// The path of the link to a switch, where `route` is one.
-fn path_of(route: &str) -> Option<Vec<String>> {
-    let path = ducklink::tail(route.trim_matches('/')).ok()?;
-    let is_one = path.first().is_some_and(|kind| kind == CHANNEL);
-    is_one.then_some(path)
-}
-
 pub(crate) fn is_one(route: &str) -> bool {
-    path_of(route).is_some()
+    path_of(route, CHANNEL).is_some()
 }
 
 pub(crate) async fn read(
@@ -45,7 +38,7 @@ pub(crate) async fn read(
     reader: Option<AccountNumber>,
 ) -> Result<Option<Chat>, Error> {
     let host = &host;
-    let path = path_of(&route).unwrap_or_default();
+    let path = path_of(&route, CHANNEL).unwrap_or_default();
     let Some(offered) = path.get(1..).and_then(Offered::read) else {
         return Ok(None);
     };

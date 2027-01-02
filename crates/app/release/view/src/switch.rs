@@ -3,7 +3,7 @@
 use ::program::preview::LinkAction;
 use abi::{NetworkId, role};
 use crosspond_contract::offered::{Offered, Stands};
-use release_contract::{FROM, Followed, Following, Op, ROLE, STABLE, ask};
+use release_contract::{Followed, Following, Op, ROLE, STABLE, ask};
 use setting_view::ui;
 use switch_card::{Known, Switch, Turns, card, known, leads_nowhere, state, vote};
 use validators_role::Motion;
@@ -32,13 +32,6 @@ enum Comes {
     ByItself,
     ForApproval,
     Refused(String),
-}
-
-/// The path of the link to a switch, where `route` is one.
-pub fn path_of(route: &str) -> Option<Vec<String>> {
-    let path = ducklink::tail(route.trim_matches('/')).ok()?;
-    let is_one = path.first().is_some_and(|kind| kind == FROM);
-    is_one.then_some(path)
 }
 
 pub async fn read(

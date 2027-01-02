@@ -11,8 +11,10 @@ mod tests;
 mod ui;
 
 use crosspond_role::act::Seek;
+use release_contract::FROM;
 use serde::{Deserialize, Serialize};
 use setting_view::{Keeps, Setting};
+use switch_card::path_of;
 use view::design::Ladder;
 use view::host::is_declined;
 use view::methods::NamedSubmit;
@@ -53,7 +55,7 @@ impl View for UpdatesFrom {
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         setting_view::attach(cx);
-        let switch_of = |route: &str| switch::path_of(route).map(Some);
+        let switch_of = |route: &str| path_of(route, FROM).map(Some);
         Visits::follow_links(cx, |view| &mut view.visits, switch_of, Self::opens);
     }
 }

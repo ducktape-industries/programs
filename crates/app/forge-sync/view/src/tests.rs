@@ -126,7 +126,10 @@ fn opens(
     cx.host().handle::<NamedSubmit>(|_| Ok(applied(Vec::new())));
     cx.open::<CopiedCode>();
     seated(&mut cx, &held);
-    let route = format!("code/{}/https/harbor.example/{REPO}", abi::hex(&network));
+    let route = format!(
+        "code/{}/https/harbor.example:8443/{REPO}",
+        abi::hex(&network)
+    );
     cx.host().stream::<HostRoute>().send(route);
     cx.run_until_parked();
     cx
