@@ -19,7 +19,7 @@ use super::slots::{
 };
 use super::{COMPUTE_CODE, as_key, enacted, key, surplus};
 use crate::tables::{GIVEN, GIVEN_BY_NAME, MAY};
-use crate::upgrade::code_that_lands;
+use crate::upgrade::{MOVES, code_that_lands};
 use crate::{Capability, Given, Grants, Op, Opened, PROGRAM, Runs, Servers, gave};
 use Capability::*;
 
@@ -293,6 +293,28 @@ fn notes_each(chain: &MockChain) {
     pages.for_each(drop);
 }
 
+/// What a halo from before the rows kept of the two: the powers their owner said by name, and no row.
+fn leaves_it_as_before_the_rows(chain: &MockChain) {
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    for (program, said) in [(COMPUTE, &BUILDS[..]), (EGRESS, &[Http][..])] {
+        GIVEN.remove(&ctx, &(key(NODE), program.to_owned()));
+        MAY.put(&ctx, &(program.to_owned(), key(NODE)), &said.to_vec());
+    }
+    GIVEN_BY_NAME.remove(&ctx);
+}
+
+fn walks_all_it_has_to_move(chain: &MockChain) {
+    let run = || chain.host(PROGRAM).exec(chain.env(PROGRAM));
+    for each in MOVES {
+        moves::begin_again(&run(), MOVES, each.name);
+    }
+    while !moves::are_done(&run(), MOVES).unwrap() {
+        chain
+            .submit(as_key(OPERATOR_KEY), PROGRAM, &Op::CarryOn)
+            .unwrap();
+    }
+}
+
 #[test]
 fn what_runs_before_the_rows_has_what_it_did_and_nothing_adds_to_it_until_that_is_noted() {
     let chain = owned();
@@ -300,11 +322,7 @@ fn what_runs_before_the_rows_has_what_it_did_and_nothing_adds_to_it_until_that_i
     places(&chain, OPERATOR_KEY, NODE, COMPUTE, &BUILDS, nobody_new()).unwrap();
     places(&chain, OPERATOR_KEY, NODE, EGRESS, &[Http], nobody_new()).unwrap();
     let before = [COMPUTE, EGRESS].map(|program| was_given(&chain, program));
-    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
-    for program in [COMPUTE, EGRESS] {
-        GIVEN.remove(&ctx, &(key(NODE), program.to_owned()));
-    }
-    GIVEN_BY_NAME.remove(&ctx);
+    leaves_it_as_before_the_rows(&chain);
     assert_eq!(does(&chain, COMPUTE).given.0, None);
     let early = gives(&chain, OPERATOR_KEY, NODE, COMPUTE, &powers(&[Submit])).unwrap_err();
     assert_eq!(early.code, code::WRONG_STATE);
@@ -317,11 +335,38 @@ fn what_runs_before_the_rows_has_what_it_did_and_nothing_adds_to_it_until_that_i
         [COMPUTE, EGRESS].map(|program| was_given(&chain, program)),
         before
     );
+    let ctx = chain.host(PROGRAM).exec(chain.env(PROGRAM));
     crate::surplus::of_earlier_code(&ctx, None, 10).unwrap();
     assert_eq!(optional(&chain, COMPUTE), [Upload], "the same code runs");
     reads_rows(&chain);
     assert_eq!(has(&chain, 0), [Process, Workdir, Upload]);
     assert_eq!(has(&chain, 1), [Http, Lane, Abroad]);
+}
+
+/// A network takes the core that reads the rows and the halo that writes them minutes apart, in either order,
+/// and new code of what runs there with them.
+#[test]
+fn an_upgrade_leaves_a_program_all_it_had_whether_the_computers_core_or_halo_came_first() {
+    for core_came_first in [true, false] {
+        let chain = surplus::listening();
+        COMPUTE_CODE.set(code_that_states(&chain, stated(&BUILDS, &[])));
+        places(&chain, OPERATOR_KEY, NODE, COMPUTE, &BUILDS, nobody_new()).unwrap();
+        places(&chain, OPERATOR_KEY, NODE, EGRESS, &[Http], nobody_new()).unwrap();
+        leaves_it_as_before_the_rows(&chain);
+        if core_came_first {
+            reads_rows(&chain);
+        }
+        surplus::set(&chain, 10, stated(&BUILDS, &[Upload]));
+        chain.at(11, 0);
+        surplus::heard(&chain, 10);
+        walks_all_it_has_to_move(&chain);
+        if !core_came_first {
+            reads_rows(&chain);
+        }
+        let had = [vec![Process, Workdir, Upload], vec![Http, Lane, Abroad]];
+        let has = [has(&chain, 0), has(&chain, 1)];
+        assert_eq!(has, had, "its core came first: {core_came_first}");
+    }
 }
 
 fn names_what_opened(chain: &MockChain) {

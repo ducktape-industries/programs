@@ -445,7 +445,10 @@ pub(crate) fn follow(ctx: &ExecCtx, node: &[u8], from: &str, to: &str) -> Result
     Ok(())
 }
 
-/// What an owner gave ends where the program's code asks for it no longer, wherever it stands.
+/// What an owner gave ends where the program's code asks for it no longer, wherever it stands. Before each slot
+/// is noted there is no row to end it in: what the code gave up is off what the vote offers and off the powers
+/// said by name, and `noted` reads both. A row begun here would stand ahead of `surplus::asks_by_name`, without
+/// the powers that came unnamed, and nothing would give them back.
 pub(crate) fn within(
     ctx: &ExecCtx,
     program: &String,
@@ -453,12 +456,10 @@ pub(crate) fn within(
     targets: &[String],
 ) -> Result<(), Error> {
     may::within(ctx, program, powers)?;
-    let is_noted = is_noted(ctx)?;
+    if !is_noted(ctx)? {
+        return Ok(());
+    }
     for (node, slot) in slots_under(ctx, program)? {
-        if !is_noted {
-            note(ctx, &node, program, slot)?;
-            continue;
-        }
         let before = row_of(ctx, &node, program, slot)?.unwrap_or_default();
         let left = as_it_opens(ctx, &node, as_asked(before.clone(), powers, targets))?;
         if left != before {
