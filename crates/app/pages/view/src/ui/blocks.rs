@@ -1368,6 +1368,7 @@ fn block_to_read(view: &Pages, row: &Row, cx: Cx, k: &Kit) -> AnyElement {
         .id(ElementId::Name(format!("pages-row-{}-code", row.id).into()))
         .flex()
         .items_start()
+        .pb(space::MD)
         .overflow_x_scroll()
         .child(words.flex_none())
         .into_any_element()
@@ -2639,7 +2640,12 @@ mod row_tests {
         });
         cx.run_until_parked();
         let scrolls = Some(view::wire::gpui::Overflow::Scroll);
-        assert_eq!(cx.style("pages-row-6-code").overflow.x, scrolls);
+        let boxed = cx.style("pages-row-6-code");
+        assert_eq!(boxed.overflow.x, scrolls);
+        assert!(
+            boxed.padding.bottom.is_some(),
+            "the bar stands under the words"
+        );
         let code = cx.style("pages-block-6").size.width;
         let words = cx.style("pages-block-5").size.width;
         assert_eq!(code, None, "as wide as its longest line");
