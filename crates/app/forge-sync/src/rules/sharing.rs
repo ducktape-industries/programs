@@ -1,8 +1,9 @@
 //! Which repositories another network may copy. Whoever holds this network's links picks them for each
-//! network by its id, and until then it copies none. One that asks for a repository it may not copy is
+//! network by its id, and until then it copies none but the branches picked for every network, each as it
+//! stands and without the history from before the copy began. One that asks for a repository it may not copy is
 //! answered as if this forge had none of that name, and the holders of links are asked, once a network:
 //! after a no nothing more it asks for reaches them until they pick for it again. All of it goes as the
-//! role shuts to the network, so a role that opens again starts with nothing.
+//! role shuts to the network, and the packs made for it, so a role that opens again starts with nothing.
 use ::program::{Cause, Ctx, Error, ExecCtx, QueryCtx, code, not_found, wrong_state};
 use awaits_role::CallBrought;
 use crosspond_contract::lets::{by_whoever_holds_links, network_at};
@@ -13,9 +14,18 @@ use scheduler_role::again_next_block;
 use subscriptions_trait::{Hears, subscribe};
 
 use super::holders::{self, Question, quoted};
-use super::{PORT, exhausted, network_of, pack, repo_of, role};
-use crate::state::{LIVE, NEXT_WISH, OpenWish, SHARES, WISHES, Wished};
-use crate::{NetworkId, Op, Shared, Sharing, Wish};
+use super::{PORT, exhausted, network_of, pack, refs_named, repo_of, role};
+use crate::state::{LIVE, NEWEST, NEXT_WISH, OpenWish, PUBLISHED, SHARES, WISHES, Wished};
+use crate::{NetworkId, Op, PageRequest, PageResponse, Published, Shared, Sharing, Wish};
+
+const BRANCHES: &str = "refs/heads/";
+
+/// What a network may copy of one repository.
+pub(super) enum Reach {
+    Whole,
+    /// This branch as it stands, by its ref's name.
+    Branch(String),
+}
 
 fn shared_with(ctx: &QueryCtx, network: &NetworkId) -> Result<Shared, Error> {
     let said = SHARES.get(ctx, network)?;
@@ -29,6 +39,14 @@ fn has(shared: &Shared, repo: &str) -> bool {
     }
 }
 
+fn reach(ctx: &QueryCtx, network: &NetworkId, repo: &str) -> Result<Option<Reach>, Error> {
+    if has(&shared_with(ctx, network)?, repo) {
+        return Ok(Some(Reach::Whole));
+    }
+    let branch = PUBLISHED.get(ctx, &repo.to_owned())?;
+    Ok(branch.map(Reach::Branch))
+}
+
 /// What a network hears of a repository it may not copy, whether there is one of that name or not.
 fn not_shared(repo: &str) -> Error {
     not_found(format!(
@@ -36,18 +54,39 @@ fn not_shared(repo: &str) -> Error {
     ))
 }
 
-pub(super) fn may_copy(ctx: &QueryCtx, peer: &Peer, repo: &str) -> Result<(), Error> {
+pub(super) fn may_copy(ctx: &QueryCtx, peer: &Peer, repo: &str) -> Result<Reach, Error> {
     let network = network_of(ctx, peer.link)?;
-    match has(&shared_with(ctx, &network)?, repo) {
-        true => Ok(()),
-        false => Err(not_shared(repo)),
+    reach(ctx, &network, repo)?.ok_or_else(|| not_shared(repo))
+}
+
+pub(super) fn may_copy_whole(ctx: &QueryCtx, peer: &Peer, repo: &str) -> Result<(), Error> {
+    match may_copy(ctx, peer, repo)? {
+        Reach::Whole => Ok(()),
+        Reach::Branch(_) => Err(Error::new(
+            code::UNSUPPORTED,
+            format!(
+                "{repo} is shared with every network as it stands, without its history: the op Copy takes it so. Whoever decides there can share the whole of it with yours"
+            ),
+        )),
+    }
+}
+
+pub(super) fn may_copy_branch(
+    ctx: &QueryCtx,
+    peer: &Peer,
+    repo: &str,
+    branch: &str,
+) -> Result<(), Error> {
+    match may_copy(ctx, peer, repo)? {
+        Reach::Branch(shared) if shared != branch => Err(not_shared(repo)),
+        Reach::Whole | Reach::Branch(_) => Ok(()),
     }
 }
 
 /// Refuses a pack asked by the ids of objects, of which a forge keeps those of every repository
 /// together, unless the network may copy them all.
 pub(super) fn may_copy_by_id(ctx: &QueryCtx, peer: &Peer, repo: &str) -> Result<(), Error> {
-    may_copy(ctx, peer, repo)?;
+    may_copy_whole(ctx, peer, repo)?;
     let network = network_of(ctx, peer.link)?;
     match shared_with(ctx, &network)? {
         Shared::All => Ok(()),
@@ -60,11 +99,16 @@ pub(super) fn may_copy_by_id(ctx: &QueryCtx, peer: &Peer, repo: &str) -> Result<
     }
 }
 
-/// Whether the network may copy it. Where it may not, and this forge has it, the wish is kept, and what
-/// is asked is refused by a word of its own: a run that is refused keeps nothing.
-pub(super) fn may_copy_or_wishes(ctx: &ExecCtx, peer: &Peer, repo: &str) -> Result<bool, Error> {
-    let Err(refused) = may_copy(ctx, peer, repo) else {
-        return Ok(true);
+/// What the network may copy of it. Where that is nothing, and this forge has it, the wish is kept, and
+/// what is asked is refused by a word of its own: a run that is refused keeps nothing.
+pub(super) fn may_copy_or_wishes(
+    ctx: &ExecCtx,
+    peer: &Peer,
+    repo: &str,
+) -> Result<Option<Reach>, Error> {
+    let refused = match may_copy(ctx, peer, repo) {
+        Ok(reach) => return Ok(Some(reach)),
+        Err(refused) => refused,
     };
     let network = network_of(ctx, peer.link)?;
     let is_new = !WISHES.has(ctx, &network) && is_here(ctx, repo)?;
@@ -78,7 +122,7 @@ pub(super) fn may_copy_or_wishes(ctx: &ExecCtx, peer: &Peer, repo: &str) -> Resu
     crosspond_trait::answer_later(ctx, packet.seq)?;
     let refusal = ::program::kernel::refusal_from(refused);
     crosspond_trait::answer_now(ctx, packet.seq, Err(refusal))?;
-    Ok(false)
+    Ok(None)
 }
 
 fn is_here(ctx: &QueryCtx, repo: &str) -> Result<bool, Error> {
@@ -216,9 +260,72 @@ fn let_go_of_the_rest(ctx: &ExecCtx, network: NetworkId) -> Result<(), Error> {
     Ok(())
 }
 
-/// One page of a link's live packs: those of repositories its network may copy no longer go.
+/// Lets every network the role is open to copy one branch of a repository, or none.
+pub(crate) fn publish(ctx: &ExecCtx, repo: String, branch: Option<String>) -> Result<(), Error> {
+    by_the_links_holder(ctx)?;
+    match branch {
+        None => PUBLISHED.remove(ctx, &repo),
+        Some(branch) => {
+            let name = format!("{BRANCHES}{branch}");
+            let stands = refs_named(ctx, repo.clone(), std::slice::from_ref(&name))?;
+            if stands.is_empty() {
+                return Err(not_found(format!("{repo} has no branch {branch}")));
+            }
+            PUBLISHED.put(ctx, &repo, &name);
+        }
+    }
+    unpublished(ctx, None)
+}
+
+pub(crate) fn published(
+    ctx: &QueryCtx,
+    page: &PageRequest,
+) -> Result<PageResponse<Published>, Error> {
+    let page = PUBLISHED.range(ctx, page)?;
+    Ok(page.map(|(repo, name)| Published {
+        repo,
+        branch: name.strip_prefix(BRANCHES).unwrap_or(&name).to_owned(),
+    }))
+}
+
+/// One page of every link's live packs.
+pub(crate) fn unpublished(ctx: &ExecCtx, after: Option<(LinkId, String)>) -> Result<(), Error> {
+    let page = LIVE.prefix_of(&()).limit(u64::from(PAGE));
+    let page = match after {
+        Some(last) => page.after(LIVE.key(&last)),
+        None => page,
+    };
+    let live = LIVE.scan(ctx, page)?;
+    let is_full = live.len() == PAGE as usize;
+    let last = live.last().map(|(last, _)| last.clone());
+    for ((link, repo), n) in live {
+        gone_unless_it_may(ctx, link, &repo, n)?;
+    }
+    match last.filter(|_| is_full) {
+        Some(last) => again_next_block(ctx, &Op::Unpublished { after: Some(last) }),
+        None => Ok(()),
+    }
+}
+
+fn gone_unless_it_may(ctx: &ExecCtx, link: LinkId, repo: &str, n: u64) -> Result<(), Error> {
+    let network = network_of(ctx, link)?;
+    let is_role_open = crosspond_trait::opened_by(ctx, link, PORT)?.is_some();
+    let may = match reach(ctx, &network, repo)?.filter(|_| is_role_open) {
+        Some(Reach::Whole) => true,
+        Some(Reach::Branch(branch)) => {
+            let newest = NEWEST.get(ctx, &n)?;
+            newest.is_some_and(|newest| newest.branch == branch)
+        }
+        None => false,
+    };
+    match may {
+        true => Ok(()),
+        false => pack::taken_back(ctx, n, &not_shared(repo).message),
+    }
+}
+
+/// One page of a link's live packs: those its network may copy no longer go.
 pub(crate) fn unshared(ctx: &ExecCtx, link: LinkId, after: Option<String>) -> Result<(), Error> {
-    let shared = shared_with(ctx, &network_of(ctx, link)?)?;
     let page = LIVE.prefix_of(&link).limit(u64::from(PAGE));
     let page = match after {
         Some(repo) => page.after(LIVE.key(&(link, repo))),
@@ -228,9 +335,7 @@ pub(crate) fn unshared(ctx: &ExecCtx, link: LinkId, after: Option<String>) -> Re
     let last = live.last().map(|((_, repo), _)| repo.clone());
     let is_full = live.len() == PAGE as usize;
     for ((_, repo), n) in live {
-        if !has(&shared, &repo) {
-            pack::taken_back(ctx, n, &not_shared(&repo).message)?;
-        }
+        gone_unless_it_may(ctx, link, &repo, n)?;
     }
     match last.filter(|_| is_full) {
         Some(after) => {

@@ -8,7 +8,7 @@ use serde_json::json;
 
 use super::pictures;
 use super::screen::{asked, fence, metric, read};
-use super::switches::Switches;
+use super::switches::{Code, Switches};
 use super::{Day, LIST, Links, Page};
 
 const IDENTITY: &str = identity_contract::PROGRAM;
@@ -172,6 +172,12 @@ fn talking_to_another(day: Day<'_>, links: &Links, switches: Option<&Switches<'_
             say!(chat_when_on).to_owned(),
             say!(chat_when_off).to_owned(),
         ]);
+        parts.extend(
+            switches
+                .code
+                .iter()
+                .flat_map(|code| its_code(day, switches, code)),
+        );
     }
     parts.extend([
         say!(connect_to_another, network, crosspond),
@@ -182,6 +188,16 @@ fn talking_to_another(day: Day<'_>, links: &Links, switches: Option<&Switches<'_
         parts.push(say!(end_the_first_one, linked = switches.linked()));
     }
     page(TALKING, say!(talking_to_another), parts)
+}
+
+fn its_code(day: Day<'_>, switches: &Switches<'_>, code: &Code) -> [String; 4] {
+    let (network, linked) = (day.network, switches.linked());
+    [
+        say!(see_how_your_apps_are_made, network, linked),
+        alone(&code.switch),
+        say!(code_when_on, linked, copy = code.copy),
+        say!(code_when_off).to_owned(),
+    ]
 }
 
 fn automatic_updates(day: Day<'_>, links: &Links, switches: Option<&Switches<'_>>) -> Page {

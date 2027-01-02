@@ -28,7 +28,7 @@ fn shares(repos: Shared) -> Op {
     }
 }
 
-fn share(host: &MockHost, repos: &[&str]) {
+pub(super) fn share(host: &MockHost, repos: &[&str]) {
     run(host, signed(HOLDER), shares(these(repos))).unwrap();
 }
 
@@ -40,7 +40,7 @@ fn sharing(host: &MockHost) -> Sharing {
     }
 }
 
-fn asks_for(host: &MockHost, repo: &str) -> Result<(), Error> {
+pub(super) fn asks_for(host: &MockHost, repo: &str) -> Result<(), Error> {
     comes_over_the_link(host, BY_ITS_ROLE, &Wire::Repo { repo: repo.into() })
 }
 
@@ -59,14 +59,14 @@ fn refused_by_a_word(sent: &Sent) -> Refusal {
     }
 }
 
-fn refs_of(host: &MockHost, repo: &str) -> Result<(), Error> {
+pub(super) fn refs_of(host: &MockHost, repo: &str) -> Result<(), Error> {
     host.attempt(|| {
         let ctx = host.exec(delivered());
         ForgeSync::refs(&ctx, &peer(), repo.into(), None, 1).map(drop)
     })
 }
 
-fn pack_of(host: &MockHost, repo: &str, refs: &[&str]) -> Result<u64, Error> {
+pub(super) fn pack_of(host: &MockHost, repo: &str, refs: &[&str]) -> Result<u64, Error> {
     let refs: Vec<String> = refs.iter().map(|name| (*name).to_owned()).collect();
     host.attempt(|| {
         let ctx = host.exec(delivered());
@@ -108,7 +108,7 @@ fn pressed(host: &MockHost, op: &[u8]) -> Result<(), Error> {
     run(host, signed(HOLDER), decoded(op).unwrap())
 }
 
-fn told(host: &MockHost, role: &str, by: Option<OpenedBy>) {
+pub(super) fn told(host: &MockHost, role: &str, by: Option<OpenedBy>) {
     let event = abi::encode(&Let {
         network: THEM,
         role: role.into(),

@@ -2,6 +2,7 @@
 //! its proven refs and the mirror's a page at a time, each page pushed with one pack carried in parts;
 //! and it builds the same packs for the networks that mirror its own (README: a sync's states).
 mod by_trait;
+mod offered;
 mod program;
 mod rules;
 mod state;
@@ -11,7 +12,7 @@ mod upgrade;
 
 pub use forge_sync_contract::*;
 pub use program::ForgeSync;
-pub use state::{OPEN, PACKS};
+pub use state::{NEWEST, OPEN, PACKS};
 
 pub fn describe(op: &Op) -> describe::Description {
     let title = match op {
@@ -54,6 +55,29 @@ pub fn describe(op: &Op) -> describe::Description {
         Op::Unshared { link, .. } => {
             format!("End what link {link} copies that is shared with it no longer")
         }
+        Op::Copy {
+            network,
+            repo,
+            local,
+        } => format!(
+            "Copy the newest {repo} of the workspace {} in {local}",
+            first_digits(network)
+        ),
+        Op::EndCopy { network, repo } => format!(
+            "End the copy of {repo} of the workspace {}",
+            first_digits(network)
+        ),
+        Op::Publish {
+            repo,
+            branch: Some(branch),
+        } => format!("Let every linked workspace copy {branch} of {repo} as it stands"),
+        Op::Publish { repo, branch: None } => {
+            format!("Let linked workspaces no longer copy {repo}, but for those it is shared with")
+        }
+        Op::Unpublished { .. } => {
+            "End what linked workspaces copy that is published no longer".to_owned()
+        }
+        Op::BuiltCut { n, .. } => format!("Pack {n} is built"),
         Op::CarryOn => "Take forge-sync's older rows over by a page".to_owned(),
     };
     describe::Description {

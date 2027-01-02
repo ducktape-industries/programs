@@ -897,7 +897,7 @@ fn decided(chain: &MockChain, motion: valset::Motion) -> usize {
 }
 
 #[test]
-fn a_founder_turns_updates_and_chat_on_and_off_and_ends_the_link_before_it_ever_opened() {
+fn a_founder_turns_updates_chat_and_code_on_and_off_and_ends_the_link_before_it_ever_opened() {
     let offers = offers();
     let picked: Vec<&Offer> = offers.iter().filter(|offer| offer.founded).collect();
     let chain = founded_with(&picked, |chain, offer, picked| {
@@ -914,7 +914,7 @@ fn a_founder_turns_updates_and_chat_on_and_off_and_ends_the_link_before_it_ever_
     let network = [10; 32];
     let program = release::PROGRAM.to_owned();
     let installer = asked(&chain, identity::ask::OfProgram { program }).unwrap();
-    let to_the_switch = |what: &str| {
+    let to_the_switch = |what: &str| -> Vec<String> {
         let origin = "https://node.example.org".to_owned();
         let path = Offered { network, origin }.path().unwrap();
         std::iter::once(what.to_owned()).chain(path).collect()
@@ -956,6 +956,23 @@ fn a_founder_turns_updates_and_chat_on_and_off_and_ends_the_link_before_it_ever_
         assert_eq!(stands(), (true, true, true, false));
     }
     press(&chain, chat(), TURN_ON);
+    let code = || {
+        let mut path = to_the_switch(forge_sync::CODE);
+        path.push("programs".to_owned());
+        let reader = founder;
+        asked(&chain, forge_sync::ask::LinkActions { path, reader })
+    };
+    let copied = || {
+        let repo = "programs".to_owned();
+        asked(&chain, forge_sync::ask::Copied { network, repo }).map(|copied| copied.stands)
+    };
+    for _ in 0..2 {
+        assert_eq!(press(&chain, code(), TURN_ON), 3);
+        assert_eq!(copied(), Some(forge_sync::Copying::Connecting));
+        assert_eq!(press(&chain, code(), TURN_OFF), 1);
+        assert_eq!(copied(), None);
+    }
+    assert_eq!(stands(), (true, true, true, true), "the rest stays on");
     let decision = crosspond::Decision::Part;
     let part = crosspond::Op::Decide { network, decision };
     assert_eq!(decided(&chain, by(abi::role::CROSSPOND, &part).motion()), 1);

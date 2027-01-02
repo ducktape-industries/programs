@@ -3,17 +3,16 @@
 use ::program::preview::LinkAction;
 use abi::{NetworkId, role};
 use crosspond_contract::offered::{Offered, Stands};
-use crosspond_role::ask::Unlinked;
 use release_contract::{FROM, Followed, Following, Op, ROLE, STABLE, ask};
 use setting_view::ui;
-use switch_card::{Switch, Turns, card, leads_nowhere, state, vote};
+use switch_card::{Known, Switch, Turns, card, known, leads_nowhere, state, vote};
 use validators_role::Motion;
 use view::Div;
 use view::design::Ladder;
 use view::prelude::*;
 
 use crate::UpdatesFrom;
-use crate::following::{installer, linked, runs_for_anyone};
+use crate::following::{installer, runs_for_anyone};
 
 /// What is read of it. None of it where the link names a network that nothing here knows.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -66,16 +65,13 @@ pub async fn read(
         let path = path.clone();
         releaser.ask(host, ask::LinkActions { path, reader }).await
     };
-    let (linked, unlinked, followed, offers, installer) = futures::try_join!(
-        linked(host, network),
-        host.query_where_offered(Unlinked { network }),
+    let (known, followed, offers, installer) = futures::try_join!(
+        known(host, network),
         releaser.ask(host, followed),
         offers,
         installer(host, &releaser.program),
     )?;
-    let unlinked = unlinked.flatten().and_then(|unlinked| unlinked.read());
-    let (called, why) = unlinked.map_or((None, None), |it| (Some(it.name), it.why));
-    let Some(name) = linked.or(called) else {
+    let Some(Known { name, why }) = known else {
         return Ok(None);
     };
     let may_install = installer.is_some_and(|installer| installer.may);

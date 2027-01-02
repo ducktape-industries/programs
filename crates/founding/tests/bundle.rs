@@ -33,20 +33,25 @@ fn module(tag: &str) -> Vec<u8> {
     module.finish()
 }
 
+// What `program`'s code and describe module are built as.
+fn stems(program: &str) -> [String; 2] {
+    let stem = program.replace('-', "_");
+    let describe = format!("{stem}.describe");
+    [stem, describe]
+}
+
 fn release(dir: &Path) {
-    for (program, view) in founding::PROGRAMS {
-        fs::write(dir.join(format!("{program}.wasm")), module(program)).unwrap();
-        fs::write(dir.join(format!("{view}.wasm")), module(view)).unwrap();
-        let describe = format!("{program}.describe");
-        fs::write(dir.join(format!("{describe}.wasm")), module(&describe)).unwrap();
-    }
-    for program in founding::UNVIEWED.iter().chain(founding::UNFOUNDED) {
-        let stem = program.replace('-', "_");
-        fs::write(dir.join(format!("{stem}.wasm")), module(program)).unwrap();
-        let describe = format!("{stem}.describe");
-        fs::write(dir.join(format!("{describe}.wasm")), module(&describe)).unwrap();
+    let writes = |stem: &str, tag: &str| {
+        fs::write(dir.join(format!("{stem}.wasm")), module(tag)).unwrap();
+    };
+    let founded = founding::PROGRAMS.iter().map(|(program, _)| program);
+    let others = founding::UNVIEWED.iter().chain(founding::UNFOUNDED);
+    for program in founded.chain(others) {
+        let [stem, describe] = stems(program);
+        writes(&stem, program);
+        writes(&describe, &describe);
         if let Some(view) = founding::module(program).unwrap() {
-            fs::write(dir.join(format!("{view}.wasm")), module(view)).unwrap();
+            writes(view, view);
         }
     }
     for program in founding::WARNED {
@@ -101,8 +106,11 @@ fn the_bundle_holds_founded_programs_and_optional_agent_assets() {
         let packed = fs::read(out.path().join(format!("{program}.wasm"))).unwrap();
         assert_eq!(section(&packed, "tag"), [program.as_bytes().to_vec()]);
         assert_eq!(section(&packed, pack::VIEW_SECTION), [module(view)]);
-        let describe = module(&format!("{program}.describe"));
-        assert_eq!(section(&packed, pack::DESCRIBE_SECTION), [describe]);
+        let [_, describe] = stems(program);
+        assert_eq!(
+            section(&packed, pack::DESCRIBE_SECTION),
+            [module(&describe)]
+        );
         assert_eq!(section(&packed, SCHEMA.section), [schema(program)]);
     }
     for program in founding::WARNED {
@@ -114,8 +122,11 @@ fn the_bundle_holds_founded_programs_and_optional_agent_assets() {
         let packed = fs::read(out.path().join(format!("{program}.wasm"))).unwrap();
         assert_eq!(section(&packed, "tag"), [program.as_bytes().to_vec()]);
         assert!(section(&packed, pack::VIEW_SECTION).is_empty());
-        let describe = module(&format!("{}.describe", program.replace('-', "_")));
-        assert_eq!(section(&packed, pack::DESCRIBE_SECTION), [describe]);
+        let [_, describe] = stems(program);
+        assert_eq!(
+            section(&packed, pack::DESCRIBE_SECTION),
+            [module(&describe)]
+        );
         assert_eq!(section(&packed, SCHEMA.section), [schema(program)]);
     }
     let params = fs::read(out.path().join("forge.params")).unwrap();

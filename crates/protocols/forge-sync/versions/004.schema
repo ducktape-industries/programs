@@ -1,0 +1,649 @@
+{
+  "declaration": "(Op, Answer)",
+  "definitions": [
+    [
+      "()",
+      {
+        "primitive": 0
+      }
+    ],
+    [
+      "(Op, Answer)",
+      {
+        "tuple": {
+          "elements": [
+            "Op",
+            "Answer"
+          ]
+        }
+      }
+    ],
+    [
+      "Answer",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Refs",
+              "Answer__Refs"
+            ],
+            [
+              1,
+              "Packing",
+              "Answer__Packing"
+            ],
+            [
+              2,
+              "Taken",
+              "Answer__Taken"
+            ],
+            [
+              3,
+              "Repo",
+              "Answer__Repo"
+            ],
+            [
+              4,
+              "PackingRefs",
+              "Answer__PackingRefs"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Answer__Packing",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "n",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Answer__PackingRefs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "refs",
+                "Vec<Ref>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Answer__Refs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "refs",
+                "Vec<Ref>"
+              ],
+              [
+                "next",
+                "Option<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Answer__Repo",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "hash",
+                "HashKind"
+              ],
+              [
+                "head",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Answer__Taken",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "BlobId",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Sha256",
+              "BlobId__Sha256"
+            ],
+            [
+              1,
+              "Sha1",
+              "BlobId__Sha1"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "BlobId__Sha1",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "[u8; 20]"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "BlobId__Sha256",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "[u8; 32]"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Code",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "blob",
+                "BlobId"
+              ],
+              [
+                "len",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "HashKind",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Sha256",
+              "HashKind__Sha256"
+            ],
+            [
+              1,
+              "Sha1",
+              "HashKind__Sha1"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "HashKind__Sha1",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "HashKind__Sha256",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Op",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Refs",
+              "Op__Refs"
+            ],
+            [
+              1,
+              "Pack",
+              "Op__Pack"
+            ],
+            [
+              2,
+              "Packed",
+              "Op__Packed"
+            ],
+            [
+              3,
+              "Unpackable",
+              "Op__Unpackable"
+            ],
+            [
+              4,
+              "Repo",
+              "Op__Repo"
+            ],
+            [
+              5,
+              "Parts",
+              "Op__Parts"
+            ],
+            [
+              6,
+              "LetGo",
+              "Op__LetGo"
+            ],
+            [
+              7,
+              "PackRefs",
+              "Op__PackRefs"
+            ],
+            [
+              8,
+              "PackNewest",
+              "Op__PackNewest"
+            ],
+            [
+              9,
+              "PartsCut",
+              "Op__PartsCut"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Op__LetGo",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "ask",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Pack",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "wants",
+                "Vec<String>"
+              ],
+              [
+                "haves",
+                "Vec<String>"
+              ],
+              [
+                "ask",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__PackNewest",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "branch",
+                "String"
+              ],
+              [
+                "held",
+                "Option<String>"
+              ],
+              [
+                "ask",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__PackRefs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "refs",
+                "Vec<String>"
+              ],
+              [
+                "haves",
+                "Vec<String>"
+              ],
+              [
+                "ask",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Packed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "ask",
+                "u64"
+              ],
+              [
+                "pack",
+                "Code"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Parts",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "ask",
+                "u64"
+              ],
+              [
+                "parts",
+                "Vec<Code>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__PartsCut",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "ask",
+                "u64"
+              ],
+              [
+                "parts",
+                "Vec<Code>"
+              ],
+              [
+                "cut",
+                "Vec<String>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Refs",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "after",
+                "Option<String>"
+              ],
+              [
+                "limit",
+                "u32"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Repo",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Unpackable",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "ask",
+                "u64"
+              ],
+              [
+                "why",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Option<String>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "String"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Ref",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "name",
+                "String"
+              ],
+              [
+                "oid",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "String",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Code>",
+      {
+        "sequence": {
+          "elements": "Code",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Ref>",
+      {
+        "sequence": {
+          "elements": "Ref",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<String>",
+      {
+        "sequence": {
+          "elements": "String",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "[u8; 20]",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 20,
+            "start": 20
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "[u8; 32]",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 32,
+            "start": 32
+          },
+          "length_width": 0
+        }
+      }
+    ],
+    [
+      "u32",
+      {
+        "primitive": 4
+      }
+    ],
+    [
+      "u64",
+      {
+        "primitive": 8
+      }
+    ],
+    [
+      "u8",
+      {
+        "primitive": 1
+      }
+    ]
+  ]
+}

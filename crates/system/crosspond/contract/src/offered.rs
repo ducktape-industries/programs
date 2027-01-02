@@ -21,6 +21,7 @@ use crate::{Decision, NetworkId, Op, Reaching, RoleFrom, Tie};
 pub const TURN_ON: &str = "Turn on";
 pub const TURN_OFF: &str = "Turn off";
 pub const TRY_AGAIN: &str = "Try again";
+pub const GET_NEWER: &str = "Get what's new";
 
 /// The first segment of the link to the switch for the channel people of both networks share, before
 /// [`Offered::path`].
@@ -28,6 +29,14 @@ pub const CHANNEL: &str = "channel";
 
 /// The role by which another network's messages come here.
 pub const MESSAGES: &str = "crosspond/messaging";
+
+/// What is known here of the network a switch is for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Shown {
+    pub name: String,
+    /// Why the last try opened no link to it.
+    pub why: Option<String>,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Offered {
@@ -92,6 +101,34 @@ impl Offered {
             network: self.network,
         };
         action(ctx, TRY_AGAIN, role::CROSSPOND, abi::encode(&op))
+    }
+
+    /// What a switch of another program than crosspond shows of it. None for a network that a link only
+    /// says is there, and where another program than crosspond links the networks here: a press sends
+    /// crosspond's own ops (`Reach`, `Decide`). A network gives crosspond what name it likes, so programs
+    /// says which one it runs under.
+    pub fn shown(&self, ctx: &QueryCtx) -> Result<Option<Shown>, Error> {
+        let crosspond = ctx.runs_as(crate::PROGRAM)?;
+        if ctx.env().roles.get(role::CROSSPOND) != Some(&crosspond) {
+            return Ok(None);
+        }
+        if let Some(unlinked) = self.unlinked(ctx)? {
+            return Ok(Some(Shown {
+                name: unlinked.name,
+                why: unlinked.why,
+            }));
+        }
+        for link in crosspond_trait::links_to(ctx, self.network)? {
+            let Some(row) = crosspond_trait::link(ctx, link)?.filter(|row| !row.closed) else {
+                continue;
+            };
+            let called = crosspond_trait::called(ctx, link)?;
+            return Ok(Some(Shown {
+                name: called.unwrap_or(row.name),
+                why: None,
+            }));
+        }
+        Ok(None)
     }
 
     /// What the founding calls it, and why no link to it is open. None where the founding offered no such

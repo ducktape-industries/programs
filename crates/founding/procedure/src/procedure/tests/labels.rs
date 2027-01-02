@@ -5,7 +5,7 @@
 
 use std::collections::BTreeMap;
 
-const SHOWN: [(&str, &[&str]); 12] = [
+const SHOWN: [(&str, &[&str]); 13] = [
     ("app/approvals/view", &["Approve"]),
     ("app/conversations/view", &["Open thread"]),
     (
@@ -77,6 +77,10 @@ const SHOWN: [(&str, &[&str]); 12] = [
         "app/updates/software-view",
         &["Choose where it runs", "Software"],
     ),
+    (
+        "lib/screens/switch-card",
+        &["Get what’s new", "Turn off", "Turn on"],
+    ),
     ("lib/screens/vote-view", &["Open Approvals"]),
 ];
 
@@ -89,7 +93,7 @@ fn worded(at: &str) -> Vec<[String; 2]> {
 }
 
 fn names(said: &str, label: &str) -> bool {
-    let goes_on = [" {", " the "];
+    let goes_on = [" {", " the ", " **"];
     let mut found = said.match_indices(label);
     found.any(|(at, _)| {
         let rest = &said[at + label.len()..];

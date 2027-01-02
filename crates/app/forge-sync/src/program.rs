@@ -7,13 +7,13 @@ use abi::role::halo::Capability;
 use forge_sync_protocol::{Code, PackOf, RefsPage, RepoIs};
 use protocol::Peer;
 
-use crate::rules;
 use crate::state::{
-    COMMANDS, LIVE, MIRRORS, NEXT_ASK, NEXT_PACK, NEXT_WISH, NUMBERED_BEFORE, OFFERED, OPEN, PACKS,
-    PENDING, PROVEN, SHARES, TAKING, UNSTAGING, WAITING, WISHES,
+    COMMANDS, COPIES, CUT, GIVEN, LIVE, MIRRORS, NEWEST, NEXT_ASK, NEXT_PACK, NEXT_WISH,
+    NUMBERED_BEFORE, OFFERED, OPEN, PACKS, PENDING, PROVEN, PUBLISHED, SHARES, TAKING, UNSTAGING,
+    WAITING, WISHES,
 };
 use crate::upgrade::{MOVES, carry_on, shut_to_older_builds};
-use crate::{Op, PROGRAM, Query, Reply};
+use crate::{Op, PROGRAM, Query, Reply, offered, rules};
 
 pub struct ForgeSync;
 
@@ -54,8 +54,25 @@ impl forge_sync_protocol::ForgeSync for ForgeSync {
         rules::pack_refs(ctx, peer, repo, refs, haves, ask)
     }
 
-    fn parts(ctx: &ExecCtx, peer: &Peer, ask: u64, parts: Vec<Code>) -> Result<(), Error> {
-        rules::parts(ctx, peer, ask, parts)
+    fn pack_newest(
+        ctx: &ExecCtx,
+        peer: &Peer,
+        repo: String,
+        branch: String,
+        held: Option<String>,
+        ask: u64,
+    ) -> Result<PackOf, Error> {
+        rules::pack_newest(ctx, peer, repo, branch, held, ask)
+    }
+
+    fn parts(
+        ctx: &ExecCtx,
+        peer: &Peer,
+        ask: u64,
+        parts: Vec<Code>,
+        cut: Vec<String>,
+    ) -> Result<(), Error> {
+        rules::parts(ctx, peer, ask, parts, cut)
     }
 
     fn unpackable(ctx: &ExecCtx, peer: &Peer, ask: u64, why: String) -> Result<(), Error> {
@@ -108,13 +125,18 @@ impl Program for ForgeSync {
         NEXT_ASK.table(),
         WAITING.table(),
         PENDING.table(),
+        COPIES.table(),
+        CUT.table(),
         NUMBERED_BEFORE.table(),
         NEXT_PACK.table(),
         PACKS.table(),
         OPEN.table(),
         LIVE.table(),
         OFFERED.table(),
+        NEWEST.table(),
+        GIVEN.table(),
         SHARES.table(),
+        PUBLISHED.table(),
         WISHES.table(),
         NEXT_WISH.table(),
         moves::TABLES[0],
@@ -158,6 +180,17 @@ impl Program for ForgeSync {
             Query::Mirrors { page } => Ok(Reply::Mirrors(rules::mirrors(ctx, &page)?)),
             Query::Pack { n } => Ok(Reply::Pack(PACKS.get(ctx, &n)?)),
             Query::Sharing { network } => Ok(Reply::Sharing(rules::sharing(ctx, &network)?)),
+            Query::Published { page } => Ok(Reply::Published(rules::published(ctx, &page)?)),
+            Query::Copied { network, repo } => {
+                Ok(Reply::Copied(rules::copied(ctx, network, repo)?))
+            }
+            Query::LinkPreviews(ask) => {
+                let labels = store::labels::answer(ctx, ask, |path| offered::label(ctx, path))?;
+                Ok(Reply::LinkPreviews(labels))
+            }
+            Query::LinkActions { path, reader } => {
+                Ok(Reply::LinkActions(offered::actions(ctx, &path, reader)?))
+            }
         }
     }
 }
@@ -177,6 +210,7 @@ impl Awaiting for ForgeSync {
             Op::Begin { n } => rules::begin(ctx, n),
             Op::Part { n, part } => rules::part(ctx, n, part),
             Op::Built { n } => rules::built(ctx, n),
+            Op::BuiltCut { n, cut, from } => rules::built_cut(ctx, n, cut, from),
             Op::Unpackable { n, why } => rules::unbuilt(ctx, n, why),
             Op::Closed { link } => rules::closed(ctx, link),
             Op::Answered {
@@ -198,6 +232,14 @@ impl Awaiting for ForgeSync {
                 brought,
             } => rules::voted(ctx, network, asked, brought),
             Op::Unshared { link, after } => rules::unshared(ctx, link, after),
+            Op::Publish { repo, branch } => rules::publish(ctx, repo, branch),
+            Op::Unpublished { after } => rules::unpublished(ctx, after),
+            Op::Copy {
+                network,
+                repo,
+                local,
+            } => rules::copy(ctx, network, repo, local),
+            Op::EndCopy { network, repo } => rules::end_copy(ctx, network, repo),
             Op::CarryOn => carry_on(ctx),
         }
     }

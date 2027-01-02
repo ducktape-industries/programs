@@ -1,30 +1,33 @@
 //! What both sides of a mirror ask of the other programs by role: forge's repositories and refs,
 //! crosspond's links and sends, and forge-sync's own account.
 mod closed;
+mod copies;
 pub(crate) mod holders;
 mod mirror;
 mod pack;
 mod sharing;
 
 pub(crate) use closed::closed;
+pub(crate) use copies::{copied, copy, end_copy, linked, shut};
 pub(crate) use mirror::{
     answered, carried, compare, end, mirror, mirrors, parts, replied, repoint, sync, take,
     unpackable, unstage,
 };
-pub(crate) use pack::{begin, built, let_go, pack, pack_refs, part, refs, repo, unbuilt};
+pub(crate) use pack::{
+    begin, built, built_cut, let_go, pack, pack_newest, pack_refs, part, refs, repo, unbuilt,
+};
 pub(crate) use sharing::{
-    ask_owners, decline, forgotten, hears_its_role, share, sharing, unshared, voted,
+    ask_owners, decline, forgotten, hears_its_role, publish, published, share, sharing,
+    unpublished, unshared, voted,
 };
 
 use ::program::{AccountNumber, Error, ExecCtx, ProgramId, QueryCtx, not_found, unexpected_reply};
 use abi::NetworkId;
 use crosspond_trait::LinkId;
 use forge_contract::{RefInfo, RefName, Repo};
+pub(crate) use forge_sync_contract::ROLE as PORT;
 use forge_sync_protocol::PAGE;
-use protocol::Protocol;
 use subscriptions_trait::{Hears, subscribe};
-
-pub(crate) const PORT: &str = <forge_sync_protocol::Op as Protocol>::ROLE;
 
 fn role(ctx: &QueryCtx, name: &str) -> Result<ProgramId, Error> {
     Ok(ctx.env().role(name)?.clone())

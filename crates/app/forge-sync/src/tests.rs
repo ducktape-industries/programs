@@ -11,6 +11,7 @@ use ::program::{
 };
 use abi::Roles;
 use abi::open::Open;
+use crosspond_role::Unlinked;
 use crosspond_trait::mock;
 use crosspond_trait::{
     Carried, Carrying, Delivery, Here, Links, Op as Crosses, OpenedBy, Packet, Wanted, Which,
@@ -29,6 +30,9 @@ use crate::{
     Syncing,
 };
 
+mod copies;
+mod offered;
+mod published;
 mod sharing;
 
 const HOLDER: AccountNumber = 21;
@@ -77,6 +81,8 @@ struct World {
     closed: bool,
     shut: bool,
     opened_by: OpenedBy,
+    /// A network offered to this one that no link is open to yet.
+    unlinked: Option<Unlinked>,
     links_held_by: crosspond_trait::Holder,
     placed: Vec<[u8; 32]>,
     spoken: Vec<Version>,
@@ -232,7 +238,7 @@ fn crosspond_role(world: &World, request: &[u8]) -> Result<Vec<u8>, Error> {
         Some(Query::Links { which, .. }) => {
             let is_one = match which {
                 Which::Heard { .. } => !(world.shut | world.closed),
-                Which::To(network) => network == THEM,
+                Which::To(network) => network == THEM && world.unlinked.is_none(),
                 Which::Called(_) => false,
             };
             Reply::Links(Links {
@@ -244,7 +250,20 @@ fn crosspond_role(world: &World, request: &[u8]) -> Result<Vec<u8>, Error> {
             holder: world.links_held_by.clone(),
             ..mock::home([4; 32])
         }),
-        None => return Err(unsupported("nothing asked by the trait")),
+        None => match decoded::<crosspond_contract::Query>(request)? {
+            crosspond_contract::Query::RoleFrom { .. } => {
+                let stands = crosspond_contract::RoleFrom {
+                    open: (!world.shut).then_some(LINK),
+                    decided: false,
+                };
+                return Ok(abi::encode(&crosspond_contract::Reply::RoleFrom(stands)));
+            }
+            crosspond_contract::Query::Unlinked { .. } => {
+                let unlinked = world.unlinked.as_ref().map(Open::of);
+                return Ok(abi::encode(&::crosspond_role::Reply::Unlinked(unlinked)));
+            }
+            other => return Err(unsupported(other)),
+        },
     };
     Ok(abi::encode(&reply))
 }
@@ -266,6 +285,10 @@ fn programs_role(_: Env, request: &[u8]) -> Result<Vec<u8>, Error> {
             let held = programs_role::mock::held(names, Some(Holder::Account(HOLDER)));
             Ok(abi::encode(&held))
         }
+        programs_role::Query::Program(_) => Ok(abi::encode(&programs_role::Reply::Program {
+            height: 1,
+            entry: None,
+        })),
         other => Err(unsupported(other)),
     }
 }
@@ -347,6 +370,7 @@ fn sharing_nothing() -> (MockHost, TheWorld) {
         closed: false,
         shut: false,
         opened_by: OpenedBy::Name,
+        unlinked: None,
         links_held_by: crosspond_trait::Holder::Account(HOLDER),
         placed: vec![NODE, OTHER_NODE],
         spoken: forge_sync_protocol::Op::VERSIONS.to_vec(),
@@ -463,6 +487,7 @@ struct Sent {
     booked: usize,
     ended: Vec<awaits_role::WorkEnd>,
     subscribed: Vec<String>,
+    subscribed_at_roles: Vec<(String, Vec<String>)>,
     unsubscribed: Vec<String>,
     settled: Vec<approvals_trait::Op>,
     withdrawn: Vec<u64>,
@@ -474,6 +499,7 @@ fn sent(host: &MockHost) -> Sent {
         forge: Vec::new(),
         booked: 0,
         subscribed: Vec::new(),
+        subscribed_at_roles: Vec::new(),
         unsubscribed: Vec::new(),
         ended: Vec::new(),
         settled: Vec::new(),
@@ -488,6 +514,10 @@ fn sent(host: &MockHost) -> Sent {
                     at: subscriptions_trait::Place::Address(address),
                     ..
                 } => sent.subscribed.push(address),
+                subscriptions_trait::Op::Subscribe {
+                    at: subscriptions_trait::Place::Role { role, tail },
+                    ..
+                } => sent.subscribed_at_roles.push((role, tail)),
                 subscriptions_trait::Op::Unsubscribe {
                     at: subscriptions_trait::Place::Address(address),
                 } => sent.unsubscribed.push(address),
@@ -641,6 +671,15 @@ fn landing(host: &MockHost) {
 }
 
 fn told_parts(host: &MockHost, ask: u64, blobs: &[BlobId]) -> Result<(), Error> {
+    told_parts_cut(host, ask, blobs, &[])
+}
+
+fn told_parts_cut(
+    host: &MockHost,
+    ask: u64,
+    blobs: &[BlobId],
+    cut: &[String],
+) -> Result<(), Error> {
     let parts = blobs.iter().map(|blob| code_of(*blob)).collect();
     host.attempt(|| {
         <ForgeSync as forge_sync_protocol::ForgeSync>::parts(
@@ -648,6 +687,7 @@ fn told_parts(host: &MockHost, ask: u64, blobs: &[BlobId]) -> Result<(), Error> 
             &peer(),
             ask,
             parts,
+            cut.to_vec(),
         )
     })
 }
@@ -693,6 +733,7 @@ struct Run {
     seq: u64,
     pack: Option<(BlobId, u64)>,
     moves: Vec<String>,
+    cut: Vec<String>,
 }
 
 fn a_run_booked(host: &MockHost) -> Run {
@@ -702,6 +743,12 @@ fn a_run_booked(host: &MockHost) -> Run {
 }
 
 fn a_run(host: &MockHost) -> Run {
+    let run = a_run_cut(host);
+    assert_eq!(run.cut, Vec::<String>::new());
+    run
+}
+
+fn a_run_cut(host: &MockHost) -> Run {
     run(host, signed(STRANGER), take_op()).unwrap();
     let (seq, op) = sent(host).forge.remove(0);
     let forge_contract::Op::Receive {
@@ -713,7 +760,7 @@ fn a_run(host: &MockHost) -> Run {
     else {
         panic!("{op:?} is no run of a push");
     };
-    assert_eq!((repo.as_str(), shallow), (LOCAL, Vec::new()));
+    assert_eq!(repo, LOCAL);
     let or_none = |oid: Option<String>| oid.unwrap_or_else(|| self::oid('0'));
     let moves = refs.into_iter().map(|moved| {
         let name = String::from_utf8(moved.name).unwrap();
@@ -723,6 +770,7 @@ fn a_run(host: &MockHost) -> Run {
         seq,
         pack: pack.map(|from| (from.pack, from.from)),
         moves: moves.collect(),
+        cut: shallow,
     }
 }
 

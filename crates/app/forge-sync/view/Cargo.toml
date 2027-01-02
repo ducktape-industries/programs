@@ -1,0 +1,41 @@
+[package]
+name = "forge-sync-view"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+abi.workspace = true
+ducklink.workspace = true
+futures.workspace = true
+serde.workspace = true
+# the switch for one network's code, by the link to it
+crosspond-contract = { path = "../../../system/crosspond/contract" }
+# why no link to a network is up
+crosspond-role = { path = "../../../roles/crosspond" }
+# what a linked network is called here
+crosspond-trait = { path = "../../../traits/crosspond" }
+forge-sync-contract = { path = "../contract" }
+program = { path = "../../../sdk/program" }
+setting-view = { path = "../../../lib/screens/setting-view" }
+store = { path = "../../../sdk/store" }
+switch-card = { path = "../../../lib/screens/switch-card" }
+validators-role = { path = "../../../roles/validators" }
+view = { path = "../../../sdk/view" }
+
+[dev-dependencies]
+# a network of votes
+setting-view = { path = "../../../lib/screens/setting-view", features = ["testing"] }
+vote-view = { path = "../../../lib/screens/vote-view" }
+
+[build-dependencies]
+sentences = { path = "../../../sdk/sentences" }
+
+[package.metadata.ducktape]
+ships = true
+rides = "forge-sync"

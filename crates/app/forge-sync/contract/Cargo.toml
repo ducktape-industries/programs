@@ -14,4 +14,5 @@ borsh = { workspace = true }
 crosspond-trait = { path = "../../../traits/crosspond" }
 forge-sync-protocol = { path = "../../../protocols/forge-sync" }
 program = { path = "../../../sdk/program" }
+protocol = { path = "../../../sdk/protocol" }
 store = { path = "../../../sdk/store" }

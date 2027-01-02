@@ -1,0 +1,42 @@
+{
+  "code_from_network": [
+    "Code from {network}",
+    "{network}의 코드"
+  ],
+  "copied_code": [
+    "Copied code",
+    "복사해 온 코드"
+  ],
+  "copies_stand_in_forge": [
+    "Code copied here from other workspaces is in Forge, beside your own.",
+    "다른 워크스페이스에서 복사해 온 코드는 Forge에 이 워크스페이스의 코드와 함께 있습니다."
+  ],
+  "copying_it_to_forge": [
+    "Copying it to Forge…",
+    "Forge로 복사하는 중입니다…"
+  ],
+  "could_not_copy_it": [
+    "It could not be copied: {why}",
+    "복사하지 못했습니다: {why}"
+  ],
+  "it_can_take_some_minutes": [
+    "This can take a few minutes.",
+    "몇 분 걸릴 수 있습니다."
+  ],
+  "it_stands_as_last_copied": [
+    "It is in Forge, as it was when it was last copied.",
+    "마지막으로 복사했을 때의 코드가 Forge에 있습니다."
+  ],
+  "open_the_code": [
+    "Open in Forge",
+    "Forge에서 열기"
+  ],
+  "turned_on_it_is_copied": [
+    "Turn this on to keep a copy of {network}’s source code in Forge, where everyone here and your agents can read it.",
+    "켜면 {network}의 소스 코드를 Forge에 복사해 둡니다. 이 워크스페이스의 모든 사람과 에이전트가 읽을 수 있습니다."
+  ],
+  "what_it_is": [
+    "Keep a copy of another workspace’s source code in Forge, or end it.",
+    "다른 워크스페이스의 소스 코드를 Forge에 복사해 두거나 그만둡니다."
+  ]
+}

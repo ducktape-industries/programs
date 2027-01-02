@@ -350,6 +350,8 @@ opt-level = 3
 opt-level = 3
 [profile.release.package.release-view]
 opt-level = 3
+[profile.release.package.forge-sync-view]
+opt-level = 3
 [profile.release.package.setting-view]
 opt-level = 3
 [profile.release.package.secrets-view]

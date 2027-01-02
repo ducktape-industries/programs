@@ -502,23 +502,56 @@ fn each_switch_is_the_link_by_which_its_own_program_knows_the_network_the_pack_r
     for (title, program, what) in [
         (RECEIVING, release::PROGRAM, release::FROM),
         (TALKING, crosspond::PROGRAM, CHANNEL),
+        (TALKING, forge_sync::PROGRAM, forge_sync::CODE),
     ] {
         let (_, text) = desk.page(title);
-        let [switch] = alone(text)[..] else {
-            panic!("{title} has one switch");
-        };
+        let mut switches = alone(text).into_iter();
+        let switch = switches.find(|switch| switch.contains(program));
+        let switch = switch.unwrap_or_else(|| panic!("{title} has the switch of {program}"));
         let link = ducklink::Link::parse(switch).unwrap();
         assert_eq!(link.chain.authority(), CHAIN);
         assert_eq!(
             (link.program.as_str(), link.tail[0].as_str()),
             (program, what)
         );
-        assert_eq!(Offered::read(&link.tail[1..]), Some(offered.clone()));
+        let (path, rest) = link.tail[1..].split_at(3);
+        assert_eq!(Offered::read(path), Some(offered.clone()));
+        let of_code = program == forge_sync::PROGRAM;
+        assert_eq!(
+            rest.first().map(String::as_str),
+            RECOMMENDED.code.filter(|_| of_code)
+        );
         assert!(
             screens(text).is_empty(),
             "{title} presses nothing of its own"
         );
     }
+}
+
+/// The network whose code is to copy may let nobody, and a founding may go on that an earlier pack began.
+#[test]
+fn the_source_of_the_apps_is_told_of_only_where_it_can_be_copied_by_a_switch() {
+    let told = |fake: &Fake, recommended: Recommended| {
+        recommending(Some(recommended), fake, new()).unwrap();
+        let desk = &fake.chain.borrow().desk;
+        let (_, text) = desk.page(TALKING);
+        let of_it = [forge_sync::PROGRAM, "harbor-programs", "apps are made"];
+        let told = of_it.map(|words| text.contains(words));
+        assert_eq!(alone(text).len(), 1 + usize::from(told[0]));
+        told
+    };
+    assert_eq!(told(&Fake::default(), RECOMMENDED), [true; 3]);
+    let with_none = Recommended {
+        code: None,
+        ..RECOMMENDED
+    };
+    assert_eq!(told(&Fake::default(), with_none), [false; 3]);
+    assert_eq!(told(&without(forge_sync::PROGRAM), RECOMMENDED), [false; 3]);
+    let older = Fake {
+        without_switches: Some(forge_sync::PROGRAM),
+        ..Fake::default()
+    };
+    assert_eq!(told(&older, RECOMMENDED), [false; 3]);
 }
 
 /// As json-render judges what these pages show by.

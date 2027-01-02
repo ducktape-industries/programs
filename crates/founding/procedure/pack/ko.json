@@ -159,6 +159,14 @@
     "Choose later",
     "나중에 고르기"
   ],
+  "code_when_off": [
+    "The copy includes the code as it was when you copied it, without its earlier history. It changes only when you choose **Get what’s new** on the card. If you choose **Turn off**, the copy stays in Forge as an archived repository.",
+    "복사본에는 복사했을 때의 코드만 있고 그 전의 기록은 없습니다. 카드에서 ‘새 내용 가져오기’를 누를 때만 바뀝니다. ‘끄기’를 눌러도 복사본은 보관 처리된 저장소로 Forge에 남습니다."
+  ],
+  "code_when_on": [
+    "Copying takes a few minutes. When the card says **On**, you can check chief's answer about your checklist. Ask chief in **#founders**:\n\n> Read the code in {copy} in Forge. Does sharing a channel with {linked} give people there access to our checklist in Pages? Link to the lines of code that support your answer.\n\nOpen one of the links and compare the code with chief's answer. If you'd like something changed and chat is on, ask the team at {linked} in the shared channel.",
+    "복사에는 몇 분이 걸립니다. 카드에 ‘켜져 있습니다’라고 나오면, 앞에서 chief가 체크리스트에 대해 한 답이 맞는지 확인할 수 있습니다. **#founders** 채널에서 chief에게 물어보세요.\n\n> Forge의 {copy} 저장소에 있는 코드를 읽어 줘. {linked} 워크스페이스와 채널을 함께 쓰면 그쪽 사람들이 페이지에 있는 우리 체크리스트를 볼 수 있어? 근거가 되는 코드 줄도 링크해 줘.\n\n링크를 하나 열어 코드와 chief의 답을 비교해 보세요. 바뀌었으면 하는 점이 있고 채팅이 켜져 있으면, 함께 쓰는 채널에서 {linked} 팀에 이야기하세요."
+  ],
   "compare_with_software": [
     "Compare chief's reply with **Software**. If a fix hasn't arrived, check whether Pages is waiting for another app to update first or for you to approve the change.",
     "chief의 답을 ‘소프트웨어’와 비교해 보세요. 기다리던 수정이 아직 오지 않았다면 다른 앱이 먼저 업데이트되기를 기다리는지, 아니면 내 승인을 기다리는지 확인하세요."
@@ -602,6 +610,10 @@
   "say_what_you_want_about": [
     "Once you have an AI account and your team, write it in #founders. chief reads every message there and answers.",
     "AI 계정을 연결하고 에이전트 팀을 꾸린 다음, #founders 채널에 적으세요. chief가 거기 올라오는 글을 모두 읽고 답합니다."
+  ],
+  "see_how_your_apps_are_made": [
+    "## See how your apps are made\n\nThe team at {linked} keeps the source code for your apps in one Git repository. Choose **Turn on** to copy it into **Forge**. Everyone in {network}, including your agents, can read the copy.",
+    "## 앱이 어떻게 만들어졌는지 보기\n\n{linked} 팀은 지금 쓰는 앱의 소스 코드를 Git 저장소 하나에 모아 둡니다. ‘켜기’를 누르면 그 코드가 **Forge**로 복사됩니다. 복사본은 {network} 워크스페이스의 모든 사람과 에이전트가 읽을 수 있습니다."
   ],
   "see_the_request": [
     "See the request",

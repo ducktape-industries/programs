@@ -2,13 +2,14 @@
 //! asked of this forge that no node builds, lands it part by part, and tells it built or not; a pack
 //! this node began and no run of it builds any more is told not built.
 mod hosted;
+mod newest;
 mod objects;
 mod order;
 #[cfg(test)]
 mod tests;
 
 use abi::role::halo::{Event, Heads, Lock, LockAsk};
-use forge_sync::{Code, OPEN, Op, PACKS, Pack, Packing};
+use forge_sync::{Code, NEWEST, OPEN, Op, PACKS, Pack, Packing};
 use program::{Awaiting, Ctx, Error, Placed, Program, QueryCtx};
 
 use objects::Source;
@@ -118,8 +119,8 @@ async fn build(ctx: &Ctx, asked: &Pack) -> Result<(), Error> {
         return Ok(());
     }
     let end = match sent(ctx, asked).await {
-        Ok(true) => Op::Built { n },
-        Ok(false) => return Ok(()),
+        Ok(Some(built)) => built,
+        Ok(None) => return Ok(()),
         Err(error) => Op::Unpackable {
             n,
             why: error.message,
@@ -128,9 +129,22 @@ async fn build(ctx: &Ctx, asked: &Pack) -> Result<(), Error> {
     hosted::landed(ctx, &end).await.map(drop)
 }
 
-async fn sent(ctx: &Ctx, asked: &Pack) -> Result<bool, Error> {
+/// Lands each part of the pack and answers what ends it, or none where the pack moved on meanwhile.
+async fn sent(ctx: &Ctx, asked: &Pack) -> Result<Option<Op>, Error> {
+    let n = asked.n;
     let source = Source::of(ctx, asked).await?;
-    let listed = source.closure(ctx, &asked.wants, &asked.haves).await?;
+    let (listed, built) = match NEWEST.row_of(ctx, &ctx.env().program, &n)? {
+        Some(branch) => {
+            let newest = source.newest(ctx, asked, branch.given.as_deref()).await?;
+            let (cut, from) = (newest.cut(), newest.from());
+            let listed = source.objects_of(ctx, &newest).await?;
+            (listed, Op::BuiltCut { n, cut, from })
+        }
+        None => {
+            let listed = source.closure(ctx, &asked.wants, &asked.haves).await?;
+            (listed, Op::Built { n })
+        }
+    };
     let ordered = source.ordered(ctx, &listed).await?;
     let mut parts = match asked.whole {
         true => order::Parts::whole(source.hash),
@@ -142,15 +156,16 @@ async fn sent(ctx: &Ctx, asked: &Pack) -> Result<bool, Error> {
             let Some(full) = parts.add(entry)? else {
                 continue;
             };
-            if !part(ctx, asked.n, full).await? {
-                return Ok(false);
+            if !part(ctx, n, full).await? {
+                return Ok(None);
             }
         }
     }
-    match parts.last()? {
-        Some(last) => part(ctx, asked.n, last).await,
-        None => Ok(true),
-    }
+    let is_over = match parts.last()? {
+        Some(last) => part(ctx, n, last).await?,
+        None => true,
+    };
+    Ok(is_over.then_some(built))
 }
 
 async fn part(ctx: &Ctx, n: u64, body: Vec<u8>) -> Result<bool, Error> {

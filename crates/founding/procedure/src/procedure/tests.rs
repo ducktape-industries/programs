@@ -16,6 +16,7 @@ use borsh::BorshDeserialize;
 use borsh::schema::BorshSchemaContainer;
 use borsh_json::Interface;
 use crosspond_contract as crosspond;
+use forge_sync_contract as forge_sync;
 use halo_contract as halo;
 use identity_contract as identity;
 use model_contract::sign_in::{Blank, Gives, WayToAdd};
@@ -638,6 +639,10 @@ impl Fake {
                 crosspond::Query::LinkActions { .. } => crosspond::Reply::LinkActions(Vec::new()),
                 other => panic!("unexpected crosspond query {other:?}"),
             }),
+            forge_sync::PROGRAM => abi::encode(&match decoded::<forge_sync::Query>(query) {
+                forge_sync::Query::LinkActions { .. } => forge_sync::Reply::LinkActions(Vec::new()),
+                other => panic!("forge-sync is asked {other:?}"),
+            }),
             release::PROGRAM => abi::encode(&match decoded::<release::Query>(query) {
                 release::Query::LinkActions { .. } => release::Reply::LinkActions(Vec::new()),
                 other => panic!("unexpected release query {other:?}"),
@@ -1138,6 +1143,9 @@ impl Port for Fake {
                         release::PROGRAM => {
                             matches!(decoded(&query), release::Query::LinkActions { .. })
                         }
+                        forge_sync::PROGRAM => {
+                            matches!(decoded(&query), forge_sync::Query::LinkActions { .. })
+                        }
                         _ => matches!(decoded(&query), crosspond::Query::LinkActions { .. }),
                     } =>
             {
@@ -1330,6 +1338,7 @@ const RECOMMENDED: Recommended = Recommended {
     network: [10; 32],
     name: "harbor",
     origin: "https://node.example.org",
+    code: Some("programs"),
 };
 
 fn what_is_on(fake: &Fake) -> Vec<String> {

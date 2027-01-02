@@ -1,0 +1,18 @@
+{
+  "a_network_may_word": {
+    "copies_stand_in_forge": "Code copied here from other workspaces is in Forge, beside your own."
+  },
+  "no_network_may_word": {
+    "code_from_network": "Code from {network}",
+    "copying_it_to_forge": "Copying it to Forge…",
+    "could_not_copy_it": "It could not be copied: {why}",
+    "it_can_take_some_minutes": "This can take a few minutes.",
+    "it_stands_as_last_copied": "It is in Forge, as it was when it was last copied.",
+    "open_the_code": "Open in Forge",
+    "turned_on_it_is_copied": "Turn this on to keep a copy of {network}’s source code in Forge, where everyone here and your agents can read it."
+  },
+  "the_manifest_says": {
+    "copied_code": "Copied code",
+    "what_it_is": "Keep a copy of another workspace’s source code in Forge, or end it."
+  }
+}

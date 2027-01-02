@@ -16,10 +16,8 @@ futures.workspace = true
 serde.workspace = true
 # the switch for one network's updates, by the link to it
 crosspond-contract = { path = "../../../system/crosspond/contract" }
-# why no link to a network is up, and another try at one
+# another try at a link to a network
 crosspond-role = { path = "../../../roles/crosspond" }
-# what a linked network is called here
-crosspond-trait = { path = "../../../traits/crosspond" }
 halo-role = { path = "../../../roles/halo" }
 program = { path = "../../../sdk/program" }
 programs-role = { path = "../../../roles/programs" }
@@ -36,6 +34,8 @@ view = { path = "../../../sdk/view" }
 vote-view = { path = "../../../lib/screens/vote-view" }
 
 [dev-dependencies]
+# what a linked network is called here
+crosspond-trait = { path = "../../../traits/crosspond" }
 # a network of votes
 setting-view = { path = "../../../lib/screens/setting-view", features = ["testing"] }
 # where egress is run from

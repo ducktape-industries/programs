@@ -74,9 +74,15 @@ const PAIRS: &[Pairs] = &[
         "what it announces as it lets a network use their role or no longer does, and whose say that is",
     ),
     (
-        &["release", "release-view", "switch-card"],
+        &[
+            "release",
+            "release-view",
+            "forge-sync",
+            "forge-sync-view",
+            "switch-card",
+        ],
         &["crosspond"],
-        "the switch for another network's updates, whose press has crosspond link the two first, offered only where that is the program that runs",
+        "the switch for another network's updates or code, whose press has crosspond link the two first, offered only where that is the program that runs",
     ),
     (
         &["crosspond", "forge-sync"],
@@ -139,6 +145,7 @@ const PAIRS: &[Pairs] = &[
             "crosspond",
             "egress",
             "files",
+            "forge-sync",
             "halo",
             "harness",
             "hierarchy",

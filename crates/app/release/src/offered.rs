@@ -3,22 +3,16 @@
 use ::program::preview::LinkAction;
 use ::program::{AccountNumber, Error, QueryCtx};
 use abi::role;
-use crosspond_contract::offered::{Offered, TURN_OFF, TURN_ON, by, voted};
+use crosspond_contract::offered::{self, Offered, TURN_OFF, TURN_ON, by, voted};
 
-use crate::confirming::called_over;
 use crate::{FROM, Followed, Following, Op, ROLE, STABLE, rules, wanted};
 
-/// What is known here of the network the switch is for.
+/// The network the switch is for, and what is known here of it.
 struct Shown {
     offered: Offered,
-    name: String,
-    /// Why the last try opened no link to it.
-    why: Option<String>,
+    known: offered::Shown,
 }
 
-/// None for a network that a link only says is there, and where another program than crosspond links the
-/// networks here: a press sends crosspond's own ops (`Reach`, `Decide`). A network gives crosspond what name
-/// it likes, so programs says which one it runs under.
 fn shown(ctx: &QueryCtx, path: &[String]) -> Result<Option<Shown>, Error> {
     let Some((kind, rest)) = path.split_first() else {
         return Ok(None);
@@ -26,31 +20,12 @@ fn shown(ctx: &QueryCtx, path: &[String]) -> Result<Option<Shown>, Error> {
     let Some(offered) = Offered::read(rest).filter(|_| kind == FROM) else {
         return Ok(None);
     };
-    let crosspond = ctx.runs_as(crosspond_contract::PROGRAM)?;
-    if ctx.env().roles.get(role::CROSSPOND) != Some(&crosspond) {
-        return Ok(None);
-    }
-    if let Some(unlinked) = offered.unlinked(ctx)? {
-        return Ok(Some(Shown {
-            offered,
-            name: unlinked.name,
-            why: unlinked.why,
-        }));
-    }
-    for link in crosspond_trait::links_to(ctx, offered.network)? {
-        if crosspond_trait::is_open(ctx, link)? {
-            return Ok(Some(Shown {
-                offered,
-                name: called_over(ctx, link)?,
-                why: None,
-            }));
-        }
-    }
-    Ok(None)
+    let known = offered.shown(ctx)?;
+    Ok(known.map(|known| Shown { offered, known }))
 }
 
 pub(crate) fn label(ctx: &QueryCtx, path: &[String]) -> Result<Option<String>, Error> {
-    Ok(shown(ctx, path)?.map(|shown| format!("Updates from {}", shown.name)))
+    Ok(shown(ctx, path)?.map(|shown| format!("Updates from {}", shown.known.name)))
 }
 
 /// What `reader` may send from the switch as it stands now.
@@ -65,7 +40,7 @@ pub(crate) fn actions(
     let followed = wanted::followed(ctx, shown.offered.network, STABLE.to_owned())?;
     Ok(match followed.map(|Followed { state, .. }| state) {
         None | Some(Some(Following::LinkClosed)) => vec![turn_on(ctx, &shown, reader)?],
-        Some(None) if shown.why.is_some() => {
+        Some(None) if shown.known.why.is_some() => {
             vec![
                 shown.offered.tries_again(ctx)?,
                 turn_off(ctx, &shown, reader)?,
@@ -78,7 +53,8 @@ pub(crate) fn actions(
 /// release refuses to follow while its role is shut to that network, and programs to let it install before
 /// it asks, which it does as it follows: so the order is theirs.
 fn turn_on(ctx: &QueryCtx, shown: &Shown, reader: AccountNumber) -> Result<LinkAction, Error> {
-    let Shown { offered, name, .. } = shown;
+    let Shown { offered, known } = shown;
+    let name = &known.name;
     let follows = Op::FollowNetwork {
         network: offered.network,
         channel: STABLE.to_owned(),
@@ -103,7 +79,8 @@ fn turn_on(ctx: &QueryCtx, shown: &Shown, reader: AccountNumber) -> Result<LinkA
 }
 
 fn turn_off(ctx: &QueryCtx, shown: &Shown, reader: AccountNumber) -> Result<LinkAction, Error> {
-    let Shown { offered, name, .. } = shown;
+    let Shown { offered, known } = shown;
+    let name = &known.name;
     let unfollows = Op::UnfollowNetwork {
         network: offered.network,
         channel: STABLE.to_owned(),

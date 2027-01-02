@@ -4,13 +4,14 @@
 
 use crosspond_contract::Op as Crosspond;
 use crosspond_contract::offered::{CHANNEL, Offered};
+use forge_sync_contract::{self as forge_sync, CODE, copy_name};
 use release_contract as release;
 use serde_json::{Value, json};
 
 use super::super::call;
 use super::super::pack::Recommended;
 use super::screen::{Whether, asked, quiet, read, text, when};
-use super::{CROSSPOND, PUSH};
+use super::{CROSSPOND, FORGE_SYNC, PUSH};
 use crate::port::{Port, Refused};
 
 pub struct Switches<'a> {
@@ -19,6 +20,14 @@ pub struct Switches<'a> {
     /// Where the page about each holds its switch.
     pub updates: String,
     pub chat: String,
+    /// For the source of that network's apps, where it lets every network copy it.
+    pub code: Option<Code>,
+}
+
+pub struct Code {
+    pub switch: String,
+    /// What the copy is called in Forge.
+    pub copy: String,
 }
 
 pub fn reach(linked: Recommended) -> Crosspond {
@@ -42,6 +51,15 @@ pub async fn are_known(port: &impl Port) -> Result<bool, Refused> {
     Ok(updates.and(chat).is_some())
 }
 
+pub async fn is_known_for_code(port: &impl Port) -> Result<bool, Refused> {
+    let of_code = forge_sync::ask::LinkActions {
+        path: Vec::new(),
+        reader: 0,
+    };
+    let code = call::asked_where_known(port, FORGE_SYNC, of_code).await?;
+    Ok(code.is_some())
+}
+
 impl<'a> Switches<'a> {
     pub fn of(chain: &str, network: &'a str, linked: Recommended) -> Option<Self> {
         let offered = Offered {
@@ -52,11 +70,19 @@ impl<'a> Switches<'a> {
         let to = |program: &str, what: &str| {
             ducklink::mint(chain, program, &[what, &id, &scheme, &authority])
         };
+        let code = match linked.code {
+            Some(repo) => Some(Code {
+                switch: ducklink::mint(chain, FORGE_SYNC, &[CODE, &id, &scheme, &authority, repo])?,
+                copy: copy_name(linked.name, repo),
+            }),
+            None => None,
+        };
         Some(Self {
             network,
             linked,
             updates: to(release::PROGRAM, release::FROM)?,
             chat: to(CROSSPOND, CHANNEL)?,
+            code,
         })
     }
 

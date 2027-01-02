@@ -1,11 +1,11 @@
 //! Whose updates this network takes: each network release can follow, how it is followed, and what a press on it sends.
 use abi::{NetworkId, role};
-use crosspond_role::ask::{To, Unlinked};
 use futures::future::try_join_all;
 use halo_role::Call;
 use release_contract::{Follow, LinkId, Op, STABLE, Wanted};
 use releaser::Releaser;
 use schedule_view::{Reader, Way};
+use switch_card::{known, name};
 use validators_role::{Motion, Part};
 use view::prelude::*;
 use vote_view::open::{self, of_a_role};
@@ -368,38 +368,16 @@ fn followed_by(op: Op) -> Option<(Act, Whom, String)> {
     })
 }
 
-async fn name(host: &Host, link: LinkId) -> Result<String, Error> {
-    let linked = crosspond_trait::ask::Link { link, role: None };
-    let called = host.query(linked).await?.and_then(|linked| linked.called);
-    Ok(called.unwrap_or_else(|| say!(link_link, link)))
-}
-
 fn unnamed(network: NetworkId) -> String {
     say!(network_network, network = abi::hex(&network)[..8])
-}
-
-/// The name of the link that leads to `network`, none where there is no such link.
-pub async fn linked(host: &Host, network: NetworkId) -> Result<Option<String>, Error> {
-    let to = To {
-        network,
-        after: None,
-        limit: Some(1),
-    };
-    let to = host.query_where_offered(to).await?;
-    match to.and_then(|(links, _)| links.first().copied()) {
-        Some(link) => name(host, link).await.map(Some),
-        None => Ok(None),
-    }
 }
 
 /// A network by its link's name, or by the name it was offered by while no link to it is up.
 async fn unlinked(host: &Host, wanted: Wanted, egress: Option<&str>) -> Result<Network, Error> {
     let network = wanted.network;
-    let offered = host.query_where_offered(Unlinked { network });
-    let (linked, offered) = futures::try_join!(linked(host, network), offered)?;
-    let offered = offered.flatten().and_then(|offered| offered.read());
-    let (offered, why) = offered.map_or((None, None), |offered| (Some(offered.name), offered.why));
-    let name = linked.or(offered).unwrap_or_else(|| unnamed(network));
+    let known = known(host, network).await?;
+    let (name, why) = known.map_or((None, None), |known| (Some(known.name), known.why));
+    let name = name.unwrap_or_else(|| unnamed(network));
     let needs_egress = why.is_some() && !runs_for_anyone(host, egress).await?;
     let stands = match needs_egress {
         true => Stands::NeedsEgress,

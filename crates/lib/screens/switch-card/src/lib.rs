@@ -5,7 +5,10 @@
 extern crate view as _;
 
 use ::program::preview::{LinkAction, LinkOp};
-use crosspond_contract::offered::{Stands, TRY_AGAIN, TURN_OFF, TURN_ON};
+use abi::NetworkId;
+use crosspond_contract::offered::{GET_NEWER, Stands, TRY_AGAIN, TURN_OFF, TURN_ON};
+use crosspond_role::ask::{To, Unlinked};
+use crosspond_trait::LinkId;
 use ducklink::on_chain;
 use setting_view::ui::{On, quiet};
 use setting_view::{Keeps, Setting, act};
@@ -24,6 +27,44 @@ use vote_view::voters::named;
 pub enum Turns {
     On,
     Off,
+}
+
+/// What is known here of the network a switch is for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Known {
+    pub name: String,
+    /// What the last try to link the two networks stopped at, while no link to it is open.
+    pub why: Option<String>,
+}
+
+/// None for a network that nothing here knows.
+pub async fn known(host: &Host, network: NetworkId) -> Result<Option<Known>, Error> {
+    let unlinked = host.query_where_offered(Unlinked { network });
+    let (linked, unlinked) = futures::try_join!(linked(host, network), unlinked)?;
+    let unlinked = unlinked.flatten().and_then(|unlinked| unlinked.read());
+    let (called, why) = unlinked.map_or((None, None), |it| (Some(it.name), it.why));
+    Ok(linked.or(called).map(|name| Known { name, why }))
+}
+
+/// The name of the link that leads to `network`, none where there is no such link.
+async fn linked(host: &Host, network: NetworkId) -> Result<Option<String>, Error> {
+    let to = To {
+        network,
+        after: None,
+        limit: Some(1),
+    };
+    let to = host.query_where_offered(to).await?;
+    match to.and_then(|(links, _)| links.first().copied()) {
+        Some(link) => name(host, link).await.map(Some),
+        None => Ok(None),
+    }
+}
+
+/// What a link's network is called here.
+pub async fn name(host: &Host, link: LinkId) -> Result<String, Error> {
+    let linked = crosspond_trait::ask::Link { link, role: None };
+    let called = host.query(linked).await?.and_then(|linked| linked.called);
+    Ok(called.unwrap_or_else(|| say!(link_link, link)))
 }
 
 /// The switch as it is drawn, in the words of the reader's language.
@@ -137,7 +178,8 @@ fn request(on: On, vote: &Vote) -> Vec<AnyElement> {
 
 /// The vote an offer casts or asks for; none for what anybody sends at once.
 fn voted(offer: &LinkAction) -> Option<Op> {
-    let sent = offer.sends.first().filter(|_| offer.label != TRY_AGAIN)?;
+    let turns = matches!(offer.label.as_str(), TURN_ON | TURN_OFF);
+    let sent = offer.sends.first().filter(|_| turns)?;
     abi::decode(&sent.op).ok()
 }
 
@@ -171,6 +213,7 @@ fn press<V: Keeps>(
         TURN_ON => (say!(turn_on), Kind::Primary),
         TURN_OFF => (say!(turn_off), Kind::Outline),
         TRY_AGAIN => (say!(try_again), Kind::Primary),
+        GET_NEWER => (say!(get_whats_new), Kind::Outline),
         theirs => (theirs, Kind::Outline),
     };
     let id = format!("switch-press-{at}");
@@ -195,6 +238,7 @@ fn press<V: Keeps>(
 fn comes(setting: &Setting, title: &str, offer: &LinkAction) -> String {
     match (offer.label.as_str(), voted(offer)) {
         (TRY_AGAIN, _) => say!(trying_again, title),
+        (GET_NEWER, _) => say!(getting_whats_new, title),
         (TURN_ON, Some(Op::Vote(_))) => say!(turning_it_on, title),
         (TURN_OFF, Some(Op::Vote(_))) => say!(turning_it_off, title),
         _ => setting.asked_for(title),

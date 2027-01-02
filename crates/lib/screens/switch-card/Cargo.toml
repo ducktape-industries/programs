@@ -13,7 +13,12 @@ test = false
 abi.workspace = true
 # the switch: what it is called, what it offers and how it stands
 crosspond-contract = { path = "../../../system/crosspond/contract" }
+# the links to a network, and why none is open
+crosspond-role = { path = "../../../roles/crosspond" }
+# what a linked network is called here
+crosspond-trait = { path = "../../../traits/crosspond" }
 ducklink.workspace = true
+futures.workspace = true
 program = { path = "../../../sdk/program" }
 setting-view = { path = "../setting-view" }
 validators-role = { path = "../../../roles/validators" }

@@ -8,6 +8,28 @@
       }
     ],
     [
+      "(Vec<String>, Option<String>)",
+      {
+        "tuple": {
+          "elements": [
+            "Vec<String>",
+            "Option<String>"
+          ]
+        }
+      }
+    ],
+    [
+      "(u64, String)",
+      {
+        "tuple": {
+          "elements": [
+            "u64",
+            "String"
+          ]
+        }
+      }
+    ],
+    [
       "Ahead",
       {
         "struct": {
@@ -303,6 +325,143 @@
       }
     ],
     [
+      "Copied",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "local",
+                "String"
+              ],
+              [
+                "page",
+                "Option<String>"
+              ],
+              [
+                "stands",
+                "Copying"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Copy",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "local",
+                "String"
+              ],
+              [
+                "waits",
+                "bool"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Copying",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Connecting",
+              "Copying__Connecting"
+            ],
+            [
+              1,
+              "Syncing",
+              "Copying__Syncing"
+            ],
+            [
+              2,
+              "InStep",
+              "Copying__InStep"
+            ],
+            [
+              3,
+              "Failed",
+              "Copying__Failed"
+            ],
+            [
+              4,
+              "LinkClosed",
+              "Copying__LinkClosed"
+            ],
+            [
+              5,
+              "Shut",
+              "Copying__Shut"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Copying__Connecting",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Copying__Failed",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "why",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Copying__InStep",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Copying__LinkClosed",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Copying__Shut",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Copying__Syncing",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Delivery",
       {
         "struct": {
@@ -319,6 +478,63 @@
               [
                 "result",
                 "Result<Vec<u8>, Refusal>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "LinkAction",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "label",
+                "String"
+              ],
+              [
+                "sends",
+                "Vec<LinkOp>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "LinkOp",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "op",
+                "Vec<u8>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "LinkPreviews",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "paths",
+                "Vec<Vec<String>>"
+              ],
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -393,6 +609,25 @@
       {
         "struct": {
           "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Newest",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "branch",
+                "String"
+              ],
+              [
+                "given",
+                "Option<String>"
+              ]
+            ]
+          }
         }
       }
     ],
@@ -515,6 +750,31 @@
               "Op__CarryOn"
             ],
             [
+              22,
+              "Copy",
+              "Op__Copy"
+            ],
+            [
+              23,
+              "EndCopy",
+              "Op__EndCopy"
+            ],
+            [
+              24,
+              "Publish",
+              "Op__Publish"
+            ],
+            [
+              25,
+              "Unpublished",
+              "Op__Unpublished"
+            ],
+            [
+              26,
+              "BuiltCut",
+              "Op__BuiltCut"
+            ],
+            [
               255,
               "ByTrait",
               "TraitsByName"
@@ -596,6 +856,29 @@
       }
     ],
     [
+      "Op__BuiltCut",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "n",
+                "u64"
+              ],
+              [
+                "cut",
+                "Vec<String>"
+              ],
+              [
+                "from",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Carried",
       {
         "struct": {
@@ -653,6 +936,29 @@
       }
     ],
     [
+      "Op__Copy",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "network",
+                "[u8; 32]"
+              ],
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "local",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Decline",
       {
         "struct": {
@@ -679,6 +985,25 @@
             "named_fields": [
               [
                 "local",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__EndCopy",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "network",
+                "[u8; 32]"
+              ],
+              [
+                "repo",
                 "String"
               ]
             ]
@@ -722,6 +1047,25 @@
               [
                 "part",
                 "Code"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__Publish",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "branch",
+                "Option<String>"
               ]
             ]
           }
@@ -824,6 +1168,21 @@
       }
     ],
     [
+      "Op__Unpublished",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "after",
+                "Option<(u64, String)>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Op__Unshared",
       {
         "struct": {
@@ -908,6 +1267,26 @@
       }
     ],
     [
+      "Option<(u64, String)>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "(u64, String)"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<BlobId>",
       {
         "enum": {
@@ -942,6 +1321,26 @@
               1,
               "Some",
               "Card"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Copied>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Copied"
             ]
           ]
         }
@@ -1197,6 +1596,29 @@
       }
     ],
     [
+      "PageResponse<(Vec<String>, Option<String>)>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<(Vec<String>, Option<String>)>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "PageResponse<Mirror>",
       {
         "struct": {
@@ -1209,6 +1631,29 @@
               [
                 "items",
                 "Vec<Mirror>"
+              ],
+              [
+                "next",
+                "Option<Vec<u8>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "PageResponse<Published>",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "height",
+                "u64"
+              ],
+              [
+                "items",
+                "Vec<Published>"
               ],
               [
                 "next",
@@ -1334,6 +1779,25 @@
       }
     ],
     [
+      "Published",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "repo",
+                "String"
+              ],
+              [
+                "branch",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query",
       {
         "enum": {
@@ -1358,8 +1822,78 @@
               3,
               "Sharing",
               "Query__Sharing"
+            ],
+            [
+              4,
+              "Published",
+              "Query__Published"
+            ],
+            [
+              5,
+              "Copied",
+              "Query__Copied"
+            ],
+            [
+              6,
+              "LinkPreviews",
+              "Query__LinkPreviews"
+            ],
+            [
+              7,
+              "LinkActions",
+              "Query__LinkActions"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Query__Copied",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "network",
+                "[u8; 32]"
+              ],
+              [
+                "repo",
+                "String"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__LinkActions",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "path",
+                "Vec<String>"
+              ],
+              [
+                "reader",
+                "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__LinkPreviews",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "LinkPreviews"
+            ]
+          }
         }
       }
     ],
@@ -1402,6 +1936,21 @@
               [
                 "n",
                 "u64"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Query__Published",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "page",
+                "PageRequest"
               ]
             ]
           }
@@ -1467,8 +2016,64 @@
               6,
               "Sharing",
               "Reply__Sharing"
+            ],
+            [
+              7,
+              "Published",
+              "Reply__Published"
+            ],
+            [
+              8,
+              "Copied",
+              "Reply__Copied"
+            ],
+            [
+              9,
+              "LinkPreviews",
+              "Reply__LinkPreviews"
+            ],
+            [
+              10,
+              "LinkActions",
+              "Reply__LinkActions"
             ]
           ]
+        }
+      }
+    ],
+    [
+      "Reply__Copied",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Option<Copied>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__LinkActions",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<LinkAction>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__LinkPreviews",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<(Vec<String>, Option<String>)>"
+            ]
+          }
         }
       }
     ],
@@ -1503,6 +2108,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<Pack>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__Published",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "PageResponse<Published>"
             ]
           }
         }
@@ -1951,6 +2568,14 @@
                 "Pending"
               ],
               [
+                "copies/",
+                "Copy"
+              ],
+              [
+                "cut/",
+                "Vec<String>"
+              ],
+              [
                 "next_pack",
                 "u64"
               ],
@@ -1975,8 +2600,20 @@
                 "()"
               ],
               [
+                "newest/",
+                "Newest"
+              ],
+              [
+                "given/",
+                "String"
+              ],
+              [
                 "shares/",
                 "Shared"
+              ],
+              [
+                "published/",
+                "String"
               ],
               [
                 "wishes/",
@@ -2055,10 +2692,49 @@
       }
     ],
     [
+      "Vec<(Vec<String>, Option<String>)>",
+      {
+        "sequence": {
+          "elements": "(Vec<String>, Option<String>)",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Code>",
       {
         "sequence": {
           "elements": "Code",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<LinkAction>",
+      {
+        "sequence": {
+          "elements": "LinkAction",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<LinkOp>",
+      {
+        "sequence": {
+          "elements": "LinkOp",
           "length_range": {
             "end": 4294967295,
             "start": 0
@@ -2081,10 +2757,36 @@
       }
     ],
     [
+      "Vec<Published>",
+      {
+        "sequence": {
+          "elements": "Published",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<String>",
       {
         "sequence": {
           "elements": "String",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<Vec<String>>",
+      {
+        "sequence": {
+          "elements": "Vec<String>",
           "length_range": {
             "end": 4294967295,
             "start": 0

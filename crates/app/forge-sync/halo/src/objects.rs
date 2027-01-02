@@ -2,13 +2,18 @@
 //! each one's entry, a delta only on a base sent before it and otherwise whole.
 use std::collections::{BTreeMap, BTreeSet};
 
-use forge_contract::{Bounds, ObjectEntry, Query, Reply, StoredEntry};
+use forge_contract::{
+    Bounds, CommitInfo, ObjectEntry, PageRequest, Query, Reply, Revision, StoredEntry,
+};
 use forge_sync::{HashKind, Pack};
 use gitcore::pack::Stored;
 use gitcore::walk::{Closed, Listing};
 use gitcore::{Hash, Kind, Oid};
-use program::{Ctx, Error, ProgramId, QueryCtx, invalid, not_found, unexpected_reply, wrong_state};
+use program::{
+    Ctx, Error, ProgramId, QueryCtx, code, invalid, not_found, unexpected_reply, wrong_state,
+};
 
+use crate::newest::Newest;
 use crate::{hosted, order};
 
 pub(crate) const PAGE: usize = 64;
@@ -27,7 +32,7 @@ pub(crate) struct Held {
     pub(crate) entry: Vec<u8>,
 }
 
-fn git(error: gitcore::Error) -> Error {
+pub(crate) fn git(error: gitcore::Error) -> Error {
     invalid(error.to_string())
 }
 
@@ -82,8 +87,106 @@ impl Source {
         wants: &[String],
         haves: &[String],
     ) -> Result<Vec<Oid>, Error> {
+        let listing = Listing::of(&oids(self.hash, wants)?, &oids(self.hash, haves)?);
+        self.walked(ctx, listing).await
+    }
+
+    /// What goes for the commit wanted of a branch asked as it stands, `given` being a commit its asker was
+    /// given before.
+    pub(crate) async fn newest(
+        &self,
+        ctx: &Ctx,
+        asked: &Pack,
+        given: Option<&str>,
+    ) -> Result<Newest, Error> {
+        let Some(tip) = asked.wants.first() else {
+            return Err(invalid("a pack wants at least one object"));
+        };
+        let goes_on = match (asked.haves.first(), given) {
+            (Some(held), Some(given)) => self.after(ctx, tip, held, given).await?,
+            _ => None,
+        };
+        if let Some(newest) = goes_on {
+            return Ok(newest);
+        }
+        let tip = self.one_commit(ctx, tip).await?;
+        let tip = tip.ok_or_else(|| not_found("forge holds the commit wanted no more"))?;
+        Ok(Newest::alone(tip))
+    }
+
+    async fn after(
+        &self,
+        ctx: &Ctx,
+        tip: &str,
+        held: &str,
+        given: &str,
+    ) -> Result<Option<Newest>, Error> {
+        let Some(given) = self.one_commit(ctx, given).await? else {
+            return Ok(None);
+        };
+        let since = self.since(ctx, tip, &given.oid).await?;
+        Ok(since.and_then(|since| Newest::after(held, &given, since)))
+    }
+
+    pub(crate) async fn objects_of(&self, ctx: &Ctx, newest: &Newest) -> Result<Vec<Oid>, Error> {
+        let mut listing = Listing::of(&[], &[]);
+        listing.receive(newest.begun(self.hash)?);
+        self.walked(ctx, listing).await
+    }
+
+    async fn one_commit(&self, ctx: &Ctx, oid: &str) -> Result<Option<CommitInfo>, Error> {
+        match self.log(ctx, oid, None, PageRequest::first(1)).await {
+            Ok((commits, _)) => Ok(commits.into_iter().next()),
+            Err(error) if error.code == code::NOT_FOUND => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// None where the branch got more since than forge walks at once.
+    async fn since(
+        &self,
+        ctx: &Ctx,
+        tip: &str,
+        given: &str,
+    ) -> Result<Option<Vec<CommitInfo>>, Error> {
+        let mut commits = Vec::new();
+        let mut after = None;
+        loop {
+            let page = PageRequest::resume(after, u64::MAX);
+            let (more, next) = match self.log(ctx, tip, Some(given), page).await {
+                Ok(read) => read,
+                Err(error) if error.code == code::CAPACITY => return Ok(None),
+                Err(error) => return Err(error),
+            };
+            commits.extend(more);
+            if next.is_none() {
+                return Ok(Some(commits));
+            }
+            after = next;
+        }
+    }
+
+    async fn log(
+        &self,
+        ctx: &Ctx,
+        from: &str,
+        exclude: Option<&str>,
+        page: PageRequest,
+    ) -> Result<(Vec<CommitInfo>, Option<Vec<u8>>), Error> {
+        let asked = Query::Log {
+            repo: self.repo.clone(),
+            from: Revision::Oid(from.to_owned()),
+            exclude: exclude.map(|held| Revision::Oid(held.to_owned())),
+            page,
+        };
+        match hosted::query(ctx, &self.forge, &asked).await? {
+            Reply::Log { page, .. } => Ok((page.items, page.next)),
+            other => Err(unexpected_reply(&self.forge, "Log", &other)),
+        }
+    }
+
+    async fn walked(&self, ctx: &Ctx, mut listing: Listing) -> Result<Vec<Oid>, Error> {
         let foreign = || wrong_state("forge listed an id of another hash than the pack's");
-        let mut listing = Listing::of(&oids(self.hash, wants)?, &oids(self.hash, haves)?);
         while let Some(walk) = listing.pending() {
             let asked = Query::Closure {
                 repo: self.repo.clone(),

@@ -3,6 +3,7 @@
 mod examples;
 
 pub use ::program::AccountNumber;
+use ::program::preview::LinkAction;
 pub use abi::{BlobId, HashKind, NetworkId};
 use awaits_role::CallBrought;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
@@ -11,6 +12,18 @@ pub use forge_sync_protocol::{Code, Ref};
 pub use store::{PageRequest, PageResponse};
 
 pub const PROGRAM: &str = "ducktape-industries/forge-sync";
+
+/// The role it fills in its network, by its protocol.
+pub const ROLE: &str = <forge_sync_protocol::Op as protocol::Protocol>::ROLE;
+
+/// The first segment of the link to the switch for the code of another network, before the path of
+/// crosspond-contract's `Offered` and the repository's name there.
+pub const CODE: &str = "code";
+
+/// What the copy that switch makes is called here: names of repositories say whose code they hold.
+pub fn copy_name(network: &str, repo: &str) -> String {
+    format!("{network}-{repo}")
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Mirror {
@@ -93,6 +106,43 @@ pub enum Shared {
     These(Vec<String>) = 0,
     /// Every one there is, and each that is made later.
     All = 1,
+}
+
+/// A repository every network the role is open to may copy, and the one branch it gets of it, as it
+/// stands and without the history from before its copy began.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Published {
+    pub repo: String,
+    pub branch: String,
+}
+
+/// This network's copy of the newest state of another one's repository.
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Copied {
+    /// The mirror that holds it, by its name here. There is none until a link to that network is open.
+    pub local: String,
+    /// Where the repository opens here, as a duck:// address without the network, once it was in step.
+    pub page: Option<String>,
+    pub stands: Copying,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum Copying {
+    /// No link to that network is open yet. It begins by itself once one is.
+    Connecting = 0,
+    /// What is new there is on its way.
+    Syncing = 1,
+    /// It holds what stood there at the last sync.
+    InStep = 2,
+    Failed {
+        why: String,
+    } = 3,
+    /// The link it came over is closed.
+    LinkClosed = 4,
+    /// This network shut the role crosspond/forge-sync to that one, so nothing comes until it is open again.
+    Shut = 5,
 }
 
 /// A repository another network asked to copy that nobody here has answered.
@@ -195,6 +245,27 @@ pub enum Op {
     Unshared { link: LinkId, after: Option<String> } = 20,
     #[tool_op(ends = at_once, description = "For forge-sync itself after an upgrade: the next page of taking older rows over. Nobody has to send it.")]
     CarryOn = 21,
+    #[tool_op(ends = later, description = "Copy what repo of the network of this id stands at now as local, a mirror of its head branch alone that begins with that state: what was changed there before is not in it, so it is small and quick, and each later sync brings the changes since with their history. It begins at once over a link to that network that is open, else as soon as one is, which crosspond's Reach asks for, so both go in one vote. It answers at once where it waits for a link, else it ends as Mirror does. Copied says how it stands, Sync brings what is newer, and no sync comes by itself. Sent for a copy there is already, it goes on with that one over the newest link, whatever local says. For a whole repository, with every branch and its history, Mirror is the op. The validators' vote or the holder of forge-sync's name.", example = crate::examples::copy)]
+    Copy {
+        network: NetworkId,
+        repo: String,
+        local: String,
+    } = 22,
+    #[tool_op(ends = at_once, description = "Stop what Copy began: nothing newer comes, and the repository it made is archived as End has it, so it can still be read and cloned. The link to that network stays, with whatever else goes over it. Does nothing where there is no copy of that repository. The validators' vote or the holder of forge-sync's name.", example = crate::examples::end_copy)]
+    EndCopy { network: NetworkId, repo: String } = 23,
+    #[tool_op(ends = at_once, description = "Let every network this one has the role crosspond/forge-sync open to copy one branch of repo, or with branch null stop that. Each gets the branch as it stands when its copy begins and what is pushed to it later, without its earlier history and without any other branch or tag; Share gives one network more. A copy can't be taken back, so publish only code that anybody may have. Whoever holds this network's links (crosspond's Holder), or the validators' vote. Refused not_found for a repository or a branch this forge doesn't hold.", example = crate::examples::publish)]
+    Publish {
+        repo: String,
+        branch: Option<String>,
+    } = 24,
+    #[tool_op(ends = at_once, description = "forge-sync books this step itself: let go the next page of the packs asked over every link of what is published no longer. Any account may run one sooner, and what a network may copy stays.", example = crate::examples::unpublished)]
+    Unpublished { after: Option<(LinkId, String)> } = 25,
+    #[tool_op(ends = at_once, description = "The node that began pack n alone: every part of it is held, and each commit of cut is in it without a parent of its, which comes from before the asker's copy began. from is the commit the pack goes on from, or the newest itself where it goes alone: the asker's next pack goes on from there or later. forge-sync offers the parts to the asking link and tells that network. For a pack of a branch as it stands; any other ends with Built.", example = crate::examples::built_cut)]
+    BuiltCut {
+        n: u64,
+        cut: Vec<String>,
+        from: String,
+    } = 26,
 }
 
 #[derive(
@@ -224,6 +295,21 @@ pub enum Query {
     #[ask(Reply::Sharing(Sharing))]
     #[tool_query(description = "What the network of this id may copy from this one (repos), and the repository it asked for that nobody has answered (wish). It copies nothing while crosspond has the role crosspond/forge-sync shut to it, whatever stands here.", example = crate::examples::sharing)]
     Sharing { network: NetworkId } = 3,
+    #[ask(Reply::Published(PageResponse<Published>))]
+    #[tool_query(description = "The repositories every network may copy a branch of (Publish), a page at a time, each with that branch. A network copies none while crosspond has the role crosspond/forge-sync shut to it.", example = crate::examples::published)]
+    Published { page: PageRequest } = 4,
+    #[ask(Reply::Copied(Option<Copied>))]
+    #[tool_query(description = "How this network's copy of repo of the network of this id stands (Copy): its name here, the page it opens at, and whether it waits for a link, is on its way, in step or failed. Null where there is none.", example = crate::examples::copied)]
+    Copied { network: NetworkId, repo: String } = 5,
+    #[ask(Reply::LinkPreviews(store::labels::Labels))]
+    #[tool_query(description = "What a link into forge-sync is called. It has one kind: [code, <id>, https, <its public node>, <repository>], with that network's id in 64 hex digits, is the switch for the code of a network this one was offered as it was founded or a link is open to. Null for every other path.", example = crate::examples::link_previews)]
+    LinkPreviews(store::labels::LinkPreviews) = 6,
+    #[ask(Reply::LinkActions(Vec<LinkAction>))]
+    #[tool_query(description = "What reader may send from the switch for another network's code, by its link as in link_previews: Turn on, which links the two networks where no link is open and copies what the repository stands at; Turn off, which ends the copy and leaves the link; Get what's new, which syncs it; and Try again where the last try failed. The first two are the reader's own vote where theirs is all it takes, else a request to everybody who votes, and any account may send the others. Empty for every path that link_previews calls nothing.", example = crate::examples::link_actions)]
+    LinkActions {
+        path: Vec<String>,
+        reader: AccountNumber,
+    } = 7,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -234,6 +320,10 @@ pub enum Reply {
     Mirrors(PageResponse<Mirror>) = 4,
     Pack(Option<Pack>) = 5,
     Sharing(Sharing) = 6,
+    Published(PageResponse<Published>) = 7,
+    Copied(Option<Copied>) = 8,
+    LinkPreviews(store::labels::Labels) = 9,
+    LinkActions(Vec<LinkAction>) = 10,
 }
 
 pub struct Contract;

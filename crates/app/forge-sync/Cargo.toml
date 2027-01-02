@@ -30,3 +30,6 @@ store = { path = "../../sdk/store" }
 subscriber-trait = { path = "../../traits/subscriber" }
 subscriptions-trait = { path = "../../traits/subscriptions" }
 validators-role = { path = "../../roles/validators" }
+
+[dev-dependencies]
+crosspond-role = { path = "../../roles/crosspond" }

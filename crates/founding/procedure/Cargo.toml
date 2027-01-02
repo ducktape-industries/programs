@@ -26,6 +26,7 @@ design = { path = "../../sdk/design" }
 ducklink = { workspace = true }
 egress-contract = { path = "../../app/egress/contract" }
 files-contract = { path = "../../app/files/contract" }
+forge-sync-contract = { path = "../../app/forge-sync/contract" }
 halo-contract = { path = "../../system/halo/contract" }
 workspace-contract = { path = "../../app/workspace/contract" }
 harness-contract = { path = "../../app/harness/contract", features = ["account-tab"] }

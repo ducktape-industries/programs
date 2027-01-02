@@ -9,22 +9,28 @@ use crosspond_trait::LinkId;
 use forge_sync_protocol::{Code, PAGE, PackOf, Ref, RefsPage, RepoIs, asks_whole_packs};
 use protocol::Peer;
 
+use super::sharing::{self, Reach};
 use super::{
-    PORT, exhausted, hears_it_close, link_is_open, notice, refs_after, refs_named, repo_of, sharing,
+    PORT, exhausted, hears_it_close, link_is_open, network_of, notice, refs_after, refs_named,
+    repo_of,
 };
 use abi::role::halo::MAX_PAGE;
 
-use crate::state::{LIVE, NEXT_PACK, OFFERED, OPEN, PACKS};
+use crate::state::{GIVEN, LIVE, NEWEST, NEXT_PACK, Newest, OFFERED, OPEN, PACKS};
 use crate::{Pack, Packing};
 
 pub(crate) fn repo(ctx: &ExecCtx, peer: &Peer, name: &str) -> Result<Option<RepoIs>, Error> {
-    if !sharing::may_copy_or_wishes(ctx, peer, name)? {
+    let Some(reach) = sharing::may_copy_or_wishes(ctx, peer, name)? else {
         return Ok(None);
-    }
+    };
     let held = repo_of(ctx, name)?;
+    let head = match reach {
+        Reach::Whole => String::from_utf8_lossy(&held.settings.head).into_owned(),
+        Reach::Branch(branch) => branch,
+    };
     Ok(Some(RepoIs {
         hash: held.hash,
-        head: String::from_utf8_lossy(&held.settings.head).into_owned(),
+        head,
     }))
 }
 
@@ -35,7 +41,14 @@ pub(crate) fn refs(
     after: Option<String>,
     limit: u32,
 ) -> Result<RefsPage, Error> {
-    sharing::may_copy(ctx, peer, &repo)?;
+    if let Reach::Branch(branch) = sharing::may_copy(ctx, peer, &repo)? {
+        let is_past = after.is_some_and(|after| after >= branch);
+        let refs = match is_past {
+            true => Vec::new(),
+            false => standing(ctx, &repo, &[branch])?,
+        };
+        return Ok(RefsPage { refs, next: None });
+    }
     let (named, more) = refs_after(ctx, repo, after, limit)?;
     let next = named.last().filter(|_| more).map(|last| last.name.clone());
     let refs = named
@@ -72,15 +85,41 @@ pub(crate) fn pack_refs(
     haves: Vec<String>,
     ask: u64,
 ) -> Result<PackOf, Error> {
-    sharing::may_copy(ctx, peer, &repo)?;
+    sharing::may_copy_whole(ctx, peer, &repo)?;
     paged(names.len(), haves.len())?;
-    let refs: Vec<Ref> = refs_named(ctx, repo.clone(), &names)?
-        .into_iter()
-        .map(|named| Ref {
-            name: String::from_utf8_lossy(&named.name).into_owned(),
-            oid: named.target,
-        })
-        .collect();
+    of_standing(ctx, peer, repo, &names, haves, ask)
+}
+
+/// A pack of what one branch stands at now. The asker says what it holds, and the node that builds it goes
+/// by that only as far as this network gave it.
+pub(crate) fn pack_newest(
+    ctx: &ExecCtx,
+    peer: &Peer,
+    repo: String,
+    branch: String,
+    held: Option<String>,
+    ask: u64,
+) -> Result<PackOf, Error> {
+    sharing::may_copy_branch(ctx, peer, &repo, &branch)?;
+    let network = network_of(ctx, peer.link)?;
+    sharing::hears_its_role(ctx, &network)?;
+    let given = GIVEN.get(ctx, &(network, repo.clone()))?;
+    let haves = held.into_iter().collect();
+    let names = std::slice::from_ref(&branch);
+    let pack = of_standing(ctx, peer, repo, names, haves, ask)?;
+    NEWEST.put(ctx, &pack.n, &Newest { branch, given });
+    Ok(pack)
+}
+
+fn of_standing(
+    ctx: &ExecCtx,
+    peer: &Peer,
+    repo: String,
+    names: &[String],
+    haves: Vec<String>,
+    ask: u64,
+) -> Result<PackOf, Error> {
+    let refs = standing(ctx, &repo, names)?;
     if refs.is_empty() {
         return Err(not_found(format!(
             "none of the refs asked stands in {repo} any more: start the sync again"
@@ -89,6 +128,15 @@ pub(crate) fn pack_refs(
     let wants: BTreeSet<String> = refs.iter().map(|named| named.oid.clone()).collect();
     let n = opened(ctx, peer, repo, wants.into_iter().collect(), haves, ask)?;
     Ok(PackOf { n, refs })
+}
+
+fn standing(ctx: &QueryCtx, repo: &str, names: &[String]) -> Result<Vec<Ref>, Error> {
+    let named = refs_named(ctx, repo.to_owned(), names)?.into_iter();
+    let refs = named.map(|named| Ref {
+        name: String::from_utf8_lossy(&named.name).into_owned(),
+        oid: named.target,
+    });
+    Ok(refs.collect())
 }
 
 fn paged(wants: usize, haves: usize) -> Result<(), Error> {
@@ -244,18 +292,57 @@ pub(crate) fn part(ctx: &ExecCtx, n: u64, part: Code) -> Result<(), Error> {
 }
 
 pub(crate) fn built(ctx: &ExecCtx, n: u64) -> Result<(), Error> {
-    let (mut row, _, parts) = begun_here(ctx, n)?;
-    let Some(first) = parts.first().cloned() else {
-        return Err(invalid(format!("pack {n} holds no part yet")));
-    };
-    let ask = row.ask;
-    let told = match row.whole {
-        true => forge_sync_protocol::Op::Packed { ask, pack: first },
-        false => forge_sync_protocol::Op::Parts {
-            ask,
-            parts: parts.clone(),
+    if NEWEST.has(ctx, &n) {
+        return Err(invalid(format!(
+            "pack {n} is of a branch as it stands: BuiltCut ends it"
+        )));
+    }
+    offers(ctx, n, |row, parts| match (row.whole, parts.first()) {
+        (true, Some(first)) => forge_sync_protocol::Op::Packed {
+            ask: row.ask,
+            pack: first.clone(),
         },
-    };
+        _ => forge_sync_protocol::Op::Parts {
+            ask: row.ask,
+            parts: parts.to_vec(),
+        },
+    })
+}
+
+/// One of a branch as it stands. What `from` says its network has now is kept for its next one.
+pub(crate) fn built_cut(
+    ctx: &ExecCtx,
+    n: u64,
+    cut: Vec<String>,
+    from: String,
+) -> Result<(), Error> {
+    if !NEWEST.has(ctx, &n) {
+        return Err(invalid(format!(
+            "pack {n} was asked with its history, so none of its commits lacks a parent: Built ends it"
+        )));
+    }
+    let row = pack_of(ctx, n)?;
+    offers(ctx, n, |row, parts| forge_sync_protocol::Op::PartsCut {
+        ask: row.ask,
+        parts: parts.to_vec(),
+        cut,
+    })?;
+    let network = network_of(ctx, row.link)?;
+    GIVEN.put(ctx, &(network, row.repo), &from);
+    Ok(())
+}
+
+/// Offers each part of a pack this node built to its asker, and tells that network so.
+fn offers(
+    ctx: &ExecCtx,
+    n: u64,
+    told: impl FnOnce(&Pack, &[Code]) -> forge_sync_protocol::Op,
+) -> Result<(), Error> {
+    let (mut row, _, parts) = begun_here(ctx, n)?;
+    if parts.is_empty() {
+        return Err(invalid(format!("pack {n} holds no part yet")));
+    }
+    let told = told(&row, &parts);
     if !link_is_open(ctx, row.link)? {
         return dropped(ctx, &row);
     }
@@ -298,6 +385,7 @@ fn dropped(ctx: &ExecCtx, row: &Pack) -> Result<(), Error> {
     }
     ctx.blob_release_lines(lines_of(row.n));
     PACKS.remove(ctx, &row.n);
+    NEWEST.remove(ctx, &row.n);
     OPEN.remove(ctx, &row.n);
     LIVE.remove(ctx, &(row.link, row.repo.clone()));
     Ok(())

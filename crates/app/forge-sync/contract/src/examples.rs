@@ -127,6 +127,40 @@ pub(crate) fn unshared() -> Op {
     }
 }
 
+pub(crate) fn copy() -> Op {
+    Op::Copy {
+        network: [7; 32],
+        repo: "menu-tools".into(),
+        local: "harbor-menu-tools".into(),
+    }
+}
+
+pub(crate) fn end_copy() -> Op {
+    Op::EndCopy {
+        network: [7; 32],
+        repo: "menu-tools".into(),
+    }
+}
+
+pub(crate) fn publish() -> Op {
+    Op::Publish {
+        repo: "menu-tools".into(),
+        branch: Some("main".into()),
+    }
+}
+
+pub(crate) fn unpublished() -> Op {
+    Op::Unpublished { after: None }
+}
+
+pub(crate) fn built_cut() -> Op {
+    Op::BuiltCut {
+        n: 1,
+        cut: vec!["0123456789abcdef0123456789abcdef01234567".into()],
+        from: "0123456789abcdef0123456789abcdef01234567".into(),
+    }
+}
+
 pub(crate) fn one_mirror() -> Query {
     Query::Mirror {
         local: "harbor-menu-tools".into(),
@@ -145,4 +179,44 @@ pub(crate) fn pack() -> Query {
 
 pub(crate) fn sharing() -> Query {
     Query::Sharing { network: [7; 32] }
+}
+
+pub(crate) fn published() -> Query {
+    Query::Published {
+        page: PageRequest::default(),
+    }
+}
+
+pub(crate) fn copied() -> Query {
+    Query::Copied {
+        network: [7; 32],
+        repo: "menu-tools".into(),
+    }
+}
+
+fn a_switch() -> Vec<String> {
+    let network = abi::hex(&[7; 32]);
+    [
+        crate::CODE,
+        &network,
+        "https",
+        "net.example.org",
+        "menu-tools",
+    ]
+    .map(str::to_owned)
+    .to_vec()
+}
+
+pub(crate) fn link_previews() -> Query {
+    Query::LinkPreviews(store::labels::LinkPreviews {
+        paths: vec![a_switch()],
+        page: PageRequest::first(20),
+    })
+}
+
+pub(crate) fn link_actions() -> Query {
+    Query::LinkActions {
+        path: a_switch(),
+        reader: 7,
+    }
 }

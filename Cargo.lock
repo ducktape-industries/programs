@@ -5933,6 +5933,7 @@ dependencies = [
  "awaits-role",
  "borsh",
  "crosspond-contract",
+ "crosspond-role",
  "crosspond-trait",
  "describe",
  "ducklink",
@@ -5964,6 +5965,7 @@ dependencies = [
  "crosspond-trait",
  "forge-sync-protocol",
  "program",
+ "protocol",
  "store",
 ]
 
@@ -6009,6 +6011,28 @@ dependencies = [
  "pack",
  "program",
  "protocol",
+]
+
+[[package]]
+name = "forge-sync-view"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "crosspond-contract",
+ "crosspond-role",
+ "crosspond-trait",
+ "ducklink",
+ "forge-sync-contract",
+ "futures",
+ "program",
+ "sentences",
+ "serde",
+ "setting-view",
+ "store",
+ "switch-card",
+ "validators-role",
+ "view",
+ "vote-view",
 ]
 
 [[package]]
@@ -6209,6 +6233,7 @@ dependencies = [
  "egress-contract",
  "files",
  "files-contract",
+ "forge-sync-contract",
  "futures",
  "halo-contract",
  "harness",
@@ -14917,7 +14942,10 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "crosspond-contract",
+ "crosspond-role",
+ "crosspond-trait",
  "ducklink",
+ "futures",
  "program",
  "sentences",
  "setting-view",

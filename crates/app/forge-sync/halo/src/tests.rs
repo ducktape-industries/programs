@@ -2,9 +2,11 @@
 //! their room, and a delta whose base the asker may lack made whole; and the rows that wake the code.
 use std::collections::BTreeMap;
 
+use forge_contract::{CommitInfo, GitSignature};
 use gitcore::pack::{Limits, entry, index};
 use gitcore::{Hash, Kind, Oid, oid_of};
 
+use crate::newest::Newest;
 use crate::objects::{Held, lacked, resolve};
 use crate::order::{Parts, groups};
 
@@ -116,6 +118,85 @@ fn a_delta_is_made_whole_from_its_chain_of_bases_asked_a_link_at_a_time() {
     assert_eq!(whole[&middle], (Kind::Blob, b"xbc".to_vec()));
 }
 
+/// Commit `id`, whose tree is the digit after it.
+fn commit(id: u8, parents: &[u8]) -> CommitInfo {
+    let somebody = GitSignature {
+        name: b"dana".to_vec(),
+        email: b"dana@example.org".to_vec(),
+        time: 1,
+        offset_minutes: 0,
+    };
+    CommitInfo {
+        oid: hex(id),
+        tree: hex(id + 1),
+        parents: parents.iter().copied().map(hex).collect(),
+        author: somebody.clone(),
+        committer: somebody,
+        message: Vec::new(),
+    }
+}
+
+fn hex(digit: u8) -> String {
+    format!("{digit:x}").repeat(40)
+}
+
+fn id(digit: u8) -> Oid {
+    Oid::from_hex(Hash::Sha1, hex(digit)).unwrap()
+}
+
+fn goes(newest: &Newest) -> Vec<(Oid, Oid, Vec<Oid>)> {
+    let begun = newest.begun(Hash::Sha1).unwrap();
+    let commits = begun.listed.iter().zip(begun.next.trees);
+    commits
+        .map(|(commit, read)| (commit.id, read.tree, read.against))
+        .collect()
+}
+
+#[test]
+fn a_branch_nothing_was_given_of_goes_as_its_newest_commit_cut_from_its_parents() {
+    let newest = Newest::alone(commit(0xa, &[8]));
+    assert_eq!(goes(&newest), [(id(0xa), id(0xb), vec![])]);
+    assert_eq!((newest.cut(), newest.from()), (vec![hex(0xa)], hex(0xa)));
+    assert!(Newest::alone(commit(0xa, &[])).cut().is_empty());
+}
+
+/// Commit 2 was given before, and 6 is merged later from a branch that left before it.
+fn since() -> Vec<CommitInfo> {
+    vec![commit(0xa, &[8, 6]), commit(8, &[2]), commit(6, &[4])]
+}
+
+#[test]
+fn a_branch_goes_on_from_the_commit_held_with_each_tree_read_against_what_the_asker_has() {
+    let given = commit(2, &[0]);
+    let newest = Newest::after(&hex(2), &given, since()).unwrap();
+    let all = [
+        (id(0xa), id(0xb), vec![id(3), id(7), id(9)]),
+        (id(8), id(9), vec![id(3)]),
+        (id(6), id(7), vec![id(3)]),
+    ];
+    assert_eq!(goes(&newest), all);
+    assert_eq!((newest.cut(), newest.from()), (vec![hex(6)], hex(2)));
+    let newest = Newest::after(&hex(8), &given, since()).unwrap();
+    let later = [
+        (id(0xa), id(0xb), vec![id(7), id(9)]),
+        (id(6), id(7), vec![id(9)]),
+    ];
+    assert_eq!(goes(&newest), later);
+    assert_eq!((newest.cut(), newest.from()), (vec![hex(6)], hex(8)));
+}
+
+/// An older commit named as held, or one of another repository, would bring what nobody gave it.
+#[test]
+fn a_commit_the_asker_was_not_given_brings_nothing_nor_does_a_branch_moved_off_the_one_it_was() {
+    let given = commit(2, &[0]);
+    let older_or_foreign_or_the_newest = [4, 0, 0xc, 0xa];
+    for held in older_or_foreign_or_the_newest {
+        assert!(Newest::after(&hex(held), &given, since()).is_none());
+    }
+    let rewritten = vec![commit(0xa, &[8]), commit(8, &[])];
+    assert!(Newest::after(&hex(2), &given, rewritten).is_none());
+    assert!(Newest::after(&hex(2), &given, Vec::new()).is_none());
+}
 #[test]
 fn a_placement_takes_no_heads_and_follows_the_open_packs_and_who_else_is_placed() {
     use abi::role::halo::{Event, FOLLOW, FollowAsk, Heads, QUERY, QueryAsk};

@@ -18,9 +18,11 @@ use protocol::Peer;
 use scheduler_role::again_next_block;
 use store::{PageRequest, PageResponse};
 
-use super::{PORT, exhausted, hears_it_close, notice, own_account, refs_after, repo_of, role};
+use super::{
+    PORT, copies, exhausted, hears_it_close, notice, own_account, refs_after, repo_of, role,
+};
 use crate::state::{
-    COMMANDS, MIRRORS, NEXT_ASK, PENDING, PROVEN, Pending, TAKING, Taking, UNSTAGING, WAITING,
+    COMMANDS, CUT, MIRRORS, NEXT_ASK, PENDING, PROVEN, Pending, TAKING, Taking, UNSTAGING, WAITING,
 };
 use crate::{Ahead, BlobId, HashKind, Mirror, Op, Syncing};
 
@@ -84,20 +86,47 @@ pub(crate) fn mirror(
 ) -> Result<(), Error> {
     needs_role_open(ctx, link, PORT)?;
     programs_role::by_the_vote_or_the_names_holder(ctx, "mirrors another workspace's repository")?;
-    if MIRRORS.has(ctx, &local) {
+    name_is_free(ctx, &local)?;
+    start(ctx, unsynced(local, link, repo))
+}
+
+pub(super) fn name_is_free(ctx: &QueryCtx, local: &str) -> Result<(), Error> {
+    if MIRRORS.has(ctx, &local.to_owned()) {
         return Err(already_exists(format!(
             "mirror {local} exists already: Sync brings it in step, and Repoint has it follow another repository"
         )));
     }
-    local_repo(ctx, &local)?;
-    let row = Mirror {
+    local_repo(ctx, local).map(drop)
+}
+
+fn unsynced(local: String, link: LinkId, repo: String) -> Mirror {
+    Mirror {
         local,
         link,
         repo,
         state: Syncing::Idle,
         synced: None,
+    }
+}
+
+/// Syncs the mirror a copy is held by over `link`, made where there is none yet.
+pub(super) fn go_on_over(
+    ctx: &ExecCtx,
+    local: String,
+    link: LinkId,
+    repo: String,
+) -> Result<(), Error> {
+    let row = match MIRRORS.get(ctx, &local)? {
+        Some(row) => {
+            stopped(ctx, &row)?;
+            Mirror { link, ..row }
+        }
+        None => unsynced(local, link, repo),
     };
-    start(ctx, row)
+    match needs_role_open(ctx, link, PORT) {
+        Ok(()) => start(ctx, row),
+        Err(shut) => failed(ctx, row, shut.message),
+    }
 }
 
 pub(crate) fn repoint(
@@ -109,6 +138,12 @@ pub(crate) fn repoint(
     needs_role_open(ctx, link, PORT)?;
     programs_role::by_the_vote_or_the_names_holder(ctx, "points a mirror at another repository")?;
     let mut row = mirror_of(ctx, &local)?;
+    if copies::holds(ctx, &row)? {
+        return Err(wrong_state(format!(
+            "{local} is a copy of one branch of {}, which Copy moves to a newer link: for another repository, end it and mirror that one",
+            row.repo
+        )));
+    }
     stopped(ctx, &row)?;
     row.link = link;
     row.repo = repo;
@@ -124,6 +159,7 @@ pub(crate) fn end(ctx: &ExecCtx, local: String) -> Result<(), Error> {
         &row,
         WorkEnd::withdrawn(format!("mirror {local} was ended")),
     )?;
+    copies::forgets(ctx, &row)?;
     MIRRORS.remove(ctx, &local);
     let held = match local_repo(ctx, &local) {
         Ok(held) => held,
@@ -401,6 +437,7 @@ fn cleared(ctx: &ExecCtx, row: &Mirror) -> Result<(), Error> {
         PROVEN.remove(ctx, &key);
     }
     COMMANDS.remove(ctx, &row.local);
+    CUT.remove(ctx, &row.local);
     part_let_go(ctx, &row.local);
     match &row.state {
         Syncing::Packing { ask, .. }
@@ -441,7 +478,7 @@ fn sync_ended(ctx: &ExecCtx, row: &Mirror, ended: WorkEnd) -> Result<(), Error> 
     ctx.end(&row.local, ended.at(mirror_link(ctx, &row.local)?))
 }
 
-fn mirror_link(ctx: &QueryCtx, local: &str) -> Result<Option<String>, Error> {
+pub(super) fn mirror_link(ctx: &QueryCtx, local: &str) -> Result<Option<String>, Error> {
     let forge = role(ctx, forge_contract::ROLE)?;
     Ok(ducklink::path(&forge, &[local]))
 }
@@ -633,7 +670,9 @@ fn read(
     if let Err(why) = page_fits(repo.hash, after.as_deref(), &refs, next.as_deref()) {
         return failed(ctx, row, why);
     }
-    for proven in refs {
+    let of_one_branch = copies::holds(ctx, &row)?;
+    let is_followed = |named: &Ref| !of_one_branch || named.name.as_bytes() == repo.settings.head;
+    for proven in refs.into_iter().filter(is_followed) {
         PROVEN.put(ctx, &(row.local.clone(), proven.name), &proven.oid);
     }
     again_next_block(
@@ -726,8 +765,26 @@ pub(crate) fn compare(ctx: &ExecCtx, local: String) -> Result<(), Error> {
         .collect();
     let haves = haves.into_iter().collect();
     let asked = next_ask(ctx)?;
-    let op = pack_op(ctx, &row, (refs, lacked), haves, asked)?;
+    let of_one_branch = copies::holds(ctx, &row)?;
+    let op = match of_one_branch {
+        true => newest_op(&row, &repo, haves, asked),
+        false => pack_op(ctx, &row, (refs, lacked), haves, asked)?,
+    };
+    if of_one_branch && !protocol::can_say(ctx, row.link, &op)? {
+        let why = "the other network's forge-sync can't send a repository without its history yet: its people bring it to its newest version".to_owned();
+        return failed(ctx, row, why);
+    }
     ask_pack(ctx, row, ahead, asked, &op)
+}
+
+/// What the head branch stands at, less what this forge holds since the copy began.
+fn newest_op(row: &Mirror, repo: &Repo, haves: Vec<String>, ask: u64) -> forge_sync_protocol::Op {
+    forge_sync_protocol::Op::PackNewest {
+        repo: row.repo.clone(),
+        branch: String::from_utf8_lossy(&repo.settings.head).into_owned(),
+        held: haves.into_iter().next(),
+        ask,
+    }
 }
 
 /// By the refs' names where the other network reads that, else by the objects they stand at.
@@ -881,12 +938,21 @@ fn waiting(ctx: &QueryCtx, link: LinkId, asked: u64) -> Result<Mirror, Error> {
     mirror_of(ctx, &local)
 }
 
-pub(crate) fn parts(ctx: &ExecCtx, peer: &Peer, asked: u64, parts: Vec<Code>) -> Result<(), Error> {
+pub(crate) fn parts(
+    ctx: &ExecCtx,
+    peer: &Peer,
+    asked: u64,
+    parts: Vec<Code>,
+    cut: Vec<String>,
+) -> Result<(), Error> {
     let row = waiting(ctx, peer.link, asked)?;
-    match row.state.clone() {
-        Syncing::Packing { ahead, .. } => fetch(ctx, row, asked, parts, 0, ahead),
-        _ => Ok(()),
+    let Syncing::Packing { ahead, .. } = row.state.clone() else {
+        return Ok(());
+    };
+    if !cut.is_empty() {
+        CUT.put(ctx, &row.local, &cut);
     }
+    fetch(ctx, row, asked, parts, 0, ahead)
 }
 
 fn fetch(
@@ -1044,7 +1110,7 @@ pub(crate) fn take(ctx: &ExecCtx, local: String) -> Result<(), Error> {
     let receive = forge_contract::Op::Receive {
         repo: local.clone(),
         pack: taking.pack.map(|pack| PackFrom { pack, from }),
-        shallow: Vec::new(),
+        shallow: CUT.get(ctx, &local)?.unwrap_or_default(),
         refs,
     };
     to_forge(ctx, &receive, Some(pending))?;

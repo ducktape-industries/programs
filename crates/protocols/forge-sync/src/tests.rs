@@ -44,7 +44,7 @@ fn each_version_grows_only_at_its_end_and_the_newest_is_the_wire() {
 
 #[test]
 fn the_page_every_recorded_version_was_written_with_is_theirs_for_good() {
-    let written_with_a_page_of_64 = 3;
+    let written_with_a_page_of_64 = 4;
     assert_eq!(Op::VERSIONS.len(), written_with_a_page_of_64);
     assert_eq!(
         PAGE, 64,
@@ -55,5 +55,5 @@ fn the_page_every_recorded_version_was_written_with_is_theirs_for_good() {
 #[test]
 fn only_the_first_version_asks_a_pack_as_one_blob() {
     let whole: Vec<bool> = Op::VERSIONS.iter().map(asks_whole_packs).collect();
-    assert_eq!(whole, [true, false, false]);
+    assert_eq!(whole, [true, false, false, false]);
 }

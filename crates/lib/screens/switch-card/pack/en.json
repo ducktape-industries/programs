@@ -3,10 +3,13 @@
   "no_network_may_word": {
     "connecting_to_network": "Connecting to {network}…",
     "could_not_connect_to_network": "Could not connect to {network}: {why}",
+    "get_whats_new": "Get what’s new",
+    "getting_whats_new": "Getting what’s new: {title}",
     "it_changes_once_approved": "It changes once it is approved.",
     "it_has_stopped": "Stopped, because the connection to {network} has ended.",
     "it_is_off": "Off.",
     "it_is_on": "On.",
+    "link_link": "link {link}",
     "see_the_request": "See the request",
     "this_leads_to_no_network": "This switch is for a workspace that this one does not know.",
     "try_again": "Try again",

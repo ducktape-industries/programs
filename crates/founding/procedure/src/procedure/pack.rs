@@ -7,6 +7,8 @@ pub struct Recommended {
     pub network: [u8; 32],
     pub name: &'static str,
     pub origin: &'static str,
+    /// The repository there that holds the source of its apps, where it lets every network copy it.
+    pub code: Option<&'static str>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

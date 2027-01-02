@@ -228,6 +228,8 @@ struct Runs {
     team: bool,
     /// Whether updates and chat with another network have switches, which takes the programs of both.
     switches: bool,
+    /// Whether the code of another network has one.
+    code_switch: bool,
     egress: bool,
     found_through: Vec<Coordinator>,
 }
@@ -287,6 +289,9 @@ async fn runs(port: &impl Port, started_before: bool) -> Result<Runs, Refused> {
         true => first_day::knows_switches(port).await?,
         false => false,
     };
+    let code_switch = switches
+        && entry(port, first_day::FORGE_SYNC).await?.is_some()
+        && first_day::knows_the_code_switch(port).await?;
     Ok(Runs {
         accounts_in_agents,
         model: entry(port, MODEL).await?.is_some(),
@@ -299,6 +304,7 @@ async fn runs(port: &impl Port, started_before: bool) -> Result<Runs, Refused> {
         updates: entry(port, first_day::UPDATES).await?.is_some(),
         team: entry(port, HARNESS).await?.is_some(),
         switches,
+        code_switch,
         egress: entry(port, EGRESS).await?.is_some(),
         found_through: by_link::through(port, started_before).await?,
     })
@@ -370,6 +376,10 @@ pub(crate) async fn founding(
     );
     let placing = stages.run(MADE, reading, placing).await?;
     let recommended = recommended.filter(|_| runs.takes_updates());
+    let recommended = recommended.map(|linked| Recommended {
+        code: linked.code.filter(|_| runs.code_switch),
+        ..linked
+    });
     let day = runs.first_day.then_some(Day {
         network: &named.network,
         founder: number,

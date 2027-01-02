@@ -22,13 +22,16 @@ use super::pack::Recommended;
 use super::part;
 use crate::port::{Port, Refused};
 use switches::Switches;
-pub(super) use switches::are_known as knows_switches;
+pub(super) use switches::{
+    are_known as knows_switches, is_known_for_code as knows_the_code_switch,
+};
 
 const APPROVALS: &str = approvals_contract::PROGRAM;
 const CHAT: &str = chat_contract::PROGRAM;
 const CONVERSATIONS: &str = conversations_contract::PROGRAM;
 const CROSSPOND: &str = crosspond_contract::PROGRAM;
 const FILES: &str = files_contract::PROGRAM;
+pub const FORGE_SYNC: &str = forge_sync_contract::PROGRAM;
 const HARNESS: &str = harness_contract::PROGRAM;
 const HIERARCHY: &str = hierarchy_contract::PROGRAM;
 const MODEL: &str = model_contract::PROGRAM;

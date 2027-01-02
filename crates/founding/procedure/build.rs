@@ -74,8 +74,9 @@ fn recommended(out: &mut String, anchors: &toml::Table) {
                 ports.is_none_or(Vec::is_empty),
                 "the network a pack recommends is offered with no `ports`: the tutorials say that connecting alone opens nothing, and each of their switches takes the role it needs"
             );
+            let code = offer.get("code").and_then(toml::Value::as_str);
             format!(
-                "Some(Recommended {{ network: {:?}, name: {:?}, origin: {:?} }})",
+                "Some(Recommended {{ network: {:?}, name: {:?}, origin: {:?}, code: {code:?} }})",
                 bytes(word(offer, "network")),
                 word(offer, "name"),
                 word(offer, "bootstrap"),
