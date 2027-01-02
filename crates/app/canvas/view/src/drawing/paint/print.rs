@@ -245,7 +245,7 @@ impl Painter<'_> {
         let world = self.drawing.geometry.get_world_transform(&id)?;
         let there = placed.compose(&world.inverse()?);
         Some(Sight {
-            area: Reach::from(self.seen?).placed(&there),
+            area: Reach::from(self.seen?.area?).placed(&there),
             scale: self.scale,
         })
     }

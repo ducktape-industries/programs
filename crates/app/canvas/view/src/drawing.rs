@@ -45,6 +45,14 @@ pub struct Drawing {
     moved: [f32; 2],
 }
 
+/// What about the window changes a drawing: where large pictures are cut, and which pictures
+/// of what lies under a box are still away. Moving between two such boxes changes neither.
+#[derive(Clone, PartialEq)]
+pub struct InSight {
+    area: Option<Rectangle>,
+    away: BTreeSet<NodeId>,
+}
+
 static LAID: AtomicUsize = AtomicUsize::new(0);
 
 /// A paint, by where it stands in the scene, and which part of its box it is for.
@@ -148,7 +156,7 @@ impl Drawing {
         &self,
         scale: f32,
         hides: Option<&str>,
-        seen: Option<Rectangle>,
+        seen: Option<&InSight>,
         beneath: &Beneath,
     ) -> Div {
         self.laid.paint(scale, hides, seen, beneath)
@@ -182,10 +190,16 @@ impl Drawing {
         }
     }
 
-    /// What its pictures are made for where `seen` of the canvas is seen: that, where the frame is
-    /// laid out and in steps, so a pan draws it anew only now and then. Nothing where each of them
-    /// is small beside it, and so always there.
-    pub fn seen(&self, seen: Rectangle) -> Option<Rectangle> {
+    /// Where the window is in the space the frame was laid out in, before it was moved.
+    pub fn seen(&self, seen: Rectangle) -> Option<InSight> {
+        let window = Reach::from(seen).moved(self.moved.map(|by| -by));
+        let away: BTreeSet<_> = self.laid.pictured.away(window).collect();
+        let area = self.crop(seen);
+        (area.is_some() || !away.is_empty()).then_some(InSight { area, away })
+    }
+
+    /// Round the window out in steps, so a pan cuts a large picture anew only now and then.
+    fn crop(&self, seen: Rectangle) -> Option<Rectangle> {
         const STEPS: f32 = 16.;
         let laid = &self.laid;
         let far = seen.width.max(seen.height);

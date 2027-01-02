@@ -362,13 +362,18 @@ pub fn shown_at(
     beneath: Beneath,
 ) -> Memo {
     let seen = seen.and_then(|seen| drawing.seen(seen));
-    let part = seen.map(|seen| [seen.x, seen.y, seen.width, seen.height].map(f32::to_bits));
     let lies_on = beneath.key();
-    let deps = (drawing.key(), scale.to_bits(), hides.clone(), part, lies_on);
+    let deps = (
+        drawing.key(),
+        scale.to_bits(),
+        hides.clone(),
+        seen.clone(),
+        lies_on,
+    );
     let drawn = drawing.clone();
     let id = ElementId::Name(format!("canvas/frame:{id}").into());
     memo(id.clone(), deps, move |_: &mut Window, _: &mut App| {
-        let drawn = drawn.paint(scale, hides.as_deref(), seen, &beneath);
+        let drawn = drawn.paint(scale, hides.as_deref(), seen.as_ref(), &beneath);
         drawn.id(id.clone())
     })
 }

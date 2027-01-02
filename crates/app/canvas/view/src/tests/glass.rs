@@ -18,6 +18,10 @@ fn glass(node: &wire::Node) -> Option<&str> {
     node.children().iter().find_map(glass)
 }
 
+fn has_image(node: &wire::Node) -> bool {
+    matches!(node, wire::Node::Image { .. }) || node.children().iter().any(has_image)
+}
+
 fn map(data: &str) -> (png::OutputInfo, Vec<u8>) {
     let bytes = BASE64_STANDARD
         .decode(data.split('"').next().unwrap())
@@ -32,9 +36,11 @@ fn map(data: &str) -> (png::OutputInfo, Vec<u8>) {
 
 #[test]
 fn panning_to_glass_keeps_the_bend_and_sends_only_the_light_it_throws_back() {
-    for (height, light_intensity) in [(48., 1.), (160., 0.5)] {
+    // The pane is large beside the first window and small beside the second.
+    for (wide, height, light_intensity) in [(480., 48., 1.), (630., 160., 0.5)] {
+        let across = wide + 10.;
         let first = container("f1", [0., 0., 402., 874.], |_| {});
-        let next = container("f2", [460., 0., 402., 874.], |frame| {
+        let next = container("f2", [across, 0., 402., 874.], |frame| {
             frame.fills = solid(0x1a804dff);
         });
         let pane = rectangle("pane", [84., 846. - height, 290., height], |shape| {
@@ -57,15 +63,20 @@ fn panning_to_glass_keeps_the_bend_and_sends_only_the_light_it_throws_back() {
         cx.run_until_parked();
         routes.send(format!("{MAIN}/f1"));
         cx.run_until_parked();
-        cx.simulate_bounds("canvas/paper-bounds", (0., 0.), (450., 922.));
+        cx.simulate_bounds("canvas/paper-bounds", (0., 0.), (wide, 922.));
         cx.run_until_parked();
         let side = stage::ROOM * 2.;
-        for x in [stage::ROOM, 0., -460.] {
+        // The first frame is centred. Bring just three pixels of the next one into the window.
+        let edge = wide - (wide - 402.) / 2. - across - 3.;
+        for x in [stage::ROOM, 0., edge, -across] {
             let at = (x - stage::ROOM, -stage::ROOM);
             cx.simulate_bounds("canvas/ground-bounds", at, (side, side));
             cx.run_until_parked();
             if x == 0. {
                 assert_eq!(frames_drawn(&cx), ["f1"]);
+            } else if x == edge {
+                assert_eq!(frames_drawn(&cx), ["f1", "f2"]);
+                assert!(!has_image(cx.node("canvas/frame:f2")));
             }
         }
         assert_eq!(frames_drawn(&cx), ["f2"]);

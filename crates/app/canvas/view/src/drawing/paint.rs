@@ -31,7 +31,7 @@ use view::wire::{
 };
 use view::{BoxShadow, Div, FontStyle, FontWeight, HighlightStyle, Img, Point};
 
-use super::{Laid, gradient, letters, outline};
+use super::{InSight, Laid, gradient, letters, outline};
 
 mod afar;
 mod lens;
@@ -331,7 +331,7 @@ impl Laid {
         &self,
         scale: f32,
         hides: Option<&str>,
-        seen: Option<Rectangle>,
+        seen: Option<&InSight>,
         beneath: &Beneath,
     ) -> Div {
         let painter = Painter {
@@ -398,7 +398,7 @@ struct Painter<'a> {
     scale: f32,
     hides: Option<NodeId>,
     /// What is seen of where the frame is laid out, if that matters to its pictures.
-    seen: Option<Rectangle>,
+    seen: Option<&'a InSight>,
     /// How far what is drawn melts into what is round it, on the canvas.
     blur: Option<f32>,
     /// How much is seen of any paint for what it stands in.
@@ -645,6 +645,15 @@ impl Painter<'_> {
 
     /// The box of a node, which may be a picture by itself.
     fn box_of(&self, id: NodeId, area: Rectangle, skin: &Skin<'_>, cuts: &[Cut]) -> Div {
+        // Only the box's own print. Children may reach the window and another picture may still
+        // see this box underneath it. A blur around it can carry its colour past its edges.
+        if self.is_level
+            && self.blur.is_none()
+            && self.scale > afar::AFAR
+            && self.seen.is_some_and(|seen| seen.away.contains(&id))
+        {
+            return self.place(area);
+        }
         let is_stretched = |paint: &Paint| {
             !matches!(paint, Paint::Solid(_) | Paint::Image(_)) && !gradient::is_plain(paint)
         };

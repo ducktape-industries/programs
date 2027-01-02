@@ -30,6 +30,9 @@ pub struct Pictured {
     parts: HashMap<NodeId, Part>,
     /// Those that show what is under them where some of that can't be told in a picture.
     untold: HashSet<NodeId>,
+    /// A box that shows its surroundings has a picture of them even when the box is small.
+    /// Where that picture stands by itself, keep how far it looks for the pan that brings it in.
+    through: Vec<(NodeId, Reach)>,
     /// Those that show what the frame lies on, and how much of the canvas each needs.
     pub open: Vec<(NodeId, Reach)>,
 }
@@ -41,6 +44,14 @@ impl Pictured {
 
     pub fn iter(&self) -> impl Iterator<Item = (&NodeId, &Part)> {
         self.parts.iter()
+    }
+
+    /// Those whose surroundings have not even reached the window, allowing for pixel rounding.
+    pub fn away(&self, window: Reach) -> impl Iterator<Item = NodeId> + '_ {
+        let near = window.out(OFF_AFAR);
+        self.through
+            .iter()
+            .filter_map(move |&(id, area)| area.and(near).is_none().then_some(id))
     }
 
     pub fn is_untold(&self, id: NodeId) -> bool {
@@ -113,8 +124,17 @@ fn find(layout: &Layout, pictures: &Pictures, id: NodeId, faint: f32, found: &mu
     if let Some(part) = whole.filter(can_be).or_else(|| own.filter(can_be)) {
         found.parts.insert(id, part);
     }
-    let area = sees(node, has_children).and_then(|looks| needed(layout, id, looks));
-    if let Some(area) = area {
+    if let Some(looks) = sees(node, has_children)
+        && let Some(area) = needed(layout, id, looks)
+    {
+        if looks > 0.
+            && found.get(&id) == Some(&Part::Own)
+            && !node
+                .effects()
+                .is_some_and(|effects| effects.shadows.iter().any(FilterShadowEffect::active))
+        {
+            found.through.push((id, area));
+        }
         let under = Under::of(layout, id, area);
         if !under.can_be_told(layout, pictures) {
             found.untold.insert(id);

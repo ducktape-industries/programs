@@ -1233,8 +1233,9 @@ fn of_a_shape_zoomed_into_only_what_is_near_is_a_picture() {
         let drawing = Drawing::of(&document, "f", pictures.clone()).unwrap();
         let [x, y, width, height] = seen;
         let seen = drawing.seen(Rectangle::from_xywh(x + 50., y + 50., width, height));
-        let (tree, _, _) =
-            view::testing::lower::<(), _>(|_| drawing.paint(1., None, seen, &Beneath::default()));
+        let (tree, _, _) = view::testing::lower::<(), _>(|_| {
+            drawing.paint(1., None, seen.as_ref(), &Beneath::default())
+        });
         let mut all = nodes(&tree).into_iter();
         let is_shown = all.any(|it| matches!(it, wire::Node::Image { .. }));
         let prints = pictures.prints.borrow();
@@ -1290,7 +1291,9 @@ fn a_picture_before_the_newest_is_made_no_finer() {
         let (wide, high) = (1170. / scale, 820. / scale);
         let seen = Rectangle::from_xywh(300. - wide / 2., 400. - high / 2., wide, high);
         let seen = drawing.seen(seen);
-        view::testing::lower::<(), _>(|_| drawing.paint(scale, None, seen, &Beneath::default()));
+        view::testing::lower::<(), _>(|_| {
+            drawing.paint(scale, None, seen.as_ref(), &Beneath::default())
+        });
         let prints = drawing.laid.pictures.prints.borrow();
         let mut print = prints.values().next().unwrap();
         let newest = pixels(print.area(), scale).log2().ceil().exp2();
