@@ -25,8 +25,8 @@
 # in one main already holds is the `known holes` workflow's to show. The
 # job names the tools commit, not main: `stands` hands the head's word to the squash only while the job, its inputs'
 # commits among it, is the same, so a moving name would run the file again in the line after any landing in tools. It
-# asks what was added since the change left main, and a commit alone names no main, so nobody starts this file on a
-# bare commit (`trigger`).
+# asks what was added since the change left the branch it goes into, main or a stable/* one. That is the one branch the
+# checkout knows, and a commit alone names none, so nobody starts this file on a bare commit (`trigger`).
 name = "lint"
 
 [on]
@@ -56,7 +56,7 @@ for workspace in examples fuzz; do
     cargo metadata --locked --format-version 1 --manifest-path $workspace/Cargo.toml > /dev/null || red=1
 done
 git config --global --add safe.directory '*'
-python3 "$WORK/tools/known-holes.py" . --since origin/main || red=1
+python3 "$WORK/tools/known-holes.py" . --since "$(git for-each-ref --format='%(refname)' refs/remotes/origin)" || red=1
 exit $red
 ) > "$said" 2>&1 &
 scripts=$!
