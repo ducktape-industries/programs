@@ -98,6 +98,7 @@ struct Machine {
     late_founding: RefCell<Option<identity::Op>>,
     asks: Cell<usize>,
     asks_of_shares: Cell<usize>,
+    asks_of_archives: Cell<usize>,
     answers_the_next_group_last: Cell<bool>,
 }
 
@@ -243,6 +244,9 @@ impl Device for Machine {
         ];
         if shares.contains(&TypeId::of::<A>()) {
             self.asks_of_shares.set(self.asks_of_shares.get() + 1);
+        }
+        if TypeId::of::<A>() == TypeId::of::<conversations::ask::ArchivedAt>() {
+            self.asks_of_archives.set(self.asks_of_archives.get() + 1);
         }
         let is_a_group = TypeId::of::<A>() == TypeId::of::<conversations::ask::Group>();
         if is_a_group && self.answers_the_next_group_last.take() {
@@ -448,6 +452,7 @@ impl Hand {
                 late_founding: RefCell::default(),
                 asks: Cell::new(0),
                 asks_of_shares: Cell::new(0),
+                asks_of_archives: Cell::new(0),
                 answers_the_next_group_last: Cell::new(false),
             },
             account,
@@ -1208,7 +1213,7 @@ fn a_device_that_started_the_group_alone_reads_what_came_before_with_chat_closed
 }
 
 #[test]
-fn posts_from_different_room_epochs_share_one_search_for_missing_device_keys() {
+fn posts_from_different_room_epochs_share_one_archive_read_and_one_search_for_missing_keys() {
     let (chain, _laptop, desk) = talking();
     approve(&chain, LAPTOP, PHONE);
     let phone = Hand::new(&chain, ADA, PHONE);
@@ -1222,8 +1227,10 @@ fn posts_from_different_room_epochs_share_one_search_for_missing_device_keys() {
     let page = ["sealed", "sealed", "sealed", "sealed", "new tablet?"];
     assert_eq!(tablet.reads(), page);
     tablet.machine.asks_of_shares.set(0);
+    tablet.machine.asks_of_archives.set(0);
     assert_eq!(tablet.opens_as_asked(), page);
     assert_eq!(tablet.machine.asks_of_shares.get(), 1);
+    assert_eq!(tablet.machine.asks_of_archives.get(), 1);
 }
 
 #[test]

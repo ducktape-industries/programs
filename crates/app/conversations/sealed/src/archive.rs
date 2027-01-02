@@ -3,6 +3,7 @@
 //! key, let go once the chain has it, and opened by a later device of the account.
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
+use std::ops::RangeInclusive;
 
 use conversations_contract::{ArchiveRow, MlsRow, Resource, place_at};
 use devices_sealed::{Archives, KEY, archive_key, open, seal};
@@ -310,13 +311,57 @@ async fn newest_row<C: Client>(
     Ok(newest)
 }
 
+/// The archive rows of one group that one reading has asked for.
+#[derive(Default)]
+struct Read {
+    /// The last epoch the reading opens a post of.
+    last: u64,
+    /// The epochs `rows` answers for.
+    answers: Option<RangeInclusive<u64>>,
+    rows: Vec<ArchiveRow>,
+}
+
+impl Read {
+    /// The row at `epoch`. One question takes every row from there to `last`, a page at most.
+    async fn at<C: Client>(
+        &mut self,
+        host: &C::Host,
+        held: &Held<C>,
+        named: &str,
+        epoch: u64,
+    ) -> Result<Option<&ArchiveRow>, Error> {
+        if !(self.answers.as_ref()).is_some_and(|answers| answers.contains(&epoch)) {
+            let through = self.last.saturating_sub(epoch).saturating_add(1);
+            let limit = u32::try_from(through).map_or(PAGE, |through| through.min(PAGE));
+            self.rows = rows(host, held, named, epoch, limit).await?;
+            let full = self.rows.len() == limit as usize;
+            let cut = self.rows.last().filter(|_| full).map(|row| row.epoch);
+            self.answers = Some(epoch..=cut.unwrap_or(u64::MAX));
+        }
+        Ok(self.rows.iter().find(|row| row.epoch == epoch))
+    }
+}
+
+/// One reading of posts on one device: what it reads of the archive serves every post it opens.
 #[derive(Default)]
 pub struct History {
     archives: Archives,
+    reads: BTreeMap<String, Read>,
     pasts: BTreeMap<(String, u64), Option<Past>>,
 }
 
 impl History {
+    /// A reading of these posts, each with the place it stands at.
+    pub(crate) fn of<'a>(posts: impl Iterator<Item = (String, &'a MlsRow)>) -> Self {
+        let mut history = History::default();
+        for (place, row) in posts {
+            let named = place_at(&place, named_generation(row));
+            let last = &mut history.reads.entry(named).or_default().last;
+            *last = (*last).max(row.epoch);
+        }
+        history
+    }
+
     pub async fn open<C: Client>(
         &mut self,
         host: &C::Host,
@@ -328,7 +373,10 @@ impl History {
         let past = match self.pasts.entry((named.clone(), row.epoch)) {
             Entry::Occupied(found) => found.into_mut(),
             Entry::Vacant(slot) => {
-                slot.insert(past::<C>(host, held, &mut self.archives, &named, row.epoch).await?)
+                let read = self.reads.entry(named.clone()).or_default();
+                slot.insert(
+                    past::<C>(host, held, &mut self.archives, read, &named, row.epoch).await?,
+                )
             }
         };
         let Some(past) = past else {
@@ -345,6 +393,7 @@ async fn state_at<C: Client>(
     host: &C::Host,
     held: &Held<C>,
     archives: &mut Archives,
+    read: &mut Read,
     named: &str,
     epoch: u64,
 ) -> Result<Option<Vec<u8>>, Error> {
@@ -352,9 +401,8 @@ async fn state_at<C: Client>(
     if kept.is_some() {
         return Ok(kept);
     }
-    let archived = rows(host, held, named, epoch, 1).await?;
-    match archived.into_iter().find(|row| row.epoch == epoch) {
-        Some(row) => opened(host, held, archives, named, &row).await,
+    match read.at::<C>(host, held, named, epoch).await? {
+        Some(row) => opened(host, held, archives, named, row).await,
         None => Ok(None),
     }
 }
@@ -363,10 +411,11 @@ async fn past<C: Client>(
     host: &C::Host,
     held: &Held<C>,
     archives: &mut Archives,
+    read: &mut Read,
     named: &str,
     epoch: u64,
 ) -> Result<Option<Past>, Error> {
-    let Some(snapshot) = state_at(host, held, archives, named, epoch).await? else {
+    let Some(snapshot) = state_at(host, held, archives, read, named, epoch).await? else {
         return Ok(None);
     };
     let mut past = Past::open(&snapshot).map_err(refused)?;

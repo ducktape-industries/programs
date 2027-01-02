@@ -1332,7 +1332,9 @@ for the program, which identity keeps with the device group.
   ratchet on, and posts again. It confirms its own post only once the chain took it.
 - `Rejoin` is taken only from a device holding a leaf of its own. A leaf an account holds takes
   none: a device that cannot derive an epoch opens it from the archive row another device of the
-  account wrote, so one device's trouble never unseats its account.
+  account wrote, so one device's trouble never unseats its account. A page of posts asks for those
+  rows (`ArchivedAt`) from the first epoch it does not hold to the last it opens a post of, a page
+  of rows at most, not once an epoch.
 - Removing a device that could open the account key, one holding a leaf of the generation the key was
   set at or a later one, retires it (identity, in the removing op). The account
   leaf is then no live device: a commit removes it, or adds it again by KeyPackages under a new

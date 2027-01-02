@@ -569,8 +569,12 @@ async fn recover<C: Client>(
         limit: u32::try_from(last - first + 1).unwrap_or(u32::MAX),
     };
     let rows = host.query(asked).await?;
-    let mut history = History::default();
-    for row in rows.iter().filter(|row| lost.contains(&row.seq)) {
+    let posts: Vec<&MlsRow> = (rows.iter().filter(|row| lost.contains(&row.seq))).collect();
+    let mut history = History::of(posts.iter().filter_map(|&row| {
+        let side = side_of(place, row);
+        read_to.passed(place, &side, row.seq).then_some((side, row))
+    }));
+    for row in posts {
         match recover_one::<C>(host, held, place, &mut history, row, read_to).await {
             Ok(Some(opened)) => {
                 recovered.insert(row.seq, opened);
