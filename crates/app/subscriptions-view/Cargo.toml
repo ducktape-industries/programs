@@ -13,6 +13,7 @@ crate-type = ["cdylib", "rlib"]
 doctest = false
 
 [dependencies]
+now-line = { path = "line" }
 ducklink.workspace = true
 notifications-trait = { path = "../../traits/notifications" }
 notifier-trait = { path = "../../traits/notifier" }

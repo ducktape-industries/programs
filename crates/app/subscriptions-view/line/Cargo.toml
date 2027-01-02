@@ -1,0 +1,13 @@
+[package]
+name = "now-line"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+doctest = false
+test = false
+
+[dependencies]
+view = { path = "../../../sdk/view" }

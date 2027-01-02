@@ -13,6 +13,7 @@ crate-type = ["cdylib", "rlib"]
 doctest = false
 
 [dependencies]
+now-line = { path = "../subscriptions-view/line" }
 abi.workspace = true
 view = { path = "../../sdk/view" }
 # What an app says of itself now (`link_glances`), beside its name, and what a program finds by the

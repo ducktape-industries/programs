@@ -133,6 +133,10 @@ impl Waits {
         self.read.failed().or(self.read.refused())
     }
 
+    pub(super) fn has_answer(&self) -> bool {
+        self.read.ready().is_some() || self.refusal().is_some()
+    }
+
     pub(super) fn is_present(&self) -> bool {
         !self.drawn.is_empty() || self.refusal().is_some()
     }
@@ -167,9 +171,14 @@ impl Waits {
         matches!(self.given.get(id), None | Some(Given::Refused(_)))
     }
 
-    fn whole(&self, waiting: &Waiting) -> bool {
+    pub(super) fn remeasure(&mut self) {
+        self.rows.remeasure();
+        self.fits.clear();
+    }
+
+    fn whole(&self, waiting: &Waiting, slim: bool) -> bool {
         self.told.as_deref() == Some(waiting.id())
-            || (waiting.due() && self.fits.contains(waiting.id()))
+            || (!slim && waiting.due() && self.fits.contains(waiting.id()))
     }
 
     fn still_asks(&self, id: &str) -> bool {
@@ -318,12 +327,14 @@ impl Now {
 
     pub(super) fn settle_waits(&mut self, cx: &mut Context<Self>) {
         if self.waits.settle(self.attention.holds()) {
+            self.history_room.keep_fold();
             cx.notify();
         }
     }
 
     fn turn_wait(&mut self, id: &str, cx: &mut Context<Self>) {
         let waits = &mut self.waits;
+        self.history_room.keep_fold();
         let opens = waits.told.as_deref() != Some(id);
         waits.told = opens.then(|| id.to_owned());
         if opens {
@@ -359,7 +370,7 @@ impl Now {
         }
         let op = match &pressed {
             Pressed::Answers { .. } => {
-                let whole = self.waits.whole(waiting);
+                let whole = self.waits.whole(waiting, self.slim());
                 let Some(press) = waiting.press().filter(|_| whole) else {
                     return;
                 };
@@ -390,6 +401,7 @@ impl Now {
             pressed,
             _ends: ends,
         };
+        self.history_room.keep_fold();
         self.waits.given.insert(id.to_owned(), sent);
         cx.notify();
     }

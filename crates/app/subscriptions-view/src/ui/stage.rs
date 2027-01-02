@@ -13,8 +13,9 @@ use working_view::{AtWork, On, Work};
 use super::measures::{
     CARD_LAID, CARD_RISES, CARD_TALL, LAID_APART, UNDER_THE_CARDS, cards_and_their_words_across,
 };
-use super::{Look, Works, opens};
+use super::{Look, Shape, Works, opens, slim_row};
 use crate::Now;
+use crate::walk::row_id;
 
 const ICON: view::Rems = rem(14.);
 const AN_ICON_FITS: view::Rems = rem(16.);
@@ -102,6 +103,60 @@ pub(super) fn at_hand(at_work: &AtWork, agent: u64) -> Vec<(Work, Tool)> {
     works.collect()
 }
 
+fn slim_work(
+    shown: &Works,
+    works: &[(Work, Tool)],
+    look: &Look,
+    cx: &mut Context<Now>,
+) -> Stateful<Div> {
+    let agent = shown.agent;
+    let theme = &look.theme;
+    let who = shown.names.spoken(&Principal::Account(agent));
+    let rows = works.iter().map(|(work, tool)| {
+        let (words, place) = match &work.on {
+            Some(On::Words { words, room, .. }) => {
+                (words.clone(), room.clone().unwrap_or_default())
+            }
+            Some(on) => (tool.does.clone(), on.words().to_owned()),
+            None => (tool.does.clone(), String::new()),
+        };
+        let face = design::stirring(shown.worn.clone(), now_line::FACE, theme);
+        let lead = design::rimmed(
+            format!("now-face-{}", work.conversation),
+            face,
+            now_line::FACE,
+            Some(design::Rim::Runs),
+            theme,
+        );
+        let face = div().flex_none().child(lead);
+        let label = match place.is_empty() {
+            true => format!("{who}: {words}"),
+            false => format!("{who}: {words}, {place}"),
+        };
+        let line = slim_row(card_id(work), face, words, place, look).aria_label(label);
+        let Some(link) = &work.link else {
+            return line.role(Role::Group);
+        };
+        let hovered = theme.surface;
+        let line = line
+            .role(Role::Button)
+            .focusable()
+            .resource(link.clone())
+            .hover(move |style| style.bg(hovered))
+            .on_click(opens(link, cx));
+        design::pressed_row(line, &look.ladder)
+    });
+    div()
+        .id(row_id(agent))
+        .role(Role::Group)
+        .aria_label(say!(who_at_work, who))
+        .flex_none()
+        .flex()
+        .flex_col()
+        .motion(shown.came.motion())
+        .children(rows)
+}
+
 impl Now {
     pub(super) fn at_work_row(
         &self,
@@ -113,11 +168,14 @@ impl Now {
             theme, measures, ..
         } = look;
         let agent = shown.agent;
-        let row = self.row(agent, &shown.came, look);
         let works = match &self.attention.still {
             Some(still) => still.works.get(&agent).cloned().unwrap_or_default(),
             None => self.work().tells(move |work| at_hand(work, agent)),
         };
+        if shown.shape == Shape::Slim {
+            return slim_work(shown, &works, look, cx);
+        }
+        let row = self.row(agent, &shown.came, look);
         if works.is_empty() {
             return row;
         }

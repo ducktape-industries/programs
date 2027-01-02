@@ -46,6 +46,10 @@ pub struct Now {
     #[serde(default)]
     history_open: bool,
     #[serde(default)]
+    history_pressed: bool,
+    #[serde(skip)]
+    history_room: ui::HistoryRoom,
+    #[serde(default)]
     waits: waits::Waits,
     #[serde(skip)]
     seek_wait: bool,
@@ -53,6 +57,8 @@ pub struct Now {
     visits: Visits,
     #[serde(skip)]
     attention: ui::Attention,
+    #[serde(skip)]
+    panel_gone: design::wanted::Wanted<bool>,
     #[serde(skip)]
     at_work: Option<Entity<AtWork>>,
     #[serde(skip)]
@@ -71,7 +77,7 @@ pub struct Now {
     #[serde(skip)]
     walk: walk::Walk,
     #[serde(skip)]
-    is_narrow: bool,
+    shape: ui::Shape,
     #[serde(skip)]
     came: design::Arrivals<u64>,
     #[serde(skip)]
@@ -102,9 +108,10 @@ impl View for Now {
         Capability::Link,
         Capability::Op,
     ];
-    const MIN_WINDOW_WIDTH: view::Rems = design::rem(320.);
+    const MIN_WINDOW_WIDTH: view::Rems = design::rem(200.);
 
     fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+        self.history_pressed |= self.history_open;
         self.accounts = Accounts::follow(cx, |view| &mut view.accounts);
         cx.follow_seat(
             self,
@@ -122,9 +129,10 @@ impl View for Now {
         cx.observe(&at_work, |view, _, cx| view.work_moved(cx))
             .detach();
         self.at_work = Some(at_work);
-        cx.observe_self(|view, _, cx| {
+        cx.heed(&self.panel_gone, |view, _, cx| view.settle_panel(cx))
+            .detach();
+        cx.observe_self(|_, _, cx| {
             cx.set_title(say!(now));
-            view.settle_panel(cx);
         })
         .detach();
         cx.host().notify::<HostShowing>(NOW.to_owned());
@@ -200,6 +208,7 @@ impl Now {
         self.follow_waits(cx);
         self.lines = None;
         self.has_stood = false;
+        self.history_room = ui::HistoryRoom::default();
         self.work().update(cx, |work, cx| work.follow(&chain, cx));
         self.lines = Some(Paged::new(
             move |reading, after| lines(reading.host(), chain.clone(), after),

@@ -1,6 +1,8 @@
 //! Live agent rows, the tasks panel and a fold of the last activity of everyone else.
 mod asleep;
 mod faces;
+mod history;
+pub(super) use history::HistoryRoom;
 mod measures;
 mod stage;
 
@@ -18,6 +20,7 @@ use working_view::{AtWork, Work};
 use crate::walk::{Walk, row_id, walks};
 use crate::{Line, Now};
 use measures::Measures;
+pub(crate) use measures::Shape;
 
 #[derive(Clone, Copy)]
 struct Look {
@@ -35,7 +38,7 @@ struct AtRest {
     is_told: bool,
     is_met: bool,
     names_are_refused: bool,
-    is_narrow: bool,
+    shape: Shape,
     ladder: Ladder,
     spoken_of: String,
     worn: Worn,
@@ -47,7 +50,7 @@ struct Works {
     still: bool,
     agent: u64,
     came: Came,
-    is_narrow: bool,
+    shape: Shape,
     ladder: Ladder,
     cards_room: Rems,
     chain: Option<String>,
@@ -144,13 +147,29 @@ impl Now {
         cx.notify();
     }
 
+    pub(crate) fn slim(&self) -> bool {
+        self.shape == Shape::Slim
+    }
+
+    fn working_above_panel(&self) -> Option<Vec<(u64, usize)>> {
+        match &self.attention.still {
+            Some(still) => Some(still.who.clone()),
+            None => self.work().tells(AtWork::who),
+        }
+    }
+
     fn tasks_link(&self) -> Option<String> {
+        if self.slim() {
+            return None;
+        }
         let (chain, _) = self.reader.as_ref()?;
         self.tasks.mint(chain, &[])
     }
 
     pub(super) fn settle_panel(&mut self, cx: &mut Context<Self>) {
-        if self.attention.holds() && !self.waits.is_present() && self.tasks_link().is_none() {
+        let has_panel = self.waits.is_present() || self.tasks_link().is_some();
+        let has_gone = self.attention.holds() && !has_panel;
+        if has_gone {
             self.let_go(cx);
         }
     }
@@ -209,22 +228,31 @@ impl Render for Now {
         let theme = *cx.global::<Theme>();
         let ladder = window.ladder();
         let rem = window.rem_size();
-        let is_narrow = cx.measure(move |size| measures::is_narrow(size.width, rem));
-        let measures = Measures::of(&ladder, is_narrow);
-        let was_narrow = std::mem::replace(&mut self.is_narrow, measures.is_narrow);
-        if was_narrow != measures.is_narrow {
+        let shape = cx.measure(move |size| Shape::at(size.width, rem, ladder.touch));
+        let measures = Measures::of(&ladder, shape != Shape::Wide);
+        if self.shape != shape {
+            let was_slim = self.slim();
+            self.shape = shape;
+            if was_slim != self.slim() {
+                self.waits.remeasure();
+                self.history_room.keep_fold();
+            }
             for hands in self.hands.values() {
                 hands.update(cx, |hands, _| hands.let_go());
             }
         }
-        let sleepers = cx.measure(move |size| measures.sleepers(size.width, rem));
-        let busy = match &self.attention.still {
-            Some(still) => Some(still.who.clone()),
-            None => self.work().tells(AtWork::who),
+        let sleepers = match shape {
+            Shape::Slim => 0,
+            _ => cx.measure(move |size| measures.sleepers(size.width, rem)),
         };
+        let busy = self.working_above_panel();
+        self.history_room.while_at_work(busy.as_deref());
         let counts = busy.iter().flatten().map(|(_, count)| *count);
         let most = counts.max().unwrap_or(0);
-        let cards_room = cx.measure(move |size| measures.cards_room(size.width, rem, most));
+        let cards_room = match shape {
+            Shape::Slim => design::rem(0.),
+            _ => cx.measure(move |size| measures.cards_room(size.width, rem, most)),
+        };
         let look = Look {
             theme,
             ladder,
@@ -285,10 +313,16 @@ impl Now {
             }
             false => Vec::new(),
         };
-        if self.history_open & ready {
+        let slim = self.slim();
+        let show_rest = self.shows_history();
+        if show_rest & ready {
             rest.retain(|line| asleep.iter().all(|asleep| asleep.did.n != line.did.n));
         } else {
             rest.clear();
+        }
+
+        if slim {
+            rest.sort_by_key(|line| !self.is_an_agent(line.did.who));
         }
 
         let newest = lines.rows().first().map(|line| line.did.n);
@@ -314,8 +348,11 @@ impl Now {
         }
         let is_waiting = waiting.is_some();
         let panel = self.panel(look, cx);
-        let fold = self.history_fold(look, cx);
-        let tail = if !self.history_open | is_waiting {
+        let held_without_panel = panel.is_none() && self.attention.holds();
+        if held_without_panel {
+            self.panel_gone.note(|gone| !std::mem::replace(gone, true));
+        }
+        let tail = if !show_rest | is_waiting {
             None
         } else if let Some(refusal) = lines.failed() {
             let again = cx.listener(|view, _: &ClickEvent, _, cx| view.read_on(cx));
@@ -325,6 +362,16 @@ impl Now {
             let reading =
                 design::reading("now-rest-reading", say!(reading_what_everyone_does), theme);
             Some(reading.p(space::BLOCK).into_any_element())
+        } else if slim & lines.rows().is_empty() {
+            (busy.is_empty() && panel.is_none()).then(|| {
+                div()
+                    .id("now-quiet")
+                    .p(space::SM)
+                    .text_type(ladder.body)
+                    .text_color(theme.muted)
+                    .child(say!(all_quiet))
+                    .into_any_element()
+            })
         } else if lines.rows().is_empty() {
             Some(
                 design::empty_scene(
@@ -350,30 +397,58 @@ impl Now {
                 self.at_rest(line, came, is_told, look, cx)
             })
             .collect();
+        let top = div()
+            .relative()
+            .pt(design::rem(look.measures.first_above))
+            .flex_none()
+            .flex()
+            .flex_col()
+            .children(waiting)
+            .children(everyone_asleep);
+        let panel = panel.map(|panel| unseen_while(is_waiting, panel));
+        let top = if slim {
+            let divide = panel.is_some() && !(at_work.is_empty() && at_rest.is_empty());
+            let recent = !at_work.is_empty() && (!at_rest.is_empty() || self.history_pressed);
+            top.children(panel)
+                .when(divide, |lines| lines.child(rule("now-work-rule", look)))
+                .children(at_work)
+                .when(recent, |lines| lines.child(rule("now-rule", look)))
+        } else {
+            top.children(at_work)
+                .children(panel)
+                .child(unseen_while(is_waiting, rule("now-rule", look)))
+        };
+        let fold = (!slim || self.history_pressed)
+            .then(|| unseen_while(is_waiting, self.history_fold(look, cx)));
+        let top = top.children(fold).children(self.through_heading(look, cx));
         let lines = div()
             .id("now-lines")
+            .relative()
             .flex_none()
             .flex()
             .flex_col()
             .mr(-design::bar_room(ladder.touch))
-            .children(waiting)
-            .children(everyone_asleep)
-            .children(at_work)
-            .children(panel.map(|panel| unseen_while(is_waiting, panel)))
-            .child(unseen_while(is_waiting, rule("now-rule", look)))
-            .child(unseen_while(is_waiting, fold))
+            .child(top)
             .children(at_rest)
-            .children(tail);
-        div()
+            .children(tail)
+            .children(self.scroll_of_history(cx));
+        let scrolls = div()
             .id("now-scrolls")
             .flex_1()
             .min_h_0()
             .flex()
             .flex_col()
-            .pt(design::rem(look.measures.first_above))
             .pb(space::XS)
             .overflow_y_scroll()
-            .child(lines)
+            .child(lines);
+        div()
+            .relative()
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .child(scrolls)
+            .children(self.history_pane(cx))
             .into_any_element()
     }
 
@@ -389,19 +464,24 @@ impl Now {
             } else {
                 design::rem(37.)
             })
-            .px(design::rem(look.measures.side))
+            .px(if self.slim() {
+                space::SM
+            } else {
+                design::rem(look.measures.side)
+            })
             .text_type(ladder.body)
             .child(say!(recent_activity))
             .child(div().flex_1())
-            .child(design::fold_mark(self.history_open, ladder.icon_row));
+            .child(design::fold_mark(self.shows_history(), ladder.icon_row));
         design::pressed_row(row, ladder)
             .role(Role::Button)
             .aria_label(say!(recent_activity))
-            .aria_expanded(self.history_open)
+            .aria_expanded(self.shows_history())
             .focusable()
             .on_click(cx.listener(|view: &mut Now, _: &ClickEvent, _, cx| {
-                view.history_open = !view.history_open;
-                // What unfolding brings is on screen for the first time, so it stands still.
+                view.history_open = !view.shows_history();
+                view.history_pressed = true;
+                view.history_room.keep_fold();
                 view.came = Default::default();
                 cx.notify();
             }))
@@ -438,7 +518,7 @@ impl Now {
             still: self.attention.holds_work(),
             agent,
             came,
-            is_narrow: look.measures.is_narrow,
+            shape: self.shape,
             ladder: look.ladder,
             cards_room: look.cards_room,
             chain: self.reader.as_ref().map(|(chain, _)| chain.clone()),
@@ -468,7 +548,7 @@ impl Now {
             is_told,
             is_met: self.walk.is_met(who),
             names_are_refused: self.accounts.refused().is_some(),
-            is_narrow: look.measures.is_narrow,
+            shape: self.shape,
             ladder: look.ladder,
             spoken_of: self.accounts.names().spoken(&Principal::Account(who)),
             worn: self.accounts.faces().stirring(who, stirs),
@@ -497,27 +577,38 @@ impl Now {
         } = look;
         let did = &line.did;
         let hovered = theme.surface;
-        let face = self.face_at_rest(did.who, came.turned_before_the_reader, *is_told, look);
-        let words = look
-            .lines(div(), 2)
-            .text_type(measures.rest_words)
-            .text_color(theme.muted)
-            .child(did.what.words());
-        let told = design::beside(div())
-            .child(self.who_and_where(line, measures.rest_name, look))
-            .child(words);
-        let row = self
-            .row(did.who, came, look)
-            .py(design::rem(measures.rest_above))
+        let row = if shown.shape == Shape::Slim {
+            let face = design::face(shown.worn.wearer.clone(), now_line::FACE, theme);
+            slim_row(
+                row_id(did.who),
+                face,
+                did.what.words(),
+                line.place.clone(),
+                look,
+            )
+        } else {
+            let face = self.face_at_rest(did.who, came.turned_before_the_reader, *is_told, look);
+            let words = look
+                .lines(div(), 2)
+                .text_type(measures.rest_words)
+                .text_color(theme.muted)
+                .child(did.what.words());
+            let told = design::beside(div())
+                .child(self.who_and_where(line, measures.rest_name, look))
+                .child(words);
+            self.row(did.who, came, look)
+                .py(design::rem(measures.rest_above))
+                .child(face)
+                .child(told)
+        };
+        let row = row
             .motion(design::ripples(theme.accent, came.motion()))
             .hover(move |style| style.bg(hovered))
             .role(Role::Button)
             .aria_label(spoken(spoken_of, line, cx))
             .aria_description(did.what.words())
             .resource(did.link.clone())
-            .on_click(opens(&did.link, cx))
-            .child(face)
-            .child(told);
+            .on_click(opens(&did.link, cx));
         design::pressed_row(row, ladder)
     }
 
@@ -548,6 +639,15 @@ impl Now {
             .child(place.child(line.place.clone()))
             .child(small(theme.muted).flex_none().children(ago))
     }
+}
+
+fn slim_row(id: String, face: Div, words: String, place: String, look: &Look) -> Stateful<Div> {
+    let Look { ladder, theme, .. } = look;
+    let parts = now_line::parts(face, words, place, ladder, theme);
+    now_line::row(id, ladder, theme)
+        .bg(theme.background)
+        .flex_none()
+        .children(parts)
 }
 
 fn spoken(who: &str, line: &Line, app: &App) -> String {

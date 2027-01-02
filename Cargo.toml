@@ -80,6 +80,7 @@ members = [
     "crates/app/*/program",
     "crates/app/*/describe",
     "crates/app/email/cloudflare",
+    "crates/app/subscriptions-view/line",
     "crates/protocols/*",
     "crates/roles/*",
     "crates/lib/*",

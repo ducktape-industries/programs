@@ -264,7 +264,8 @@ answered on `slot.*`:
   star and × would; a write Desk did not take answers refused, and closes no tab.
 
 Above Desk the view draws Now: the last three things other people and agents did, newest at the bottom
-(`now.rs`). They are the subscriptions role's `Newest`, the newest activity of each account that this reader may read, as a
+(`now.rs`). The row with a face, words and place is shared with Now in a very narrow pane
+(`crates/app/subscriptions-view/line`). They are the subscriptions role's `Newest`, the newest activity of each account that this reader may read, as a
 standing question, read and worded by `newest-view`, which the screen of Now alone (`crates/app/subscriptions-view`)
 words its lines with too. A line is shown only where the program that announced it names the thing to this reader
 (`link_previews`, a posted message's own row through `messaging`), so what the reader may not see leaves no

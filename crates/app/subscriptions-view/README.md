@@ -1,17 +1,29 @@
 # subscriptions-view
 
-Now shows the agents at work, what waits for the reader, then the tasks being worked on. Recent activity
+On a phone or a computer pane at least 320 wide Now shows the agents at work, what waits for the reader, then the tasks being worked on. Recent activity
 folds below them. The screen rides subscriptions and opens from Resources, the head above Desk, the count of
 requests there or its link (`@ducktape-industries/subscriptions/now`). On following the link, the list brings
 its first request into sight once the agents above it are known. A new request does not scroll the page.
 
-The view remembers the reader, whether recent activity was open and which request was open, not the actions
+The view remembers the reader, their press on Recent activity and which request was open, not the actions
 that request offered. On reopening it reads the requests anew. Who works is
 asked by the trait `agents`, read, ordered and named by `working-view`'s `AtWork`; the last thing an account did is subscriptions'
 (`Newest`), worded by `newest-view` as the Desk words it. A person has no fact of being at work, only a last act, so a
 person is always in the list, and no account is said to be busy because it acted lately. The reader's own line is here,
 though the Desk leaves it out: it is their last act that they may read, which everyone else sees of them too unless
 only some may read it (a post in a direct room). Then the others see the last one that anyone may read.
+
+On a computer below 320, down to the sidebar's 200, requests come first. Each shows one line of
+its question. Press it to see the whole question and context, then answer. The buttons stand one under
+another. What the reader has open stays open across widths, as does the result of an answer.
+
+Each job takes one line, with the agent's face, what it is doing and where. A press follows its link
+if it has one. After the jobs come the other agents, then people, newest first in each group. The sidebar
+and this list draw the same row (`line`), with words cut to fit and at most a third for the place. Here
+there are no cards, sleeping faces or tasks, and recent activity follows directly without a heading unless
+the reader has used the fold. With no activity, work or requests, a line says so.
+
+On a phone and in larger panes:
 
 - **An agent at work** is one row (`src/ui/stage.rs`): its face in a rim that goes round, its name, the title of the
   thing picked, and a card for each thing it is at, with the icon of the tool in its hand and what that tool does under
@@ -77,6 +89,15 @@ only some may read it (a post in a direct room). Then the others see the last on
   those at work go on moving.
 - **Recent activity.** One row an account, newest first, and no log: an account's next act takes the place of its last. An
   account not seen before comes in; a first drawing and a scroll move nothing.
+  Once the agents and requests are known, and when the pane changes size, Now measures the column
+  through the heading (`src/ui/history.rs`). The fitted Tasks frame can outgrow its loading line
+  after the rest has appeared, so the column keeps reporting its height. Where there is room below
+  it for three ordinary rows, the list opens. Scrolling down, a job starting or ending, or a change
+  in requests leaves the fold as it stands until the next resize at the top. The whole list tells
+  whether it is scrolled, even when the heading is out of sight during a resize. A press
+  on the heading sets it open or closed across sizes and on reopening. An open list saved by a previous
+  version stays open; that version saved the same value for an untouched and a closed list, so both
+  follow the room until pressed.
 - **Who they are comes first.** Whether an account is an agent, and so asleep over the list or in it, is read with
   its name. So the screen first stands once everyone on its first page is read, or a read of names is refused, and
   until then says that it is reading. What stands below the faces (what waits for the reader, the tasks and recent
@@ -99,8 +120,8 @@ only some may read it (a post in a direct room). Then the others see the last on
   A page the reader may see nothing of is passed over, so the end of the list is never an empty page. While a page
   moves, an account may stand on two; the screen draws the newer.
 - **Width** (`src/ui/measures.rs`). Under a finger, or in a pane under 560, the cards stand under the title, not beside
-  it, and there is more air between two agents. The room the cards have is measured there too, so a pane that is dragged
-  draws again only while they do not all fit. The rows reach under a pointer's scroll bar, so both sides are as wide. The
+  it, and there is more air between two agents. The room the cards have is measured there too, so each hand can keep its drawing
+  while the cards all fit. The rows reach under a pointer's scroll bar, so both sides are as wide. The
   window's bar says `Now`, so only a phone's page has a title. In large letters a row's words go under its face and none
   of them are cut.
 - Recent activity opens on the duck by its fire if nobody did anything yet. A refused read says why with

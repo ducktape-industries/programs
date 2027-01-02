@@ -10139,6 +10139,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "now-line"
+version = "0.1.0"
+dependencies = [
+ "view",
+]
+
+[[package]]
 name = "ntapi"
 version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -14159,6 +14166,7 @@ dependencies = [
  "newest-view",
  "notifications-trait",
  "notifier-trait",
+ "now-line",
  "ownership",
  "program",
  "programs-role",
@@ -14932,6 +14940,7 @@ dependencies = [
  "newest-view",
  "notifications-trait",
  "notifier-trait",
+ "now-line",
  "programs-role",
  "scene-view",
  "sentences",

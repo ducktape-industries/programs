@@ -163,6 +163,106 @@ impl Waits {
 }
 
 #[test]
+fn a_late_first_list_of_asks_counts_toward_room_and_a_later_ask_does_not_fold_history() {
+    let cx = TestAppContext::new();
+    ada_at_three_things().serve(&cx);
+    cx.host().never::<Asked<notifications_trait::Asked>>();
+    let node = cx.host().stand::<notifications_trait::Asked>();
+    let asks = Rc::new(RefCell::new(vec![a_task(1)]));
+    let mut waits = Waits {
+        cx: folded(cx),
+        asks,
+        node,
+    };
+    assert!(!waits.stands("now-history-pane"));
+    waits.answers();
+    waits
+        .cx
+        .host()
+        .answer_held::<Asked<notifications_trait::Asked>>();
+    waits.cx.run_until_parked();
+    measure_history(&mut waits.cx, 1, 360., 900., 400.);
+    assert!(!at_rest(&waits.cx).is_empty());
+    waits.becomes(vec![a_task(1)]);
+    assert!(
+        waits.stands("now-through-heading-1"),
+        "the same asks read again"
+    );
+    waits.becomes((1..=20).map(a_task).collect());
+    assert!(waits.stands(&head(TASK, 2)));
+    assert!(!waits.stands("now-through-heading-1"));
+    assert!(!at_rest(&waits.cx).is_empty());
+}
+
+#[test]
+fn a_slim_request_comes_first_and_only_an_open_question_can_be_answered() {
+    let mut waits = Waits::of(vec![a_task(1), asks(APPROVALS, 3, None)]);
+    let answer = action(TASK, 1, "answer");
+    waits.measure(1, 52.);
+    assert!(waits.stands(&answer));
+    waits.cx.simulate_resize(275., 800.);
+    waits.cx.simulate_locale(&["ko-KR"]);
+    waits.cx.run_until_parked();
+    assert!(waits.cx.has_text("답할 요청 2건"));
+    let keys = line_keys(waits.cx.node("now-lines"));
+    assert_eq!(keys.first().copied(), Some("now-panel"));
+    let title = head(TASK, 1);
+    let folded = texts_in(&waits.cx, &title);
+    assert!(folded.contains(&"Title 1".to_owned()));
+    assert!(!folded.contains(&question(1)));
+    assert!(!waits.stands(&answer));
+    assert!(!waits.stands(&action(TASK, 1, "size")));
+    let open = action(APPROVALS, 3, "open");
+    assert!(!waits.stands(&open));
+    waits.press(&head(APPROVALS, 3));
+    assert!(waits.stands(&open));
+    waits.press(&title);
+    for width in [200., 240., 319., 320., 559., 560., 275.] {
+        waits.cx.simulate_resize(width, 800.);
+        waits.cx.run_until_parked();
+        assert_eq!(waits.told(), [1]);
+        assert_eq!(waits.cx.interactivity(&title).aria.expanded, Some(true));
+        assert!(waits.stands(&answer));
+    }
+    waits.press(&title);
+    assert!(!waits.stands(&answer));
+    assert!(waits.sent().is_empty());
+}
+
+#[test]
+fn folding_a_slim_row_keeps_the_answer_in_flight_and_the_reason_for_a_refusal() {
+    let mut waits = Waits::of((1..=50).map(a_task).collect());
+    waits.cx.simulate_resize(200., 800.);
+    waits.cx.simulate_rem_size(13. * 53. / 17.);
+    waits.cx.run_until_parked();
+    waits.cx.host().never::<NamedSubmit>();
+    waits.press(&head(TASK, 1));
+    waits.press(&action(TASK, 1, "answer"));
+    waits.press(&head(TASK, 2));
+    assert!(waits.stands(&action(TASK, 1, "sending")));
+    assert!(!waits.stands(&action(TASK, 1, "answer")));
+    waits.cx.host().handle::<NamedSubmit>(|_| {
+        Ok(Submitted::Refused {
+            frame: [0; 32],
+            until: 9,
+            refusal: Error::new("stale", "it was asked anew"),
+        })
+    });
+    waits.press(&action(TASK, 2, "answer"));
+    waits.press(&head(TASK, 2));
+    assert!(waits.stands(&action(TASK, 2, "refused")));
+    assert_eq!(waits.sent().len(), 2);
+    waits.press(&head(TASK, 2));
+    waits
+        .cx
+        .host()
+        .handle::<NamedSubmit>(|_| Ok(applied(Vec::new())));
+    waits.press(&action(TASK, 2, "answer"));
+    assert!(!waits.stands(&action(TASK, 2, "refused")));
+    assert_eq!(waits.sent().len(), 3);
+}
+
+#[test]
 fn every_request_shows_its_title_and_question_before_it_is_opened() {
     for (touch, width) in [(false, 1100.), (false, 320.), (true, 390.)] {
         let mut waits = Waits::of(vec![asks(APPROVALS, 3, None), a_task(1)]);

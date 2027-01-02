@@ -347,7 +347,10 @@ fn now_has_its_room_before_its_lines_and_their_coming_moves_nothing() {
         assert!(is_reading(&cx));
         assert!(cx.has_text("Now"), "{:?}", cx.texts());
         let room = tall(&cx);
-        assert_eq!(room, in_px(view::design::POINTER.row.0 + 3. * EACH.0));
+        assert_eq!(
+            room,
+            in_px(view::design::POINTER.row.0 + 3. * now_line::HEIGHT.0)
+        );
         cx.simulate_hover("sidebar", true);
         testing::serve(&cx, &net);
         cx.host().answer_held::<Asked<subscriptions_trait::Asked>>();
@@ -357,7 +360,7 @@ fn now_has_its_room_before_its_lines_and_their_coming_moves_nothing() {
         assert_eq!(tall(&cx), room, "{kept} came under a hand");
         cx.simulate_hover("sidebar", false);
         cx.run_until_parked();
-        let lines = in_px(view::design::POINTER.row.0 + kept as f32 * EACH.0);
+        let lines = in_px(view::design::POINTER.row.0 + kept as f32 * now_line::HEIGHT.0);
         assert_eq!(tall(&cx), lines, "{kept}");
     }
 }

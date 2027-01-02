@@ -1,7 +1,7 @@
 //! The sizes Now is drawn at: in a window, and under a finger or in a pane too narrow for an agent's
 //! hands to stand beside its words.
 use view::Rems;
-use view::design::{Ladder, Type, Whole, rem};
+use view::design::{Ladder, Type, Whole, rem, width};
 
 const NARROW_BELOW: Rems = rem(560.);
 
@@ -37,8 +37,27 @@ pub(super) struct Measures {
     pub(super) asleep_lines: usize,
 }
 
-pub(super) fn is_narrow(width: view::Pixels, rem_size: view::Pixels) -> bool {
-    width / rem_size < NARROW_BELOW.0
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum Shape {
+    Slim,
+    Narrow,
+    #[default]
+    Wide,
+}
+
+impl Shape {
+    pub(super) fn at(width: view::Pixels, rem_size: view::Pixels, touch: bool) -> Self {
+        let room = width / rem_size;
+        if touch {
+            Self::Narrow
+        } else if room < rem(width::PHONE).0 {
+            Self::Slim
+        } else if room < NARROW_BELOW.0 {
+            Self::Narrow
+        } else {
+            Self::Wide
+        }
+    }
 }
 
 fn across(width: view::Pixels, rem_size: view::Pixels) -> f64 {
@@ -104,6 +123,12 @@ impl Measures {
         }
     }
 
+    pub(super) fn three_recent_rows(&self) -> Rems {
+        let words = self.rest_name.line_h() + self.rest_words.line_h();
+        let row = words.0.max(rem(self.rest_face).0) + rem(self.rest_above * 2.).0;
+        Rems(row * 3.)
+    }
+
     pub(super) fn card(&self) -> Whole {
         Whole {
             wide: rem(self.card),
@@ -142,6 +167,19 @@ mod tests {
     use super::*;
     use view::design::{POINTER, TOUCH};
     use view::px;
+
+    #[test]
+    fn the_two_edges_follow_text_size_and_never_turn_a_phone_into_a_sidebar() {
+        for scale in [1., 2.] {
+            let at = |width, touch| Shape::at(px(width * scale), px(13. * scale), touch);
+            assert!(at(319., false) == Shape::Slim);
+            assert!(at(320., false) == Shape::Narrow);
+            assert!(at(559., false) == Shape::Narrow);
+            assert!(at(560., false) == Shape::Wide);
+            assert!(at(200., true) == Shape::Narrow);
+            assert!(at(560., true) == Shape::Narrow);
+        }
+    }
 
     #[test]
     fn six_asleep_stand_in_half_a_window_and_across_a_phone() {

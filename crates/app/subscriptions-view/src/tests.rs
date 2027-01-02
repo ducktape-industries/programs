@@ -192,12 +192,7 @@ fn now_lends_the_middle_to_whoever_keeps_tasks_and_folds_recent_activity_below()
         assert_eq!(link, "duck://testnet-0a1b2c3d/@acme/chores");
         assert!(*body && *fits && *shares_layer && !*flows);
         assert_eq!(rows(&cx), [vec![ADA], vec![]]);
-        let keys: Vec<_> = cx
-            .node("now-lines")
-            .children()
-            .iter()
-            .filter_map(|row| row.key())
-            .collect();
+        let keys = line_keys(cx.node("now-lines"));
         let at = |id: &str| keys.iter().position(|key| *key == id).unwrap();
         assert!(at(&format!("now-{ADA}")) < at("now-panel"));
         assert!(at("now-panel") < at("now-history"));
@@ -207,6 +202,99 @@ fn now_lends_the_middle_to_whoever_keeps_tasks_and_folds_recent_activity_below()
         cx.simulate_click("now-history");
         cx.run_until_parked();
         assert!(at_rest(&cx).is_empty());
+    }
+}
+
+fn measure_history(cx: &mut TestAppContext, resize: usize, width: f32, height: f32, through: f32) {
+    cx.simulate_resize(width, height);
+    cx.run_until_parked();
+    cx.simulate_bounds("now-history-pane", (52., 97.), (width, height));
+    cx.run_until_parked();
+    let top = format!("now-through-heading-{resize}");
+    cx.simulate_bounds(&top, (52., 97.), (width, through));
+    cx.run_until_parked();
+}
+
+#[test]
+fn the_room_below_the_heading_opens_history_only_at_opening_and_on_resize() {
+    for (width, touch) in [(970., false), (360., false), (390., true)] {
+        let net = ada_at_three_things();
+        let cx = TestAppContext::new();
+        net.serve(&cx);
+        let mut cx = folded(cx);
+        cx.simulate_touch(touch);
+        measure_history(&mut cx, 1, width, 820., 730.);
+        assert!(at_rest(&cx).is_empty());
+        measure_history(&mut cx, 2, width + 1., 820., 420.);
+        assert_eq!(at_rest(&cx), [READER, BEN, CLO]);
+        assert_eq!(cx.interactivity("now-history").aria.expanded, Some(true));
+        net.begins(work(40, BEN, "a new job"));
+        work_moves(&mut cx);
+        assert_eq!(at_rest(&cx), [READER, CLO]);
+        assert!(cx.find("now-through-heading-2").is_none());
+        measure_history(&mut cx, 3, width + 1., 450., 700.);
+        assert!(at_rest(&cx).is_empty());
+        cx.simulate_click("now-history");
+        cx.run_until_parked();
+        cx.simulate_resize(width, 300.);
+        cx.run_until_parked();
+        assert_eq!(at_rest(&cx), [READER, CLO]);
+        assert!(cx.find("now-history-pane").is_none());
+    }
+}
+
+#[test]
+fn room_follows_the_fitted_tasks_frame_until_the_reader_scrolls() {
+    let cx = TestAppContext::new();
+    ada_at_three_things().serve(&cx);
+    cx.host().fills(tasks_trait::NAME, Some("acme/chores"));
+    let mut cx = folded(cx);
+    assert!(cx.find("now-tasks").is_some());
+    measure_history(&mut cx, 1, 862., 800., 340.);
+    assert!(!at_rest(&cx).is_empty());
+    cx.simulate_bounds("now-through-heading-1", (52., 97.), (862., 760.));
+    cx.run_until_parked();
+    assert!(at_rest(&cx).is_empty());
+    cx.simulate_bounds("now-through-heading-1", (52., 97.), (862., 380.));
+    cx.run_until_parked();
+    assert!(!at_rest(&cx).is_empty());
+    cx.simulate_resize(862., 300.);
+    cx.run_until_parked();
+    cx.simulate_bounds("now-history-pane", (52., 97.), (862., 300.));
+    cx.run_until_parked();
+    cx.simulate_bounds("now-lines-at-2", (52., -303.), (862., 740.));
+    cx.run_until_parked();
+    assert!(cx.find("now-through-heading-2").is_none());
+    assert!(cx.find("now-lines-at-2").is_none());
+    assert!(!at_rest(&cx).is_empty());
+    measure_history(&mut cx, 3, 862., 305., 380.);
+    assert!(at_rest(&cx).is_empty());
+}
+
+#[test]
+fn a_manual_fold_survives_a_slim_pane_and_reopening_but_automatic_room_does_not() {
+    let net = ada_at_three_things();
+    let cx = TestAppContext::new();
+    net.serve(&cx);
+    let mut cx = folded(cx);
+    measure_history(&mut cx, 1, 862., 800., 310.);
+    assert!(!at_rest(&cx).is_empty());
+    let automatic = cx.snapshot().unwrap();
+    cx.simulate_click("now-history");
+    cx.run_until_parked();
+    cx.simulate_resize(275., 800.);
+    cx.run_until_parked();
+    assert_eq!(cx.interactivity("now-history").aria.expanded, Some(false));
+    assert!(at_rest(&cx).is_empty());
+    let closed = cx.snapshot().unwrap();
+    for (snapshot, follows) in [(automatic, true), (closed, false)] {
+        let mut again = TestAppContext::new();
+        net.serve(&again);
+        again.simulate_resize(862., 800.);
+        again.restore::<Now>(&snapshot).unwrap();
+        again.run_until_parked();
+        assert_eq!(again.find("now-history-pane").is_some(), follows);
+        assert!(at_rest(&again).is_empty());
     }
 }
 
@@ -245,6 +333,26 @@ fn agents_finishing_and_starting_do_not_move_the_tasks_under_a_hand() {
     cx.simulate_press_cancel("now-panel");
     cx.run_until_parked();
     assert_eq!(rows(&cx)[0], [HAL]);
+}
+
+#[test]
+fn slimming_away_the_only_panel_releases_the_work_held_under_the_pointer() {
+    let cx = TestAppContext::new();
+    let net = ada_at_three_things();
+    net.serve(&cx);
+    cx.host().fills(tasks_trait::NAME, Some("acme/chores"));
+    let mut cx = folded(cx);
+    assert!(cx.find("now-tasks").is_some());
+    assert!(cx.find("waits").is_none());
+    cx.simulate_hover("now-panel", true);
+    cx.run_until_parked();
+    net.begins(work(91, HAL, "A new room"));
+    work_moves(&mut cx);
+    assert_eq!(rows(&cx)[0], [ADA]);
+    cx.simulate_resize(275., 800.);
+    cx.run_until_parked();
+    assert!(cx.find("now-panel").is_none());
+    assert!(cx.find("now-card-91").is_some());
 }
 
 fn on_a_phone(net: &Net) -> TestAppContext {
@@ -316,15 +424,20 @@ fn hear(cx: &mut TestAppContext, net: &Net, newest: subscriptions_trait::Newest)
     cx.run_until_parked();
 }
 
+fn line_keys(lines: &Node) -> Vec<&str> {
+    let (top, rest) = lines.children().split_first().unwrap();
+    top.children()
+        .iter()
+        .chain(rest)
+        .filter_map(|row| row.key())
+        .collect()
+}
+
 fn rows(cx: &TestAppContext) -> [Vec<u64>; 2] {
     let Some(lines) = cx.find("now-lines") else {
         return [Vec::new(), Vec::new()];
     };
-    let keys: Vec<&str> = lines
-        .children()
-        .iter()
-        .filter_map(|row| row.key())
-        .collect();
+    let keys = line_keys(lines);
     let split = keys.iter().position(|key| *key == "now-rule");
     let (above, under) = keys.split_at(split.unwrap_or(0));
     let accounts = |keys: &[&str]| {
@@ -374,6 +487,98 @@ fn title_of_the_picked(cx: &TestAppContext, agent: u64) -> String {
 
 fn title_over_the_cards(cx: &TestAppContext) -> Vec<String> {
     texts_in(cx, &format!("now-title-{ADA}"))
+}
+
+#[test]
+fn a_pane_as_thin_as_the_sidebar_has_one_line_per_job_then_agents_then_people() {
+    assert_eq!(Now::MIN_WINDOW_WIDTH, design::rem(200.));
+    let net = ada_at_three_things();
+    net.uses(10, "running a build", ToolKind::Runs, None);
+    let cx = TestAppContext::new();
+    net.serve(&cx);
+    cx.host().fills(tasks_trait::NAME, Some("acme/chores"));
+    let mut cx = folded(cx);
+    for width in [200., 240., 275., 319., 320., 400., 559., 560., 320., 275.] {
+        cx.simulate_resize(width, 800.);
+        cx.run_until_parked();
+        let cards = width >= 320.;
+        for id in ["now-tasks", "now-history", "now-hand-11"] {
+            assert_eq!(cx.find(id).is_some(), cards, "{id} at {width}");
+        }
+        if cards {
+            assert_eq!(rows(&cx), [vec![ADA], vec![]]);
+        } else {
+            assert_eq!(rows(&cx), [vec![ADA], vec![BEN, READER, CLO]]);
+            for (job, words, place) in [
+                (10, "running a build", "Ship the film"),
+                (11, "thinking", "A calmer sidebar"),
+                (12, "thinking", "Faster lists"),
+            ] {
+                let line = texts_in(&cx, &format!("now-card-{job}"));
+                assert!(
+                    line.ends_with(&[words.to_owned(), place.to_owned()]),
+                    "{line:?}"
+                );
+            }
+            assert_eq!(
+                told(&cx, &format!("now-{BEN}")),
+                "Reviewed programs #7 · Faster lists · open"
+            );
+            assert!(says(&cx, BEN).contains(&"Forge".to_owned()));
+        }
+    }
+    cx.simulate_click("now-card-10");
+    cx.run_until_parked();
+    cx.simulate_click(&format!("now-{CLO}"));
+    cx.run_until_parked();
+    assert_eq!(cx.host().visited(LinkPlace::Here), [THE_FILM, THE_FILM]);
+    cx.simulate_touch(true);
+    cx.run_until_parked();
+    assert!(cx.find("now-history").is_some());
+    assert!(cx.find("now-tasks").is_some());
+    assert!(cx.find("now-hand-11").is_some());
+}
+
+#[test]
+fn words_and_the_room_stand_on_the_line_and_long_titles_keep_their_names() {
+    let net = ada_at_titles_of_one_line_and_two();
+    net.begins(Work {
+        asked: Some(AskedIn {
+            by: Principal::Account(READER),
+            place: Stood {
+                at: a_room(),
+                is_a_room: true,
+            },
+            seq: 36,
+        }),
+        ..work(13, HAL, "a note to itself")
+    });
+    let mut cx = opened(&net);
+    cx.simulate_resize(200., 800.);
+    cx.run_until_parked();
+    assert!(label(&cx, "now-card-11").contains(OF_TWO_LINES));
+    let line = texts_in(&cx, "now-card-13");
+    assert!(
+        line.ends_with(&["said 36".to_owned(), "tf-alive".to_owned()]),
+        "{line:?}"
+    );
+    cx.simulate_resize(560., 800.);
+    cx.run_until_parked();
+    assert_eq!(at_rest(&cx), [READER, BEN, CLO]);
+}
+
+#[test]
+fn when_no_one_works_even_the_last_agent_has_a_line_in_large_letters() {
+    let mut cx = opened(&Net::of(a_busy_network()));
+    cx.simulate_resize(400., 800.);
+    cx.simulate_rem_size(13. * 53. / 17.);
+    cx.run_until_parked();
+    assert_eq!(at_rest(&cx), [ADA, BEN, READER, CLO]);
+    assert!(cx.find("now-asleep-said").is_none());
+    cx.simulate_rem_size(13.);
+    cx.run_until_parked();
+    assert!(cx.find("now-asleep-said").is_some());
+    assert_eq!(at_rest(&cx), [READER, CLO]);
 }
 
 #[test]
@@ -990,6 +1195,7 @@ fn nobody_at_work_shows_the_agents_asleep_in_a_row_and_people_under_it() {
     let reviewed = "Reviewed programs #7 · Faster lists · open";
     assert_eq!(told(&cx, "now-asleep-said"), reviewed);
 
+    cx.simulate_touch(true);
     cx.simulate_resize(180., 800.);
     cx.run_until_parked();
     assert_eq!(at_rest(&cx), [READER, CLO], "two fit across the width");

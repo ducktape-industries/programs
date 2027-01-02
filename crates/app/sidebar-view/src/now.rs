@@ -6,6 +6,7 @@ use std::collections::HashMap;
 
 use futures::StreamExt as _;
 use newest_view::{Did, Place, beat};
+use now_line::{FACE, each};
 use serde::{Deserialize, Serialize};
 use subscriptions_trait::PageRequest;
 use view::accounts::Principal;
@@ -20,8 +21,6 @@ use crate::{Reader, Sidebar};
 const SHOWN: usize = 3;
 const NOW: Words = crate::sentences::now;
 const SEE_ALL: Words = crate::sentences::see_all;
-const EACH: Rems = design::rem(34.);
-const FACE: design::Face = design::Face::of(20.);
 
 const ROLLS: Timing = Timing {
     duration_ms: 360,
@@ -387,11 +386,7 @@ impl Sidebar {
         let opens = cx.listener(move |view, _: &ClickEvent, _, cx| {
             view.open(Some(link.clone()), cx);
         });
-        let row = design::sidebar_row(format!("now-{}", did.n), false, ladder, theme)
-            .map(|row| match ladder.narrow {
-                true => row.h_auto().min_h(each(ladder)).flex_wrap(),
-                false => row.h(each(ladder)),
-            })
+        let row = now_line::row(format!("now-{}", did.n), ladder, theme)
             .resource(did.link.clone())
             .on_click(opens)
             .motion(rolls(came, each(ladder)))
@@ -405,16 +400,13 @@ impl Sidebar {
 
     fn said_of(&self, did: &Did, ladder: &Ladder, theme: &Theme) -> [Div; 3] {
         let wearer = self.accounts.faces().of(did.who);
-        let words = design::one_line(design::beside(div()), ladder)
-            .text_type(ladder.secondary)
-            .child(did.what.words());
-        let place = design::sidebar_caption(self.place_of(did), ladder, theme)
-            .flex_none()
-            .map(|place| match ladder.narrow {
-                true => place.max_w_full(),
-                false => place.truncate().max_w(relative(1. / 3.)),
-            });
-        [design::face(wearer, FACE, theme), words, place]
+        now_line::parts(
+            design::face(wearer, FACE, theme),
+            did.what.words(),
+            self.place_of(did),
+            ladder,
+            theme,
+        )
     }
 
     fn place_of(&self, did: &Did) -> String {
@@ -428,13 +420,6 @@ impl Sidebar {
         let row = (self.slot.rail.rows.iter()).find(|row| row.program == program);
         let name = || program.rsplit('/').next().unwrap_or(program).to_owned();
         row.map_or_else(name, |row| row.label.clone())
-    }
-}
-
-fn each(ladder: &Ladder) -> Rems {
-    match ladder.touch {
-        true => ladder.hit,
-        false => EACH,
     }
 }
 
