@@ -1,8 +1,9 @@
 //! Message menus at the pointer and the edit composer under its stream.
+use crate::shortcuts::{EDIT, THREAD};
 use crate::words;
 use crate::{CANCEL_DELETE, CONFIRM_DELETE, Conversation, Menu, Mode, Pane};
 use view::prelude::*;
-use view::{Anchor, AnchoredPositionMode, Edges, Point};
+use view::{Anchor, AnchoredPositionMode, Edges, Point, Shortcut};
 
 const ROW: f32 = design::height::CONTROL as f32;
 const ROW_GAP: f32 = design::spacing::HAIR as f32;
@@ -257,6 +258,11 @@ fn actions(
     let items = offered.into_iter().enumerate().map(|(index, action)| {
         let item = Item {
             role: Role::MenuItem,
+            shortcut: match action {
+                Action::Reply => Some(THREAD),
+                Action::Edit if chat.wrote(menu.pane, menu.seq) => Some(EDIT),
+                _ => None,
+            },
             active: index == chat.menu_cursor,
             made_by: made.map(|made| (made.clone(), index)),
             ..action_item(action, chat, menu, theme)
@@ -569,6 +575,7 @@ struct Item {
     label: String,
     press: Option<Press>,
     made_by: Option<(design::Items, usize)>,
+    shortcut: Option<Shortcut>,
     theme: Theme,
     fg: Hsla,
     bg: Hsla,
@@ -581,18 +588,7 @@ impl Item {
         press: Option<Press>,
         theme: Theme,
     ) -> Self {
-        Self {
-            id: id.into(),
-            role: Role::Button,
-            active: false,
-            icon: Some(icon.into()),
-            label: label.into(),
-            press,
-            made_by: None,
-            fg: theme.foreground,
-            bg: theme.background,
-            theme,
-        }
+        Self::toned(id, label, press, theme, theme.foreground, theme.background).icon(icon)
     }
     fn icon(mut self, icon: &str) -> Self {
         self.icon = Some(icon.into());
@@ -614,6 +610,7 @@ impl Item {
             role: Role::Button,
             active: false,
             icon: None,
+            shortcut: None,
             label: label.into(),
             press,
             made_by: None,
@@ -624,7 +621,7 @@ impl Item {
     }
 }
 impl RenderOnce for Item {
-    fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let enabled = self.press.is_some() || self.made_by.is_some();
         let color = if enabled { self.fg } else { self.theme.muted };
         let mut row = div()
@@ -653,7 +650,22 @@ impl RenderOnce for Item {
         }
         row = row
             .when(self.active, |row| row.bg(self.theme.surface_raised))
-            .child(div().whitespace_nowrap().child(self.label));
+            .child(div().whitespace_nowrap().child(self.label))
+            .when_some(
+                self.shortcut.and_then(|shortcut| shortcut.said(cx)),
+                |row, key| {
+                    row.aria_keyshortcuts(key.clone()).child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.))
+                            .truncate()
+                            .text_right()
+                            .text_type(design::text::SECONDARY)
+                            .text_color(self.theme.muted)
+                            .child(key),
+                    )
+                },
+            );
         match (self.made_by, self.press) {
             (Some((items, index)), _) => {
                 let row = row.active(|s| s.bg(self.theme.accent_soft));

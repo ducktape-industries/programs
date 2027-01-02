@@ -89,6 +89,7 @@ fn nothing_beside() -> Pieces<'static> {
     Pieces {
         ladder: design::POINTER,
         share: Share::OfThePane,
+        up_to_messages: false,
         shows: Default::default(),
         chips: BTreeMap::new(),
         strip: None,

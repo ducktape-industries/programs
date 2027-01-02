@@ -53,6 +53,7 @@ const HAIRLINE: Pixels = px(1.);
 pub struct Pieces<'a> {
     pub ladder: design::Ladder,
     pub(crate) share: Share,
+    pub(crate) up_to_messages: bool,
     pub shows: view::file_preview::Shows,
     pub chips: BTreeMap<u64, AnyElement>,
     pub strip: Option<AnyElement>,
@@ -426,6 +427,10 @@ pub fn view<V: 'static, F: Fn(&mut V, Event, &mut Window, &mut Context<V>) + 'st
         draft, &editor_id, label, hint, editable, choices, false, &handle, cx,
     )
     .walks(mention_view::list(key));
+    let editor = match pieces.up_to_messages {
+        true => editor.claim_at(wire::Edge::Start, crate::shortcuts::up()),
+        false => editor,
+    };
     let editor = with_tokens(editor, pieces.tokens)
         .min_h(design::size::CONTROL)
         .py(design::space::XXS)

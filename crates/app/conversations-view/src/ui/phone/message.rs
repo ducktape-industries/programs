@@ -11,7 +11,7 @@ use super::{full, lifted, rich};
 use crate::in_place::says_it_shows_more;
 use crate::markup::Part;
 use crate::message::{ChatMessage, SystemLine};
-use crate::shortcuts::{DELETE, EDIT};
+use crate::shortcuts::{DELETE, EDIT, THREAD};
 use crate::state::Spot;
 use crate::ui::columns::{CUT_TO, Head, ORIGIN_YIELDS};
 use crate::ui::message::{RowDeps, Seen, Shared, header_badge, taken};
@@ -101,6 +101,14 @@ pub(super) fn row(
         })
         .on_click(actions)
         .when(chat.opens_over(), |row| row.on_aux_click(held))
+        .when(pane == Pane::Timeline, |row| {
+            row.on_own_shortcut(
+                THREAD,
+                cx.listener(move |chat, _: &KeyDownEvent, _, cx| {
+                    chat.reply_by_key(pane, seq, cx);
+                }),
+            )
+        })
         .on_shortcut(EDIT, edits)
         .on_shortcut(DELETE, deletes);
     let on_the_row = theme.on_any_ground();

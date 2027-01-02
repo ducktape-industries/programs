@@ -66,7 +66,7 @@ impl Conversation {
     /// button opens what there is to read.
     pub(crate) fn offers_thread(&self, pane: Pane, seq: u64) -> bool {
         let shown = self.shown(pane);
-        let row = shown.row(seq).filter(|row| !row.deleted);
+        let row = shown.row(seq).filter(|row| row.seq > 0 && !row.deleted);
         let has_use = row.is_some_and(|row| {
             let has_replies = row.thread.is_some() | (row.reply_count > 0);
             self.writes_here() | has_replies

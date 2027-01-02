@@ -366,8 +366,8 @@ What the two say to each other is `conversation::frame` (`crates/lib/conversatio
   lands on: the one pressed or linked, none where the thread was opened by its root. `landing` says
   no press asked for it: the message the frame's own route named turned out to stand in that
   thread, so the embedder that made that route a visit makes no second one. `reply` says the press
-  asked to write (Reply in thread, Open thread on the strip, the swipe), so an embedder that opens the
-  thread itself names it in `Given { write }`. On the message list bare letters edit and delete, so
+  asked to write (Reply in thread, T, Open thread on the strip, the swipe), so an embedder that opens the
+  thread itself names it in `Given { write }`. On the message list a bare letter can start an edit, so
   the frame of a reader who may write takes the keyboard off it at that press (`compose::Replying`):
   it rests where a key does nothing until what the embedder opened takes it, or the field here does.
   `root_row` is the root as the timeline here draws it, empty where it draws none, for the frame of
@@ -1028,6 +1028,13 @@ as they were:
   wrote it is said by `ChatMessage::spoken`, which is "account 7" until the name is read; `author` is
   what the eye sees, and is blank until then. In a pane read whole a message says which it is (`placed`)
   and its list alone of how many (`holding`), so one that comes changes no message but the last.
+- **Up in an empty main composer on a computer** puts the keyboard on the message list. The field
+  claims that arrow only at the start, with nothing drafted and messages to move to. In the list,
+  T opens the thread to write a reply. Like E and Delete it takes the message under the pointer,
+  otherwise the one the arrows have reached (initially the last). On a phone with a keyboard it
+  takes the focused row. Only E and Delete require a message of one's own. T follows the thread
+  button, including on a reply also posted to the room, and opens no thread inside a thread.
+  The message menu shows the current keys for Reply in thread and Edit from Settings.
 - **What comes while the person is elsewhere is told once a pane** (`told`, from each pane's `Drawn`): a
   message that came, by who wrote it and its first line, since a long one cannot be cut short; the
   reader's own, sent or not; an agent that begins, where it answers the reader or stands at the end, and

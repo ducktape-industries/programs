@@ -1101,7 +1101,11 @@ fn a_press_to_reply_beside_takes_the_keys_off_the_message_until_the_reply_has_th
         cx.simulate_click("chat-menu-reply");
     };
     let beside_it = |cx: &mut TestAppContext| cx.simulate_click("chat-message-m3-thread");
-    let presses: [&dyn Fn(&mut TestAppContext); 2] = [&by_its_menu, &beside_it];
+    let by_key = |cx: &mut TestAppContext| {
+        cx.simulate_focus("chat-message-list");
+        cx.simulate_key_down("chat-message-list", "t");
+    };
+    let presses: [&dyn Fn(&mut TestAppContext); 3] = [&by_its_menu, &beside_it, &by_key];
     let answers = [ThreadOpened::Opened, ThreadOpened::Below];
     let rests = |cx: &TestAppContext| holds_the_keyboard(cx).as_deref() == Some(crate::ui::REST);
     for (press, answer) in presses

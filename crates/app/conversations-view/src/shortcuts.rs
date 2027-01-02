@@ -1,10 +1,11 @@
-//! The shortcuts a conversation hears. Edit and Delete are for a message the reader wrote: the one under
-//! the pointer, else the one the keys are on; Delete opens the usual confirmation. Shift with an arrow takes
+//! Message keys act on the message under the pointer, else the one the keys are on. Reply opens its
+//! thread. Edit and Delete are for one's own messages alone. Shift with an arrow takes
 //! the messages it passes, as a click with Shift does, and Copy copies them, which no person moves.
 use gallery_view::{FIT, ZOOM_IN, ZOOM_OUT};
-use view::{Keystroke, Shortcut};
+use view::{Context, Keystroke, Shortcut};
 use writing_view::Format;
 
+use crate::composer::{Draft, Target};
 use crate::message::ChatMessage;
 use crate::{Conversation, Mode, Pane};
 
@@ -13,6 +14,7 @@ pub(crate) const SHORTCUTS: &[Shortcut] = &[
     Format::Bold.shortcut(),
     Format::Italic.shortcut(),
     Format::Code.shortcut(),
+    THREAD,
     EDIT,
     DELETE,
     Format::Link.shortcut(),
@@ -22,6 +24,13 @@ pub(crate) const SHORTCUTS: &[Shortcut] = &[
     ZOOM_OUT,
     FIT,
 ];
+pub(crate) const THREAD: Shortcut = Shortcut::new(
+    "message/reply-in-thread",
+    crate::sentences::reply_in_thread,
+    &["t"],
+)
+.while_not_typing()
+.in_part(MESSAGES);
 pub(crate) const EDIT: Shortcut =
     Shortcut::new("message/edit", crate::sentences::edit_your_message, &["e"])
         .while_not_typing()
@@ -63,6 +72,15 @@ impl OwnMessage {
     }
 }
 
+pub(crate) fn up() -> view::wire::KeyClaim {
+    use view::wire::keyboard::{Key, Named};
+    view::wire::KeyClaim {
+        key: Key::Named(Named::ArrowUp),
+        modifiers: Default::default(),
+        command: false,
+    }
+}
+
 pub(crate) fn takes_to(keystroke: &Keystroke, from: usize, count: usize) -> Option<usize> {
     let modifiers = keystroke.modifiers;
     let holds_another = modifiers.control | modifiers.alt | modifiers.platform | modifiers.function;
@@ -79,6 +97,12 @@ pub(crate) fn takes_to(keystroke: &Keystroke, from: usize, count: usize) -> Opti
 }
 
 impl Conversation {
+    pub(crate) fn up_to_messages(&self, target: &Target, draft: &Draft) -> bool {
+        let post = matches!(target, Target::Post { thread: None, .. });
+        let empty = post && !draft.is_written() && draft.field.text().is_empty();
+        empty && !self.messages(Pane::Timeline).is_empty()
+    }
+
     pub(crate) fn takes(&self, pane: Pane) -> bool {
         (self.copy).is_some_and(|range| range.pane == pane && range.head.is_some())
     }
@@ -96,17 +120,25 @@ impl Conversation {
         })
     }
 
-    pub(crate) fn own_message_under_keys(
+    pub(crate) fn message_under_keys<'a>(
         &self,
         pane: Pane,
+        messages: &'a [ChatMessage],
         active: Option<u64>,
-    ) -> Option<OwnMessage> {
+    ) -> Option<&'a ChatMessage> {
         let pointed = (self.hovered)
             .filter(|hovered| hovered.key.0 == pane)
             .map(|hovered| hovered.key.1);
-        let messages = self.messages(pane);
         let under = |seq: u64| messages.iter().find(|message| message.seq == seq);
-        let message = pointed.and_then(under).or_else(|| active.and_then(under))?;
-        self.own_message(pane, message)
+        pointed.and_then(under).or_else(|| active.and_then(under))
+    }
+
+    pub(crate) fn reply_by_key(&mut self, pane: Pane, seq: u64, cx: &mut Context<Self>) {
+        let offered = self.editing().is_none() && self.offers_thread(pane, seq);
+        if !offered {
+            return;
+        }
+        self.reply_in_thread(self.in_thread(pane, seq), cx);
+        cx.notify();
     }
 }

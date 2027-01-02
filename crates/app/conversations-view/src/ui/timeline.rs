@@ -9,7 +9,7 @@ use view::prelude::*;
 use crate::heard;
 use crate::listing::{Listing, OverTheFirst, Stands, day_opened, row_of};
 use crate::message::{Begins, ChatMessage};
-use crate::shortcuts::{COPIES, DELETE, EDIT, TAKES_MORE, takes_to};
+use crate::shortcuts::{COPIES, DELETE, EDIT, TAKES_MORE, THREAD, takes_to};
 use crate::state::{Cursor, Spot};
 use crate::tagged::Filter;
 use crate::ui::dropped::keeps_the_pointer;
@@ -21,6 +21,8 @@ use view::design::Ladder;
 use view::{Div, Rems, Stateful};
 
 use super::columns::Head;
+
+pub(crate) const MESSAGE_LIST: &str = "chat-message-list";
 
 /// A pane's messages: the room's timeline or the open thread. Around the
 /// list: paging older, the copy range's bar, the way back to the latest
@@ -299,7 +301,7 @@ pub(super) fn grid(
     let taken = messages.clone();
     let composite = design::composite(
         match pane {
-            Pane::Timeline => "chat-message-list",
+            Pane::Timeline => MESSAGE_LIST,
             Pane::Thread(_) => "chat-thread-list",
         },
         Role::Grid,
@@ -363,6 +365,10 @@ pub(super) fn grid(
         .filter(|message| !message.pending && !message.deleted)
         .map(|message| message.seq);
     let active = messages.get(at).map(|message| message.seq);
+    let thread_at = messages
+        .get(at)
+        .filter(|message| groups.get(&message.id).is_none_or(|burst| burst.expanded))
+        .map(|message| message.seq);
     let keys = cx.listener(move |chat, event: &KeyDownEvent, window, cx| {
         if window.key_from_inside() {
             return;
@@ -391,7 +397,10 @@ pub(super) fn grid(
     });
     let own = |mode: Mode| {
         cx.listener(move |chat, _: &KeyDownEvent, window, cx| {
-            let own = chat.own_message_under_keys(pane, active);
+            let messages = chat.messages(pane);
+            let own = chat
+                .message_under_keys(pane, &messages, active)
+                .and_then(|message| chat.own_message(pane, message));
             let Some(own) = own.filter(|own| own.offers(mode)) else {
                 return;
             };
@@ -399,9 +408,18 @@ pub(super) fn grid(
             cx.notify();
         })
     };
+    let reply = cx.listener(move |chat, _: &KeyDownEvent, _, cx| {
+        let messages = chat.messages(pane);
+        if let Some(message) = chat.message_under_keys(pane, &messages, thread_at) {
+            chat.reply_by_key(pane, message.seq, cx);
+        }
+    });
     let grid = grid.when(chat.editing().is_none(), |grid| {
         grid.on_own_shortcut(EDIT, own(Mode::Editing))
             .on_own_shortcut(DELETE, own(Mode::Delete))
+            .when(pane == Pane::Timeline, |grid| {
+                grid.on_own_shortcut(THREAD, reply)
+            })
     });
     let copies = chat.takes(pane).then_some(COPIES);
     let grid = grid.consumes_own_keys(TAKES_MORE.into_iter().chain(copies));

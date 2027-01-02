@@ -433,6 +433,7 @@ fn composed(
     let pieces = crate::composer::Pieces {
         ladder: *ladder,
         share: chat.share(chat.written_in(&target)),
+        up_to_messages: editable && chat.up_to_messages(&target, draft),
         shows: chat.shows_of(draft),
         chips: super::voice::chips(chat, &target, draft, cx, &theme, ladder),
         strip: super::voice::strip(chat, &target, draft, cx, &theme, ladder),

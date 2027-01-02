@@ -147,6 +147,14 @@ impl Conversation {
         let Some(draft) = self.drafts.entity(&key).cloned() else {
             return;
         };
+        if let Event::Key(pressed, _) = &event {
+            let up = crate::shortcuts::up().matches(pressed, false);
+            let leaves = up && !window.touch() && self.up_to_messages(&target, &draft.get());
+            if leaves {
+                window.focus(crate::ui::timeline::MESSAGE_LIST);
+                return;
+            }
+        }
         let naming = draft.get().typed();
         let choices = match (&event, naming) {
             (Event::Action(_), Some((':', typed))) => self.naming_choices(':', &typed),
