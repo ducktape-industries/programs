@@ -99,7 +99,7 @@ struct FileSeen {
     sound_refused: Option<String>,
     watched: Option<(crate::attach::Origin, crate::attach::Place, u64)>,
     moved: u64,
-    watch_refused: Option<String>,
+    watch_refused: Option<crate::attach::files::VideoRefusal>,
     host_plays_videos: bool,
     up: bool,
     host_shrinks_pictures: bool,

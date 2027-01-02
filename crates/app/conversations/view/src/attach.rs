@@ -240,7 +240,13 @@ pub(crate) struct Origin {
     id: String,
 }
 
+pub(crate) struct VideoTap {
+    pub(crate) files: Vec<Attachment>,
+    pub(crate) selected: usize,
+}
+
 pub(crate) struct Watching {
+    pub(crate) tap: Option<VideoTap>,
     pub(crate) key: FileKey,
     pub(crate) file: VideoFile,
     pub(crate) played: design::Played,

@@ -850,9 +850,15 @@ may reopen the video. Stepping to another file stops it, as does closing a video
 itself. In a wide touch window the film fills the screen; pausing shows the controls over it. Download
 opens the phone's sheet for saving or sharing.
 
-A refusal during play says why the video stopped. The next press on a phone opens the device viewer.
-It needs whole files, so `Conversation::handed_on` sends only the selected video and the pictures beside
-it, never a second video. A still cannot report a failure on behalf of the player.
+An app that draws video may not play this file. On a phone `Watching` keeps the tap until the first
+picture (`Live`), another press or a move out of the message. If the player answers `Failed` or
+`Unsupported` before then, that tap opens the device viewer directly. The app decides whether the
+press still counts. If not, the next press opens the viewer. A denial or a failure during playback
+says why the video stopped instead. Playing is not a wait: only a file still coming has a spinner
+beside its size. A still cannot open the viewer or speak for the player.
+
+The viewer needs whole files, so `Conversation::handed_on` sends only the selected video and the
+pictures beside it, never a second video.
 
 How far a video or a GIF is stands on a line that is dragged to take it elsewhere (`design::play_line`): under a
 video that plays in its card, inside a playing tile, under a lone GIF, and at the foot of the modal

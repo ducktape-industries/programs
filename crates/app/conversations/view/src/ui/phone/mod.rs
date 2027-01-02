@@ -77,6 +77,23 @@ pub(crate) fn render(
     let screen = crate::trust::over(chat, screen, ladder, &theme, cx);
     let screen = div()
         .id("chat")
+        .role(Role::Group)
+        .aria_label(words::CHAT)
+        .when(
+            chat.files_held().tells(|files| files.awaits_video()),
+            |root| {
+                root.capture_any_mouse_down(cx.listener(|chat, _: &MouseDownEvent, _, cx| {
+                    chat.files_held()
+                        .update(cx, crate::attach::files::Files::leave_video_tap);
+                }))
+                .capture_key_down(cx.listener(
+                    |chat, _: &KeyDownEvent, _, cx| {
+                        chat.files_held()
+                            .update(cx, crate::attach::files::Files::leave_video_tap);
+                    },
+                ))
+            },
+        )
         .map(|root| chat.frame_box(root))
         .child(screen);
     (screen.into_any_element(), back)

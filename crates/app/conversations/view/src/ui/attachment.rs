@@ -258,11 +258,15 @@ fn itself(
     };
     let watched = watching.map(|watching| !watching.played.stands());
     let playing = files.listened(file).is_some() || watched == Some(true);
-    let refused = (files.sound_refused(file).map(str::to_owned))
-        .or_else(|| files.watch_refused.get(&key).cloned());
+    let refused = (files.sound_refused(file).map(str::to_owned)).or_else(|| {
+        files
+            .watch_refused
+            .get(&key)
+            .and_then(|refused| refused.why())
+    });
     let (said, tone, waits) = match (shown, unread, refused) {
         (_, Some(Unread::Failed), _) => (words::FILE_FAILED.to_owned(), theme.danger, false),
-        (Some(_), _, _) if playing => (words::PLAYING.to_owned(), theme.muted, true),
+        (Some(_), _, _) if playing => (words::PLAYING.to_owned(), theme.muted, false),
         (Some(_), _, Some(sentence)) => (sentence, theme.danger, false),
         (Some(_), _, None) => (words::size(file.size), theme.muted, false),
         (None, Some(Unread::Absent), _) => (words::FILE_MISSING.to_owned(), theme.danger, false),

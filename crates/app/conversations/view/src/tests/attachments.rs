@@ -1480,12 +1480,107 @@ fn a_wide_touch_window_draws_the_film_to_its_edges_and_offers_download_when_held
 }
 
 #[test]
+fn one_tap_opens_a_film_the_player_cannot_start_without_a_refusal_in_between() {
+    use view::methods::FilePreview;
+    let tile = "chat-message-m4-gallery/1";
+    let failed = view::MediaState {
+        status: view::MediaStatus::Failed,
+        detail: "The player cannot open this file".into(),
+        ..Default::default()
+    };
+    for (files, origin, target, refusal) in [
+        (vec![clip()], CARD, format!("{CARD}/screen"), failed.clone()),
+        (vec![clip()], CARD, format!("{CARD}/play"), unsupported()),
+        (vec![tape(), clip(), clip()], tile, tile.to_owned(), failed),
+    ] {
+        let (mut cx, view, _) = opened_carrying(files);
+        on_a_phone(&mut cx);
+        cx.host().never::<FilePreview>();
+        press(&mut cx, &target);
+        let piece = format!("{origin}/video");
+        cx.simulate_media_state(
+            piece.clone(),
+            view::MediaState {
+                length_ms: 8_000,
+                ..Default::default()
+            },
+        );
+        assert!(cx.host().requests::<FilePreview>().is_empty());
+        cx.simulate_media_state(piece, refusal);
+        cx.run_until_parked();
+        assert_eq!(watched(&view), None);
+        assert!(!cx.has_text("The player cannot open this file"));
+        assert!(!cx.has_text(&words::VIDEO_UNSUPPORTED));
+        assert!(view.read(|chat| chat.files().unplayed.is_none()));
+        assert!(cx.find(&format!("{origin}/opening")).is_some());
+        let sent = cx.host().requests::<FilePreview>();
+        assert_eq!(sent.len(), 1);
+        let selected = usize::from(origin == tile);
+        assert_eq!(sent[0].files.len(), selected + 1);
+        assert_eq!(sent[0].selected as usize, selected);
+        assert_eq!(sent[0].files[selected].name, "clip.mp4");
+        assert_eq!(sent[0].files[selected].blobs, vec![CHUNK]);
+        if origin == tile {
+            assert_eq!(sent[0].files[0].name, "tape.png");
+        }
+    }
+}
+
+#[test]
+fn when_the_viewer_needs_a_fresh_press_it_says_so_and_play_goes_straight_to_it() {
+    use view::methods::{FilePreview, refusal::NEEDS_GESTURE};
+    let (mut cx, view, _) = opened_carrying(vec![clip()]);
+    on_a_phone(&mut cx);
+    cx.host()
+        .refuse::<FilePreview>(NEEDS_GESTURE, "needs a press");
+    press(&mut cx, &format!("{CARD}/screen"));
+    cx.simulate_media_state(format!("{CARD}/video"), unsupported());
+    cx.run_until_parked();
+    assert_eq!(cx.host().requests::<FilePreview>().len(), 1);
+    assert!(cx.find(&format!("{CARD}/opening")).is_none());
+    assert!(cx.has_text(&words::OPEN_TO_TRY_AGAIN));
+    cx.host().never::<FilePreview>();
+    press(&mut cx, &format!("{CARD}/play"));
+    assert_eq!(watched(&view), None);
+    assert_eq!(cx.host().requests::<FilePreview>().len(), 2);
+}
+
+#[test]
+fn a_video_cannot_spend_a_later_press_or_open_on_a_denial_or_a_computer() {
+    use view::methods::FilePreview;
+    for case in ["computer", "denied", "paused", "enlarged", "elsewhere"] {
+        let (mut cx, _view, _) = opened_carrying(vec![clip()]);
+        if case != "computer" {
+            on_a_phone(&mut cx);
+        }
+        cx.host().never::<FilePreview>();
+        press(&mut cx, &format!("{CARD}/play"));
+        let mut refusal = unsupported();
+        match case {
+            "denied" => refusal.status = view::MediaStatus::Denied,
+            "paused" => press(&mut cx, &format!("{CARD}/screen")),
+            "enlarged" => {
+                press(&mut cx, &format!("{CARD}/full"));
+                press(&mut cx, "gallery/close");
+            }
+            "elsewhere" => cx.simulate_mouse_down("chat-root", view::MouseDownEvent::default()),
+            _ => {}
+        }
+        cx.simulate_media_state(format!("{CARD}/video"), refusal);
+        cx.run_until_parked();
+        assert!(cx.host().requests::<FilePreview>().is_empty(), "{case}");
+    }
+}
+
+#[test]
 fn a_phone_explains_a_refusal_during_play_and_the_next_tap_tries_the_device_viewer() {
     use view::methods::FilePreview;
     let (mut cx, view, _) = opened_carrying(vec![clip()]);
     on_a_phone(&mut cx);
     cx.host().never::<FilePreview>();
     press(&mut cx, &format!("{CARD}/screen"));
+    cx.simulate_media_state(format!("{CARD}/video"), at_a_second(0));
+    assert_eq!(copies(cx.node(&format!("{CARD}/status")), "spinner"), 0);
     let failed = view::MediaState {
         status: view::MediaStatus::Failed,
         detail: "This file is incomplete".into(),

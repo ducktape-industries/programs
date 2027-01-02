@@ -15,7 +15,7 @@ pub(super) fn poster(
     let key = key_of(file);
     let heard = cx.listener(move |chat: &mut Conversation, state: &MediaState, _, cx| {
         chat.files_held()
-            .update(cx, |files, cx| files.video_state(&key, None, state, cx))
+            .update(cx, |files, cx| files.video_state(&key, None, state, cx));
     });
     view::video(format!("{id}/poster"), film)
         .paused(true)
@@ -28,9 +28,12 @@ pub(super) fn player(watching: &Watching, cx: &mut Context<Conversation>) -> Vid
     let piece = watching.piece();
     let video = view::video(piece.clone(), watching.file.clone());
     let heard = cx.listener(move |chat: &mut Conversation, state: &MediaState, _, cx| {
-        chat.files_held().update(cx, |files, cx| {
+        let tap = chat.files_held().update(cx, |files, cx| {
             files.video_state(&key, Some(&piece), state, cx)
-        })
+        });
+        if let Some(tap) = tap {
+            chat.preview_gallery(tap.files, tap.selected, cx);
+        }
     });
     watching.played.of_a_video(video, heard).size_full()
 }

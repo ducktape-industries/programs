@@ -17,7 +17,8 @@ use view::prelude::*;
 use view::{Entity, EntityMut};
 
 use super::{
-    FileKey, Located, Locked, Origin, Picture, Place, Shown, Tile, Unread, Watching, chunks, key_of,
+    FileKey, Located, Locked, Origin, Picture, Place, Shown, Tile, Unread, VideoTap, Watching,
+    chunks, key_of,
 };
 use crate::composer::attachments::{Kept, is_on_its_way};
 use crate::voice::{Heard, Listening};
@@ -33,6 +34,21 @@ struct Sought {
     file: Attachment,
     sealed: Option<SealedFile>,
     unread: Unread,
+}
+
+#[derive(Clone, PartialEq)]
+pub(crate) enum VideoRefusal {
+    Viewer,
+    Stopped(String),
+}
+
+impl VideoRefusal {
+    pub(crate) fn why(&self) -> Option<String> {
+        match self {
+            Self::Viewer => None,
+            Self::Stopped(why) => Some(why.clone()),
+        }
+    }
 }
 
 /// New code goes on from the pictures its messages show, so none of them loses its place while its
@@ -53,7 +69,7 @@ pub(crate) struct Files {
     moving: BTreeMap<FileKey, Played>,
     pub(crate) listening: Option<Listening>,
     pub(crate) sound_refused: Option<(FileKey, String)>,
-    pub(crate) watch_refused: BTreeMap<FileKey, String>,
+    pub(crate) watch_refused: BTreeMap<FileKey, VideoRefusal>,
     pub(crate) unplayed: Option<(u64, String)>,
 }
 
@@ -443,6 +459,19 @@ impl Files {
         origin: Option<(Pane, &str)>,
         cx: &mut Context<Self>,
     ) {
+        self.press_video_in(std::slice::from_ref(file), 0, origin, cx);
+    }
+
+    pub(crate) fn press_video_in(
+        &mut self,
+        files: &[Attachment],
+        selected: usize,
+        origin: Option<(Pane, &str)>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(file) = files.get(selected) else {
+            return;
+        };
         let key = key_of(file);
         let here = match origin {
             Some((_, id)) => self
@@ -458,7 +487,12 @@ impl Files {
         };
         self.silence();
         self.watch_refused.remove(&key);
+        let in_message = cx.touch() && origin.is_some();
         self.watching = Some(Watching {
+            tap: in_message.then(|| VideoTap {
+                files: files.to_vec(),
+                selected,
+            }),
             key,
             file,
             played: Played::asked_for(),
@@ -476,8 +510,13 @@ impl Files {
     }
 
     pub(crate) fn play_video(&mut self, act: PlayAct, cx: &mut Context<Self>) {
-        let watching = self.watching.as_mut();
-        if watching.is_some_and(|watching| watching.played.does(act)) {
+        let Some(watching) = self.watching.as_mut() else {
+            return;
+        };
+        if !matches!(act, PlayAct::Laid { .. }) {
+            watching.tap = None;
+        }
+        if watching.played.does(act) {
             cx.notify();
         }
     }
@@ -514,21 +553,34 @@ impl Files {
         (self.watching.as_ref()).is_some_and(|watching| watching.at == Place::Gallery)
     }
 
+    pub(crate) fn awaits_video(&self) -> bool {
+        self.watching
+            .as_ref()
+            .is_some_and(|film| film.tap.is_some())
+    }
+
+    pub(crate) fn leave_video_tap(&mut self, cx: &mut Context<Self>) {
+        if let Some(film) = &mut self.watching {
+            film.tap = None;
+            cx.notify();
+        }
+    }
+
     pub(crate) fn video_state(
         &mut self,
         key: &FileKey,
         piece: Option<&str>,
         state: &MediaState,
         cx: &mut Context<Self>,
-    ) {
+    ) -> Option<VideoTap> {
         let watching = self
             .watching
             .as_mut()
             .filter(|watching| watching.key == *key);
         let mut here = match (piece, watching) {
             (Some(id), Some(watching)) if id == watching.piece() => Some(watching),
-            (None, None) => None,
-            _ => return,
+            (None, None) if !self.watch_refused.contains_key(key) => None,
+            _ => return None,
         };
         let in_gallery = here
             .as_ref()
@@ -543,16 +595,29 @@ impl Files {
             Some(PlayTold::Second) => in_gallery,
             Some(PlayTold::Nothing) | None => false,
         };
+        let tap = match state.status {
+            MediaStatus::Starting => None,
+            _ => here.and_then(|watching| watching.tap.take()),
+        };
+        let redraw = is_drawn || tap.is_some();
+        let cannot_open = matches!(state.status, MediaStatus::Unsupported | MediaStatus::Failed);
+        if let Some(tap) = tap.filter(|_| cannot_open) {
+            self.watch_refused.insert(key.clone(), VideoRefusal::Viewer);
+            self.watching = None;
+            cx.notify();
+            return Some(tap);
+        }
         let refused = match &state.status {
             MediaStatus::Gone if goes_on => {
                 self.watch_refused.remove(key);
-                return cx.notify();
+                cx.notify();
+                return None;
             }
             MediaStatus::Starting | MediaStatus::Live => {
-                if is_drawn {
+                if redraw {
                     cx.notify();
                 }
-                return;
+                return None;
             }
             MediaStatus::Gone => None,
             MediaStatus::Unsupported => Some(words::VIDEO_UNSUPPORTED.to_owned()),
@@ -569,17 +634,19 @@ impl Files {
                 if watched_here {
                     self.unplayed = Some(self.next_unplayed(&sentence));
                 }
-                self.watch_refused.insert(key.clone(), sentence);
+                self.watch_refused
+                    .insert(key.clone(), VideoRefusal::Stopped(sentence));
             }
             None if watched_here => {
                 self.watch_refused.remove(key);
             }
-            None => return,
+            None => return None,
         }
         if watched_here {
             self.watching = None;
         }
         cx.notify();
+        None
     }
 
     pub(crate) fn listened(&self, file: &Attachment) -> Option<(bool, Heard)> {

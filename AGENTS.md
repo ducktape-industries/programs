@@ -116,7 +116,10 @@ know of it decides the road it takes.
 ## Delivery
 
 - Forge's `main` is this repository's one branch of record, and `.forge/workflows` says what holds it
-  (docs/development.md § Building). A change opened or given a new head runs `lint.toml` (rustfmt,
+  (docs/development.md § Building). Anyone can ship a view from `main` at once, including with another
+  change. A view must work with the answers installed apps give. Test those answers before merging;
+  waiting to ship until a new app is out does not protect the old one.
+  A change opened or given a new head runs `lint.toml` (rustfmt,
   clippy, one view compiled for wasm32, the lock files of `examples` and `fuzz`, the licenses and names every crate
   states, and no known hole in a library it adds to a lock, nor one a crate newly takes that nobody maintains), so its author sees a red before anyone reviews it.
   Forge's merge line runs `gates.toml` (every crate's tests) on

@@ -168,8 +168,8 @@ impl Conversation {
         if let Some((file, strip)) = video.zip(line.as_ref()) {
             let origin = strip.origin(selected);
             let starts = self.files().started_here(&key_of(file), &origin).is_none();
-            self.files_held().update(cx, |files, cx| {
-                files.press_video(file, Some((strip.pane, &origin)), cx)
+            self.files_held().update(cx, |held, cx| {
+                held.press_video_in(&files, selected, Some((strip.pane, &origin)), cx)
             });
             if starts {
                 self.slide_line(strip, &files, selected);
@@ -268,7 +268,10 @@ impl Conversation {
                 }
                 chat.opening = None;
                 if let Err(refusal) = answer {
-                    chat.notice = view::design::sentence(&refusal);
+                    chat.notice = match view::host::needs_press(&refusal) {
+                        true => crate::words::OPEN_TO_TRY_AGAIN.to_owned(),
+                        false => view::design::sentence(&refusal),
+                    };
                 }
                 cx.notify();
             });
@@ -345,6 +348,7 @@ impl Conversation {
         self.show_pages(from, files, selected, line, cx);
         held.update(cx, |files, cx| {
             if let Some(watching) = &mut files.watching {
+                watching.tap = None;
                 watching.at = Place::Gallery;
                 cx.notify();
             }
