@@ -10,6 +10,7 @@ use futures::future::LocalBoxFuture;
 
 use crate::asks::{Asks, Given, Landed, Reading};
 use crate::design::{Further, Newer};
+use crate::executor::Run;
 use crate::host::{Error, Page};
 use crate::{AsyncApp, Context, Task, WeakEntity, Whence};
 
@@ -29,6 +30,8 @@ type Told<V> = Box<dyn FnOnce(&mut V, &mut Context<V>)>;
 /// asks. As the top grows, the end goes, back to the rows the list was read to, or the rows shown
 /// stay and what comes above them is counted ([`stays`](Self::stays)). A `stale` cursor reads the
 /// listing again from its first page; any other refusal takes the rows' place only while none are held.
+/// Its answers land in it alone: where `at` finds another listing by then, since the view has put this
+/// one away whole, nobody is told them, and this one [`is_at_rest`](Self::is_at_rest) once it is back.
 pub struct Paged<T, V> {
     ask: Ask<T>,
     at: At<T, V>,
@@ -222,14 +225,27 @@ impl<T, V> Paged<T, V> {
         above.chain(self.rows())
     }
 
-    /// Nothing is heard or read for it ([`rest`](Self::rest)).
+    /// Nothing is heard or read for it: it was told to [`rest`](Self::rest), or was put away whole
+    /// while what it read or heard was over. [`reread`](Self::reread) goes on with it.
     pub fn is_at_rest(&self) -> bool {
-        self.reading.is_none() & self.hearing.is_none()
+        let mut tasks = self.tasks().peekable();
+        tasks.peek().is_none() || tasks.any(Task::is_over)
+    }
+
+    fn tasks(&self) -> impl Iterator<Item = &Task<()>> {
+        let reading = self.reading.as_ref().map(|(_, task)| task);
+        reading.into_iter().chain(&self.hearing)
+    }
+
+    /// How many pages the read that is out goes to.
+    fn reads_to(&self) -> Option<usize> {
+        let (pages, task) = self.reading.as_ref()?;
+        (!task.is_over()).then_some(*pages)
     }
 
     pub fn is_reading_more(&self) -> bool {
-        let reads_on = |(pages, _): &(usize, _)| *pages > self.held.len();
-        !self.stands_in() && self.reading.as_ref().is_some_and(reads_on)
+        let reads_on = |pages| pages > self.held.len();
+        !self.stands_in() && self.reads_to().is_some_and(reads_on)
     }
 
     pub fn failed(&self) -> Option<&Error> {
@@ -344,9 +360,9 @@ impl<T: PartialEq + Clone + 'static, V: 'static> Paged<T, V> {
             return;
         }
         self.reached = rows;
-        match &mut self.reading {
+        match self.reads_to() {
             None => self.read_next(after, cx),
-            Some((pages, _)) if *pages > self.held.len() => {}
+            Some(pages) if pages > self.held.len() => {}
             Some(_) => self.read(self.held.len() + 1, cx),
         }
     }
@@ -361,8 +377,11 @@ impl<T: PartialEq + Clone + 'static, V: 'static> Paged<T, V> {
         let at = self.at.clone();
         let task = cx.spawn(async move |view, cx| {
             let page = page.await;
+            let run = cx.run();
             let _ = view.update(cx, |view, cx| {
-                let Some(paged) = at(view) else { return };
+                let Some(paged) = holder(&run, view, &at) else {
+                    return;
+                };
                 paged.reading = None;
                 match page {
                     Ok((rows, next)) => {
@@ -409,7 +428,7 @@ impl<T: PartialEq + Clone + 'static, V: 'static> Paged<T, V> {
     }
 
     fn ask_the_refused_page(&mut self, cx: &mut Context<V>) {
-        let is_asked = self.reading.is_some() | !self.is_refused_further();
+        let is_asked = self.reads_to().is_some() | !self.is_refused_further();
         if let Some(after) = self.next.clone().filter(|_| !is_asked) {
             self.read_next(after, cx);
         }
@@ -491,8 +510,11 @@ impl<T: PartialEq + Clone + 'static, V: 'static> Paged<T, V> {
         };
         let task = cx.spawn(async move |view, cx| {
             let walked = walk(&view, cx, &at, &ask, &asks, until).await;
+            let run = cx.run();
             let _ = view.update(cx, |view, cx| {
-                let Some(paged) = at(view) else { return };
+                let Some(paged) = holder(&run, view, &at) else {
+                    return;
+                };
                 let was_read = walked.is_ok();
                 let landed = paged.land(walked, cx);
                 let awaited = match was_read {
@@ -554,8 +576,11 @@ impl<T: PartialEq + Clone + 'static, V: 'static> Paged<T, V> {
         let heard = self.asks.moved_or_given(whence);
         self.hearing = Some(cx.spawn_hearing(async move |view, cx| {
             heard.await;
+            let run = cx.run();
             let _ = view.update(cx, |view, cx| {
-                let Some(paged) = at(view) else { return };
+                let Some(paged) = holder(&run, view, &at) else {
+                    return;
+                };
                 match paged.asks.has_moved() {
                     true => paged.follow(whence, cx),
                     false => paged.hear(cx),
@@ -582,8 +607,9 @@ impl<T: PartialEq + Clone + 'static, V: 'static> Paged<T, V> {
         let at = self.at.clone();
         self.hearing = Some(cx.spawn_hearing(async move |view, cx| {
             let page = page.await;
+            let run = cx.run();
             let _ = view.update(cx, |view, cx| {
-                if let Some(paged) = at(view) {
+                if let Some(paged) = holder(&run, view, &at) {
                     paged.saw_above(page, cx);
                 }
             });
@@ -682,6 +708,15 @@ impl<T: PartialEq + Clone + 'static, V: 'static> Paged<T, V> {
     }
 }
 
+/// The listing that holds the task `run` is of: none where the view has put it away whole.
+fn holder<'view, T, V>(
+    run: &Run,
+    view: &'view mut V,
+    at: &At<T, V>,
+) -> Option<&'view mut Paged<T, V>> {
+    at(view).filter(|paged| paged.tasks().any(|task| task.is(run)))
+}
+
 fn told<T, V: 'static>(view: &mut V, at: &At<T, V>, cx: &mut Context<V>) {
     cx.notify();
     let moved = at(view).and_then(|paged| paged.moved.clone());
@@ -698,6 +733,7 @@ async fn walk<T: PartialEq + Clone + 'static, V: 'static>(
     asks: &Asks,
     mut until: Until,
 ) -> Result<Walked<T>, Error> {
+    let run = cx.run();
     let mut walked = Walked::new();
     let mut after: Option<Vec<u8>> = None;
     let mut cut: Option<Cut<T>> = None;
@@ -705,7 +741,7 @@ async fn walk<T: PartialEq + Clone + 'static, V: 'static>(
     loop {
         let kept = view.update(cx, |view, _| {
             let held = passed..until.held;
-            at(view).and_then(|paged| paged.kept(held, &after))
+            holder(&run, view, at).and_then(|paged| paged.kept(held, &after))
         });
         let (page, given) = match kept.ok().flatten() {
             Some((page, given)) => (Ok(page), given),
@@ -736,7 +772,7 @@ async fn walk<T: PartialEq + Clone + 'static, V: 'static>(
             walked.take(after.clone(), page?, given);
             let met = view.update(cx, |view, _| {
                 let held = passed..until.held;
-                at(view).and_then(|paged| paged.meets(held, &walked.rows, start))
+                holder(&run, view, at).and_then(|paged| paged.meets(held, &walked.rows, start))
             });
             let before = passed;
             match met.ok().flatten() {
@@ -1839,6 +1875,53 @@ mod tests {
         reread(&mut cx, &view);
         cx.run_until_parked();
         view.read(|history| assert_eq!(history.told, 2, "each is told once"));
+    }
+
+    #[test]
+    fn a_listing_put_away_whole_is_answered_for_no_other_and_goes_on_once_back() {
+        let mut cx = TestAppContext::new();
+        serve(&cx, 500);
+        let view = cx.open::<History>();
+        let turns = |cx: &mut TestAppContext, back: Option<Paged<u64, History>>| {
+            let left = cx.update(&view, |history, _, cx| {
+                let left = history.rows.take();
+                match back {
+                    Some(back) => history.rows = Some(back),
+                    None => history.read(cx),
+                }
+                cx.notify();
+                left
+            });
+            cx.run_until_parked();
+            left
+        };
+        cx.host().never::<Query<Numbers>>();
+        cx.simulate_range("history", 50..64);
+        serve(&cx, 10);
+        let left = turns(&mut cx, None);
+        let listing = serve(&cx, 500);
+        cx.host().answer_held::<Query<Numbers>>();
+        cx.run_until_parked();
+        rows(&view, |rows| assert_eq!(rows.rows().len(), 10, "its own"));
+        turns(&mut cx, left);
+        cx.simulate_range("history", 50..64);
+        rows(&view, |rows| {
+            assert_eq!(rows.rows().len(), 128, "the page that came meanwhile");
+        });
+        let left = turns(&mut cx, None);
+        listing.len.set(100);
+        cx.host().landed();
+        cx.run_until_parked();
+        turns(&mut cx, left);
+        rows(&view, |rows| {
+            assert!(rows.is_at_rest(), "it heard what moved")
+        });
+        reread(&mut cx, &view);
+        cx.run_until_parked();
+        rows(&view, |rows| {
+            assert_eq!(rows.rows().len(), 100);
+            assert!(!rows.is_at_rest());
+        });
     }
 
     #[test]

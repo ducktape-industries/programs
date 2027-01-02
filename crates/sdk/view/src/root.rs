@@ -141,6 +141,12 @@ impl<T> Loadable<T> {
     pub fn is_idle(&self) -> bool {
         matches!(self, Self::Idle)
     }
+    fn read(&self) -> Option<&Task<()>> {
+        match self {
+            Self::Loading(read) | Self::Reloading(_, read) => Some(read),
+            Self::Idle | Self::Ready(_) | Self::Failed(_) => None,
+        }
+    }
     pub fn failed(&self) -> Option<&Error> {
         match self {
             Self::Failed(refusal) => Some(refusal),
@@ -320,11 +326,16 @@ impl<T> Reread<T> {
     }
 
     fn is_out(&self) -> bool {
-        match self.shown {
-            Loadable::Loading(_) | Loadable::Reloading(..) => true,
-            Loadable::Failed(_) => self.out.is_some(),
-            Loadable::Idle | Loadable::Ready(_) => false,
-        }
+        let read = match &self.shown {
+            Loadable::Loading(read) | Loadable::Reloading(_, read) => Some(read),
+            Loadable::Failed(_) => self.out.as_ref(),
+            Loadable::Idle | Loadable::Ready(_) => None,
+        };
+        read.is_some_and(|read| !read.is_over())
+    }
+
+    fn reads(&self) -> impl Iterator<Item = &Task<()>> {
+        self.shown.read().into_iter().chain(&self.out)
     }
 
     /// A person tries again what the value shown says could not be read. The view reads the slot
@@ -382,6 +393,7 @@ impl<T> Reread<T> {
     }
 
     fn starts(&mut self) {
+        self.out = None;
         self.again = false;
         self.hearing = None;
         self.question = None;
@@ -505,7 +517,9 @@ impl<V: 'static> Context<'_, V> {
     ///
     /// The read lives in the slot: dropping or replacing the slot cancels
     /// it, so a newer `load` of the slot supersedes this one and an older
-    /// answer never lands over a newer one.
+    /// answer never lands over a newer one. It lands in the slot that holds
+    /// it and in no other: where `at` finds another one by then, since the
+    /// view has put this one away whole, nobody is told the answer.
     pub fn load<T: PartialEq + 'static>(
         &mut self,
         view: &mut V,
@@ -589,7 +603,7 @@ impl<V: 'static> Context<'_, V> {
         S: PartialEq + 'static,
     {
         let slot = at(view);
-        if slot.is_out() || slot.out.is_some() {
+        if slot.reads().any(|read| !read.is_over()) {
             slot.again = true;
             return self.answer_who_asked(view, &at, &shows);
         }
@@ -603,7 +617,12 @@ impl<V: 'static> Context<'_, V> {
             let result = work.await;
             let waits_for_a_node = result.is_err() && asks.waits_for_a_node();
             let landed = Landed::of(&result);
+            let run = cx.run();
             let _ = this.update(cx, |view, cx| {
+                let is_put_away = !land(view).reads().any(|read| read.is(&run));
+                if is_put_away {
+                    return;
+                }
                 if waits_for_a_node {
                     let slot = land(view);
                     slot.superseded();
@@ -679,7 +698,9 @@ impl<V: 'static> Context<'_, V> {
     {
         let question = crate::standing::asked(ask);
         let slot = at(view);
-        let held = !slot.shown.is_idle() && slot.question.as_ref() == Some(&question);
+        let is_asked = slot.question.as_ref() == Some(&question);
+        let was_put_away = slot.reads().chain(&slot.hearing).any(Task::is_over);
+        let held = !slot.shown.is_idle() && is_asked && !was_put_away;
         if held {
             return;
         }
@@ -722,8 +743,13 @@ impl<V: 'static> Context<'_, V> {
         let moved = asks.moved();
         self.spawn_hearing(async move |this, cx| {
             moved.await;
+            let run = cx.run();
             let _ = this.update(cx, |view, cx| {
                 let slot = at(view);
+                let is_put_away = !slot.hearing.iter().any(|hearing| hearing.is(&run));
+                if is_put_away {
+                    return;
+                }
                 let let_go = slot.shown.is_idle();
                 if let_go {
                     slot.asks = None;
@@ -748,7 +774,12 @@ impl<V: 'static> Context<'_, V> {
         let work = Box::pin(work);
         let task = self.spawn(async move |this, cx| {
             let result = work.await;
+            let run = cx.run();
             let _ = this.update(cx, |view, cx| {
+                let is_put_away = !at(view).read().is_some_and(|read| read.is(&run));
+                if is_put_away {
+                    return;
+                }
                 if at(view).arrived(result) {
                     cx.notify();
                 }
@@ -1341,6 +1372,88 @@ mod follow_tests {
             });
             assert_eq!(cx.renders(), renders);
             assert_eq!(cx.host().requests::<Query<Counter>>().len(), 1);
+        }
+    }
+
+    // One page of two is open, and the other is put away whole, with what it still reads.
+    #[derive(Default, Serialize, Deserialize)]
+    struct Pages {
+        open: Page,
+        #[serde(skip)]
+        left: Page,
+    }
+    #[derive(Default, Serialize, Deserialize)]
+    struct Page {
+        counted: Reread<u64>,
+        once: Loadable<u64>,
+    }
+    impl View for Pages {
+        const NAME: &'static str = "Pages";
+        const CAPABILITIES: &'static [Capability] = &[Capability::Program];
+        fn attach(&mut self, _: &mut Window, cx: &mut Context<Self>) {
+            self.read(cx);
+        }
+    }
+    impl Pages {
+        fn read(&mut self, cx: &mut Context<Self>) {
+            cx.reread(
+                self,
+                |view| &mut view.open.counted,
+                |_, reading| reading.host().ask::<Query<Counter>>(()),
+                Self::read,
+            );
+            let once = cx.host().ask::<Query<Counter>>(());
+            cx.load(self, once, |view| &mut view.open.once);
+        }
+        fn turns(&mut self, rests: bool, cx: &mut Context<Self>) {
+            if rests {
+                self.open.counted.rest();
+            }
+            std::mem::swap(&mut self.open, &mut self.left);
+            self.read(cx);
+            cx.notify();
+        }
+    }
+    impl Render for Pages {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            crate::div().child(format!("{:?}", self.open.counted))
+        }
+    }
+
+    #[test]
+    fn a_slot_put_away_with_its_read_out_is_answered_for_no_other_and_reads_again_once_back() {
+        for rests in [false, true] {
+            let mut cx = TestAppContext::new();
+            cx.host().never::<Query<Counter>>();
+            let view = cx.open::<Pages>();
+            cx.run_until_parked();
+            let answers = |cx: &mut TestAppContext, said: u64| {
+                cx.host().handle::<Query<Counter>>(move |()| Ok(said));
+                cx.host().answer_held::<Query<Counter>>();
+            };
+            answers(&mut cx, 5);
+            cx.host().never::<Query<Counter>>();
+            // the page is turned in the tick its answers come in, before any of them lands
+            cx.update(&view, |view, _, cx| view.turns(rests, cx));
+            cx.run_until_parked();
+            view.read(|view| {
+                assert_eq!(view.open.counted.ready(), None, "rests: {rests}");
+                assert_eq!(view.open.once.ready(), None, "rests: {rests}");
+            });
+            answers(&mut cx, 6);
+            cx.run_until_parked();
+            view.read(|view| {
+                assert_eq!(view.open.counted.ready(), Some(&6), "rests: {rests}");
+                assert_eq!(view.open.once.ready(), Some(&6), "rests: {rests}");
+            });
+            cx.host().handle::<Query<Counter>>(|()| Ok(7));
+            cx.host().landed();
+            cx.update(&view, |view, _, cx| view.turns(rests, cx));
+            cx.run_until_parked();
+            view.read(|view| {
+                assert_eq!(view.open.counted.ready(), Some(&7), "rests: {rests}");
+                assert_eq!(view.open.once.ready(), Some(&7), "rests: {rests}");
+            });
         }
     }
 

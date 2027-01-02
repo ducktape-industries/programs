@@ -5,6 +5,7 @@ use futures::channel::oneshot;
 use futures::future::{AbortHandle, Abortable, LocalBoxFuture};
 use std::future::Future;
 use std::pin::Pin;
+use std::rc::{Rc, Weak};
 use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
@@ -17,12 +18,23 @@ pub struct Task<R> {
     result: oneshot::Receiver<R>,
     abort: AbortHandle,
     detached: bool,
+    run: Run,
 }
 impl<R> Task<R> {
     pub fn detach(mut self) {
         self.detached = true;
     }
+    pub(crate) fn is(&self, run: &Run) -> bool {
+        self.run.0.ptr_eq(&run.0)
+    }
+    pub(crate) fn is_over(&self) -> bool {
+        self.run.0.strong_count() == 0
+    }
 }
+/// Which task it is that runs: by this, what a task does as it is over finds the slot that holds
+/// the task.
+#[derive(Clone)]
+pub(crate) struct Run(Weak<()>);
 impl<R> Future for Task<R> {
     type Output = R;
     fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<R> {
@@ -65,16 +77,20 @@ impl Wake for Woken {
         self.0.store(true, Ordering::SeqCst);
     }
 }
-pub(crate) fn task<R: 'static>(
-    future: impl Future<Output = R> + 'static,
+pub(crate) fn task<R: 'static, F: Future<Output = R> + 'static>(
+    begins: impl FnOnce(Run) -> F,
     press: Option<Press>,
 ) -> (Task<R>, Running) {
+    let goes_on = Rc::new(());
+    let run = Run(Rc::downgrade(&goes_on));
+    let future = begins(run.clone());
     let (sender, result) = oneshot::channel();
     let (abort, registration) = AbortHandle::new_pair();
     let future = async move {
         let _ = Abortable::new(
             async move {
                 let _ = sender.send(future.await);
+                drop(goes_on);
             },
             registration,
         )
@@ -85,6 +101,7 @@ pub(crate) fn task<R: 'static>(
             result,
             abort,
             detached: false,
+            run,
         },
         Running {
             future: Box::pin(future),

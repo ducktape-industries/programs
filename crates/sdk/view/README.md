@@ -1695,6 +1695,12 @@ An answer whose bytes differ only by the block it was read at says what it said 
   closed pane); the next read of it asks again. A read still out when the slot is told lands what it
   read, and nothing is followed after it. A pane the host does not draw needs none of this: what
   stands goes on standing, and only the drawing rests.
+- An answer lands in the slot that holds its read and in no other. So a view that keeps what it showed
+  for a place a person left may put the slot away whole: where `|view| &mut view.slot` finds the next
+  place's slot as the answer comes, nobody is told it, and the slot put away is read again once it is
+  back. `slot.set_aside()` is how such a slot is put away with no read out. A `Paged` keeps to the
+  same: where nobody was told an answer of its meanwhile, it `is_at_rest()` once it is back, and
+  `reread` goes on with it.
 - A view that starts from its state asks its questions anew, and each is answered at once as the
   view last heard it, a slot it keeps `#[serde(skip)]` included: with no node in reach it shows what
   it showed. The node's answer moves only what differs, and once a node has answered, a read that

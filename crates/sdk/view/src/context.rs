@@ -292,11 +292,9 @@ impl App {
     #[track_caller]
     pub fn spawn<R: 'static>(&self, f: impl AsyncFnOnce(&mut AsyncApp) -> R + 'static) -> Task<R> {
         self.inner.drawing.refuses("a task started");
-        let mut cx = AsyncApp {
-            inner: Rc::downgrade(&self.inner),
-        };
-        let press = self.inner.host.press();
-        let (task, running) = executor::task(async move { f(&mut cx).await }, press);
+        let inner = Rc::downgrade(&self.inner);
+        let begins = |run| async move { f(&mut AsyncApp { inner, run }).await };
+        let (task, running) = executor::task(begins, self.inner.host.press());
         self.inner.tasks.borrow_mut().push(running);
         task
     }
@@ -582,8 +580,12 @@ impl AppContext for AsyncApp {
 #[derive(Clone)]
 pub struct AsyncApp {
     inner: Weak<AppState>,
+    run: executor::Run,
 }
 impl AsyncApp {
+    pub(crate) fn run(&self) -> executor::Run {
+        self.run.clone()
+    }
     pub fn host(&self) -> Host {
         self.inner.upgrade().expect("app released").host.clone()
     }

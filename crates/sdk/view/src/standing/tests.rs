@@ -6,12 +6,13 @@ use crate::methods::{
 };
 use crate::testing::TestAppContext;
 use crate::{
-    Context, IntoElement, Paged, ParentElement, Reading, Render, Reread, Standing, View, Whence,
-    Window,
+    Context, Entity, IntoElement, Paged, ParentElement, Reading, Render, Reread, Standing, View,
+    Whence, Window,
 };
 use borsh::{BorshDeserialize, BorshSerialize};
 use serde::{Deserialize, Serialize};
 use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
 use std::rc::Rc;
 use store::{PageRequest, PageResponse};
 
@@ -1295,6 +1296,95 @@ fn a_standing_question_asked_anew_is_read_again_and_lands_though_its_answer_did_
     cx.run_until_parked();
     view.read(|view| assert_eq!(view.heard, [Ok(5), Ok(5), Ok(6)], "and it still stands"));
     assert_eq!(node.standing(), 1);
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct Turned {
+    of: String,
+    count: Reread<u64>,
+    #[serde(skip)]
+    left: BTreeMap<String, Reread<u64>>,
+}
+
+impl View for Turned {
+    const NAME: &'static str = "Turned";
+    const CAPABILITIES: &'static [Capability] = &[Capability::Program];
+}
+
+impl Turned {
+    fn turn(&mut self, of: &str, cx: &mut Context<Self>) {
+        let left = std::mem::replace(&mut self.of, of.to_owned());
+        let back = self.left.remove(of).unwrap_or_default();
+        let count = std::mem::replace(&mut self.count, back);
+        self.left.insert(left, count);
+        let of = of.to_owned();
+        cx.stand(
+            self,
+            |view| &mut view.count,
+            ask::Count { of },
+            |count| count,
+            |_, _| {},
+        );
+        cx.notify();
+    }
+}
+
+impl Render for Turned {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let count = self.count.ready().map(u64::to_string);
+        crate::div().child(count.unwrap_or_default())
+    }
+}
+
+fn turns(cx: &mut TestAppContext, view: &Entity<Turned>, of: &str) {
+    cx.update(view, |view, _, cx| view.turn(of, cx));
+    cx.run_until_parked();
+}
+
+#[test]
+fn a_slot_put_away_whole_is_told_nothing_in_the_place_of_the_next_and_is_current_once_back() {
+    let counts = counts(&[("tea", 5), ("milk", 7)]);
+    let mut cx = counted(&counts);
+    let node = cx.host().stand::<Tally>();
+    let view = cx.open::<Turned>();
+    turns(&mut cx, &view, "tea");
+    assert!(cx.has_text("5"), "{:?}", cx.texts());
+    turns(&mut cx, &view, "milk");
+    counts.set("tea", 6);
+    node.moved();
+    cx.run_until_parked();
+    assert!(cx.has_text("7"), "{:?}", cx.texts());
+    turns(&mut cx, &view, "tea");
+    assert!(cx.has_text("6"), "{:?}", cx.texts());
+}
+
+#[test]
+fn a_standing_slot_put_away_as_it_reads_is_read_again_once_back() {
+    let counts = counts(&[("tea", 5), ("milk", 7)]);
+    let mut cx = counted(&counts);
+    let node = cx.host().stand::<Tally>();
+    let view = cx.open::<Turned>();
+    let lands = |cx: &mut TestAppContext| {
+        answers(cx, &counts);
+        cx.host().answer_held::<Query<Tally>>();
+        cx.run_until_parked();
+    };
+    cx.host().never::<Query<Tally>>();
+    turns(&mut cx, &view, "tea");
+    turns(&mut cx, &view, "milk");
+    lands(&mut cx);
+    assert!(cx.has_text("7"), "{:?}", cx.texts());
+    turns(&mut cx, &view, "tea");
+    assert!(cx.has_text("5"), "its first read: {:?}", cx.texts());
+    cx.host().never::<Query<Tally>>();
+    counts.set("tea", 6);
+    node.could_not_answer();
+    cx.run_until_parked();
+    turns(&mut cx, &view, "milk");
+    lands(&mut cx);
+    assert!(cx.has_text("7"), "{:?}", cx.texts());
+    turns(&mut cx, &view, "tea");
+    assert!(cx.has_text("6"), "a read after a move: {:?}", cx.texts());
 }
 
 #[derive(Default, Serialize, Deserialize)]
