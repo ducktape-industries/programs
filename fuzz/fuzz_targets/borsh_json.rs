@@ -13,7 +13,7 @@ use libfuzzer_sys::fuzz_target;
 static READ: LazyLock<Vec<(Schema, Vec<String>)>> = LazyLock::new(|| {
     let dir = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../crates/sdk/founding/interfaces"
+        "/../crates/founding/interfaces"
     );
     let mut paths: Vec<_> = fs::read_dir(dir)
         .expect("the committed interfaces")

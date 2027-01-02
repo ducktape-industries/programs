@@ -24,11 +24,12 @@ everybody builds on. One of Ducktape's owners is asked only for a piece worth ha
 programs that are not ours, however many of ours want it. A fault of the SDK itself is mended in the
 SDK, as a change of its own.
 
-The SDK is every library written to serve more than one program (`crates/sdk/view`, `view-wire`,
-`program`, `design` and the shared parts `docs/sdk.md` lists, among them) and every crate those are
-built on, role and trait crates included. Not part of it, wherever they lie: a program's own contract
-and libraries, and the lines a program's change owes to a record, such as the founding's catalog and
-interface records.
+The SDK is every library written to serve more than one program, and every crate those are built on:
+what stands in `crates/sdk`, `crates/lib`, `crates/roles`, `crates/traits`, `crates/protocols` and
+`crates/testing`, and a library in a program's own folder once another program or the SDK links it, as
+`crates/app/files/sealed`. Not part of it: a program's own contract, the libraries it alone is built
+from, and the lines a program's change owes to a record, such as the founding's catalog and interface
+records.
 
 ## No Invented Restrictions (an invented limit is an invented cap)
 
@@ -81,13 +82,13 @@ once a block writes what it read, so what holds now needs the chain's tip as wel
 
 - A fact another program, the host or the chain owns gets a type only the reading of its owner's
   answer makes, with a private field, no other constructor, and what the answer is about: the tip read
-  with it (`Rules` and `InForce` in `crates/sdk/schedule-view`). What needs the fact asks for that
+  with it (`Rules` and `InForce` in `crates/lib/screens/schedule-view`). What needs the fact asks for that
   type.
 - "There is none" and "it did not say" are the owner's to answer as well, so they are inside the type:
   never a `?` on another fact's `Option`, nor an `unwrap_or`.
 - A test's network is unlike the one at hand until the test asks for more by name: its rules began at
   the block after its page opened, and its validator's key is on no account
-  (`Network::claims_the_validator` in `crates/sdk/rig`).
+  (`Network::claims_the_validator` in `crates/testing/rig`).
 
 ## A view is one user of its program
 

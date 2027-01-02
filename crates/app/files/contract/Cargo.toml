@@ -9,10 +9,10 @@ abi = { workspace = true }
 blob = { workspace = true }
 borsh = { workspace = true }
 files-trait = { path = "../../../traits/files" }
-mls-groups = { path = "../../../lib/mls-groups" }
+mls-groups = { path = "../../../lib/encryption/mls-groups" }
 program = { path = "../../../sdk/program" }
 store = { path = "../../../sdk/store" }
-text-reads = { path = "../../../lib/text-reads" }
+text-reads = { path = "../../../lib/agents/text-reads" }
 programs-role = { path = "../../../roles/programs" }
 unicode-normalization = { workspace = true }
 

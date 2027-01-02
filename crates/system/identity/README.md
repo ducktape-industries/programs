@@ -1001,7 +1001,7 @@ theirs.
 A person may keep a key whose secret is words on paper and nothing else. `PublishRecoveryKey {
 scheme, sealing_key }`, signed by that key, says so: the public sealing key its secret derives, and
 the name of how bytes are sealed to it. identity knows no scheme and opens nothing; the one in use,
-`hpke-x-wing-06`, is `crates/lib/seal`'s `recovery`. A key that already stands on an account
+`hpke-x-wing-06`, is `crates/lib/encryption/seal`'s `recovery`. A key that already stands on an account
 publishes itself the same way, later. The same sealing key again changes nothing; another replaces
 it.
 

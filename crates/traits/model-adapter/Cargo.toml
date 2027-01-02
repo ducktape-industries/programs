@@ -14,7 +14,7 @@ abi = { workspace = true }
 borsh = { workspace = true }
 harness-provider-trait = { path = "../harness-provider" }
 # the words harness and a model speak, which an adapter puts in its provider's own and back
-model-wire = { path = "../../lib/model-wire" }
+model-wire = { path = "../../lib/agents/model-wire" }
 program = { path = "../../sdk/program" }
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -24,8 +24,8 @@ records = { path = "../../sdk/records" }
 
 [dev-dependencies]
 # tests/fit.rs holds the lane rule to what two real adapters are sent by it
-anthropic-messages = { path = "../../lib/anthropic-messages" }
-model-adapter-anthropic = { path = "../../app/model-adapter-anthropic" }
-model-adapter-openai = { path = "../../app/model-adapter-openai" }
-openai-responses = { path = "../../lib/openai-responses" }
+anthropic-messages = { path = "../../app/model/anthropic-messages" }
+model-adapter-anthropic = { path = "../../app/model/adapter/anthropic" }
+model-adapter-openai = { path = "../../app/model/adapter/openai" }
+openai-responses = { path = "../../app/model/openai-responses" }
 pack = { path = "../../sdk/pack" }

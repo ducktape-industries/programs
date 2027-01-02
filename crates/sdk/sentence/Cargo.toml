@@ -10,4 +10,4 @@ publish = false
 [dependencies]
 abi = { workspace = true }
 # what a line of a language says once its values are in
-language = { path = "../../lib/language" }
+language = { path = "../../lib/text/language" }

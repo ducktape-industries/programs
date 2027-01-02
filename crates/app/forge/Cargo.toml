@@ -35,14 +35,14 @@ borsh = { workspace = true }
 serde_json = { workspace = true }
 files-trait = { path = "../../traits/files" }
 serde = { workspace = true }
-text-reads = { path = "../../lib/text-reads" }
-tool-answers = { path = "../../lib/tool-answers" }
+text-reads = { path = "../../lib/agents/text-reads" }
+tool-answers = { path = "../../lib/agents/tool-answers" }
 # what links_found and links_inside find: words kept of names, and contents told to be text by theirs
-words = { path = "../../lib/words" }
-file-type = { path = "../../lib/file-type" }
+words = { path = "../../lib/text/words" }
+file-type = { path = "../../lib/text/file-type" }
 gitcore = { workspace = true }
 # two edits of a change's body put into one
-both-edits = { path = "../../lib/both-edits" }
+both-edits = { path = "../../lib/text/both-edits" }
 # a long op's next page, booked for the block after
 scheduler-role = { path = "../../roles/scheduler" }
 # each change's own conversation
@@ -69,9 +69,9 @@ ownership = { path = "../../system/ownership" }
 programs = { path = "../../system/programs" }
 files = { path = "../files" }
 # seated at the messaging role in tests: what forge says at a change, and how it reads
-other-messaging = { path = "../../lib/other-messaging" }
+other-messaging = { path = "../../testing/other/messaging" }
 # `conformance::labels`: link_previews read as a view reads it
-conformance = { path = "../../sdk/conformance" }
+conformance = { path = "../../testing/conformance" }
 access = { path = "../../system/access" }
 # seated at the notifications role in tests: a review request read back as the notice it is
 attribution = { path = "../attribution" }

@@ -1,0 +1,41 @@
+[package]
+name = "mls-devices-view"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+# A Rust-authored view, exported as a dynamically loaded wasm module by
+# `export_view!`; `unsafe_code` is not forbidden only because the module
+# exports need `#[unsafe(export_name)]`.
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+futures.workspace = true
+# this device's part, which the page does while it is open and the notifier while it is not
+mls-client = { path = "../client", features = ["view"] }
+# what another program's code asks this one's
+mls-contract = { path = "../contract" }
+serde.workspace = true
+view = { path = "../../../sdk/view" }
+
+[build-dependencies]
+sentences = { path = "../../../sdk/sentences" }
+
+[package.metadata.ducktape]
+ships = true
+rides = "mls"
+host_random = true
+
+[dev-dependencies]
+# whose keys the devices sign with
+identity = { path = "../../../system/identity" }
+# the page over the fake node, with the real programs (`src/tests.rs`)
+mls = { path = ".." }
+# the network's name as a copy is bound to it
+mls-keys = { path = "../../../lib/encryption/mls-keys" }
+rig = { path = "../../../testing/rig" }
+scheduler = { path = "../../../system/scheduler" }
+seal = { path = "../../../lib/encryption/seal" }

@@ -1,0 +1,49 @@
+[package]
+name = "speech-view"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+# A Rust-authored view, exported as a dynamically loaded wasm module by
+# `export_view!`; `unsafe_code` is not forbidden only because the module
+# exports need `#[unsafe(export_name)]`.
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+view = { path = "../../../sdk/view" }
+ducklink = { workspace = true }
+speech-contract = { package = "speech-contract", path = "../contract" }
+# whom the reader has a direct room with, and the room a call is made from
+rooms-trait = { path = "../../../traits/rooms" }
+resource-trait = { path = "../../../traits/resource" }
+# the thread a call is written in
+messaging-trait = { path = "../../../traits/messaging" }
+# the room a huddle lends, and the transcript its track carries
+calls-trait = { path = "../../../traits/calls" }
+voice-agents-trait = { path = "../../../traits/voice-agents" }
+# the agent called, at work on what it was asked
+agents-trait = { path = "../../../traits/agents" }
+abi.workspace = true
+# the agent's answer heard as it is written
+working-view = { path = "../../../lib/screens/working-view" }
+identity-role = { path = "../../../roles/identity" }
+serde.workspace = true
+serde_json.workspace = true
+
+[build-dependencies]
+sentences = { path = "../../../sdk/sentences" }
+
+[dev-dependencies]
+# the words of an answer as its feed says them
+model-wire = { path = "../../../lib/agents/model-wire" }
+speech = { path = ".." }
+programs-role = { path = "../../../roles/programs" }
+rig = { path = "../../../testing/rig" }
+borsh.workspace = true
+
+[package.metadata.ducktape]
+ships = true
+rides = "speech"

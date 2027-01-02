@@ -38,7 +38,7 @@ abi = { workspace = true }
 borsh-json = { workspace = true }
 ducklink = { workspace = true }
 # where a link that stands bare in a message's words ends: `preview`
-typed-link = { path = "../../lib/typed-link" }
+typed-link = { path = "../../lib/text/typed-link" }
 programs-role = { path = "../../roles/programs" }
 # what was said at an address, and what a program says of a thing of its own: `talk`
 messaging-trait = { path = "../../traits/messaging" }
@@ -58,9 +58,9 @@ unicode-segmentation = "1"
 # which modules of a QR code are dark (design::Qr)
 qrcodegen = "1.8.0"
 # the in-progress mark's frames, encoded as a GIF the host plays (design::in_progress)
-words = { path = "../../lib/words" }
+words = { path = "../../lib/text/words" }
 # the media type an upload is named with (`file_preview`)
-file-type = { path = "../../lib/file-type" }
+file-type = { path = "../../lib/text/file-type" }
 # the layout engine gpui runs (testing::laid)
 taffy = { version = "0.15.0", default-features = false, features = ["std", "taffy_tree", "flexbox", "block_layout", "content_size"], optional = true }
 

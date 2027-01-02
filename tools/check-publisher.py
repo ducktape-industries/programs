@@ -4,17 +4,21 @@
 # `follow_publisher`. Our source under /source/ is ours on every network.
 import re
 import sys
-from pathlib import Path
+
+from crates_here import CRATES, ROOT, crate_of, crates
 
 OURS = re.compile(r"https?://(?:dl\.)?ducktape\.industries(?!/source/)")
-OWNERS = ("crates/traits/profile/", "crates/app/profile/")
+# whose word it is: the program that keeps it, by its crates, and not the screen that stands beside them
+OWNERS = ("profile", "profile-contract", "profile-describe", "profile-program", "profile-trait")
 A_TEST = re.compile(r"(^|/)(tests?|testing)(/|\.rs$)|_tests?\.rs$")
 
-root = Path(__file__).resolve().parent.parent
+called = {crate.folder: crate.name for crate in crates()}
+if gone := set(OWNERS) - set(called.values()):
+    sys.exit(f"no crate is called {' or '.join(sorted(gone))}: name who keeps the address by what its crates are called now")
 found = []
-for path in sorted((root / "crates").rglob("*")):
-    name = path.relative_to(root).as_posix()
-    if path.suffix not in (".rs", ".md") or name.startswith(OWNERS) or A_TEST.search(name):
+for path in sorted(CRATES.rglob("*")):
+    name = path.relative_to(ROOT).as_posix()
+    if path.suffix not in (".rs", ".md") or called.get(crate_of(path, called)) in OWNERS or A_TEST.search(name):
         continue
     lines = enumerate(path.read_text().splitlines(), 1)
     found += [f"{name}:{at}: {line.strip()[:160]}" for at, line in lines if OURS.search(line)]

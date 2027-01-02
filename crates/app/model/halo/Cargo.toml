@@ -1,0 +1,54 @@
+[package]
+name = "model-halo"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# The model extension's placed code: harness's calls answered as the accounts this node holds.
+
+[lib]
+doctest = false
+
+[dependencies]
+abi = { workspace = true }
+base64 = { workspace = true }
+# a drawn image is kept in the pieces a file is
+blob = { workspace = true }
+borsh = { workspace = true }
+contract = { package = "model-contract", path = "../contract" }
+delivery = { workspace = true }
+encryption-role = { path = "../../../roles/encryption" }
+# how whom this computer answers is followed
+followed-trait = { path = "../../../traits/followed" }
+halo-role = { path = "../../../roles/halo" }
+halo-queue = { path = "../../../lib/computers/halo-queue" }
+harness-provider-trait = { path = "../../../traits/harness-provider" }
+# how many bytes a file is, in the words of whoever tells of one
+heard-text = { path = "../../../lib/agents/heard-text" }
+identity-role = { path = "../../../roles/identity" }
+model = { path = ".." }
+# what the program that calls a provider is asked, here on the node
+model-adapter-trait = { path = "../../../traits/model-adapter" }
+model-wire = { path = "../../../lib/agents/model-wire" }
+picture-fit = { path = "../../../lib/agents/picture-fit" }
+program = { path = "../../../sdk/program" }
+# the files an encrypted message attaches, which its words alone open
+seal = { path = "../../../lib/encryption/seal" }
+sealed-asks-trait = { path = "../../../traits/sealed-asks" }
+sealed-words = { path = "../../../lib/encryption/sealed-words" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+# what an answer to an encrypted request is encrypted with
+thing-keys = { path = "../../../lib/encryption/thing-keys" }
+turn-words = { path = "../../../lib/agents/turn-words" }
+
+[dev-dependencies]
+halo = { path = "../../../system/halo" }
+# the programs that call each provider, as the tests have them asked
+model-adapter-anthropic = { path = "../adapter/anthropic" }
+model-adapter-google = { path = "../adapter/google" }
+model-adapter-hosted = { path = "../adapter/hosted" }
+model-adapter-llamacpp = { path = "../adapter/llamacpp" }
+model-adapter-openai = { path = "../adapter/openai" }
+store = { path = "../../../sdk/store" }

@@ -80,7 +80,7 @@ own `## Links`.
 # Inside sidebar
 
 What only somebody who changes the sidebar needs. The program answers no query and takes no op; it exists so that its
-view (`crates/app/sidebar-view`) rides its code and the `sidebar` role can name it (`Program::FILLS`).
+view (`crates/app/sidebar/view`) rides its code and the `sidebar` role can name it (`Program::FILLS`).
 
 ## What the view does
 
@@ -105,7 +105,7 @@ answered on `slot.*`:
   waits for them, three rows between them and one that says how many more; then what is unread, a row
   for each thing it is about, four of them. Pressing one opens its newest notice. The list of them all,
   under the bell and in a phone's Notifications tab, is `ducktape-industries/notices`
-  (`crates/app/notices-view`), which the view names in its manifest (`View::NOTICES`).
+  (`crates/app/notices/view`), which the view names in its manifest (`View::NOTICES`).
 - The view that stays over every screen (level 128) is `ducktape-industries/quickchat`, which this one
   names in its manifest (`View::OVER_ALL`), for whoever fills the sidebar decides what a person of this
   network has at hand on every screen. A network whose sidebar names none, or names one that does not
@@ -265,8 +265,8 @@ answered on `slot.*`:
 
 Above Desk the view draws Now: the last three things other people and agents did, newest at the bottom
 (`now.rs`). The row with a face, words and place is shared with Now in a very narrow pane
-(`crates/app/subscriptions-view/line`). They are the subscriptions role's `Newest`, the newest activity of each account that this reader may read, as a
-standing question, read and worded by `newest-view`, which the screen of Now alone (`crates/app/subscriptions-view`)
+(`crates/lib/screens/now-line`). They are the subscriptions role's `Newest`, the newest activity of each account that this reader may read, as a
+standing question, read and worded by `newest-view`, which the screen of Now alone (`crates/app/subscriptions/view`)
 words its lines with too. A line is shown only where the program that announced it names the thing to this reader
 (`link_previews`, a posted message's own row through `messaging`), so what the reader may not see leaves no
 trace. The reader's own acts are left out, and so is what a program did by itself, by its own account
@@ -613,7 +613,7 @@ it away, and a group folded or unfolded to look inside does not. It stands besid
 line is heard, in what Tidy asks.
 
 The same settings hold what the person chose about the app itself, such as its language, its colours
-and its shortcuts (`app/<name>`: the number and the words of a `Choice`; `sidebar-view/src/choices.rs`),
+and its shortcuts (`app/<name>`: the number and the words of a `Choice`; `view/src/choices.rs`),
 so each is the same on every device they use. What a choice is named is the app's to say, any text at
 all, and a setting's name is one segment, so a `/` of the name is kept as `%2F` and a `%` as `%25`.
 The app owns the choices and says its own (`slot.choices`); the view
@@ -680,7 +680,7 @@ nowhere among the starred. A Desk row's menu opens the same ways as an item line
 row is not starred, Put in a group (Change its group when it is in one): a second menu with New
 group, named in place over the row (the name of a group there is puts the row in that one), each group
 there is, which takes the row last, and Take out of its group, which leaves the row right after it. All of this only rewrites the rows' groups and places
-(`crates/app/sidebar-view/src/groups.rs`), so it follows the account, and it ends a tidy's Undo as any move does.
+(`crates/app/sidebar/view/src/groups.rs`), so it follows the account, and it ends a tidy's Undo as any move does.
 
 Every row a pointer can carry, here and in Folders, is
 carried by the view SDK's `design::CarriedRows`, which keeps it as it was drawn until what it shows
@@ -889,7 +889,7 @@ window, else, while no window of this network is focused, the copy in its lowest
 
 ### Who holds what
 
-In `crates/app/sidebar-view/src`, what the host, the network or the person does only changes what
+In `crates/app/sidebar/view/src`, what the host, the network or the person does only changes what
 the sidebar holds. `lib.rs`'s `settle` then runs before the draw and asks for what follows from it:
 the lists and levels shown, their titles, the trails, the notices, and what the host is handed. A
 step that walks rows runs only once something it reads has moved: `settled.rs` names what each reads.

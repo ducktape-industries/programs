@@ -1,0 +1,16 @@
+[package]
+name = "releaser"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+test = false
+
+[dependencies]
+program = { path = "../../../sdk/program" }
+release-contract = { path = "../../../app/release/contract" }
+schedule-view = { path = "../schedule-view" }
+view = { path = "../../../sdk/view" }
+serde.workspace = true

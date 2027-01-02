@@ -1,0 +1,21 @@
+[package]
+name = "other-messaging"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+test = false
+
+[dependencies]
+abi = { workspace = true }
+borsh = { workspace = true }
+ducklink = { workspace = true }
+files-trait = { path = "../../../traits/files" }
+messaging-trait = { path = "../../../traits/messaging" }
+program = { path = "../../../sdk/program" }
+resource-trait = { path = "../../../traits/resource" }
+store = { path = "../../../sdk/store" }
+subscriptions-trait = { path = "../../../traits/subscriptions" }
+written-trait = { path = "../../../traits/written" }

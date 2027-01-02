@@ -19,7 +19,7 @@ ownership-role = { path = "../../roles/ownership" }
 pending-trait = { path = "../../traits/pending" }
 program = { path = "../../sdk/program" }
 # who may serve: a key's egress placement on halo, as the queue's placed_on reads it
-halo-queue = { path = "../../lib/halo-queue" }
+halo-queue = { path = "../../lib/computers/halo-queue" }
 # `#[derive(program::Ask)]`: each query asked alone, typed by its reply
 sentence = { path = "../../sdk/sentence" }
 store = { path = "../../sdk/store" }

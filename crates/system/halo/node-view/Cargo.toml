@@ -1,0 +1,76 @@
+[package]
+name = "node-view"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+# A Rust-authored view, exported as a dynamically loaded wasm module by
+# `export_view!`; `unsafe_code` is not forbidden only because the module
+# exports need `#[unsafe(export_name)]`.
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[features]
+# Builds the examples, which a person runs by hand: a test run builds none of them.
+examples = []
+
+[[example]]
+name = "node-live"
+path = "examples/node-live.rs"
+required-features = ["examples"]
+
+[dependencies]
+# `abi::hex` is how a key reaches the screen.
+abi.workspace = true
+view = { path = "../../../sdk/view" }
+identity-role = { path = "../../../roles/identity" }
+validators-role = { path = "../../../roles/validators" }
+ducklink.workspace = true
+software-trait = { path = "../../../traits/software" }
+vote-view = { path = "../../../lib/screens/vote-view" }
+# whether a line leads a computer here, and the vote that mends it
+meeting-view = { path = "../../../lib/screens/meeting-view" }
+# the servers linked networks use, and the votes that change where a device meets this one
+crosspond-role = { path = "../../../roles/crosspond" }
+setting-view = { path = "../../../lib/screens/setting-view" }
+# where a program runs, and what it states of itself
+computers-view = { path = "../../../lib/screens/computers-view" }
+programs-role = { path = "../../../roles/programs" }
+log-preview = { path = "../log-preview" }
+halo-contract = { path = "../contract" }
+# the ways to this view's pages that others lead to
+halo-role = { path = "../../../roles/halo" }
+# several of the network's changes as one vote
+updating = { path = "../../../lib/screens/updating" }
+# where the use of a computer shows, once the program that runs builds on it runs there
+runner-trait = { path = "../../../traits/runner" }
+# what each program does on a computer, as its code states it
+program = { path = "../../../sdk/program" }
+schedule-view = { path = "../../../lib/screens/schedule-view" }
+# what a node tells of itself and its network
+node-wire.workspace = true
+serde.workspace = true
+# what a computer prints as its own consent to come onto an account
+serde_json.workspace = true
+futures.workspace = true
+
+[build-dependencies]
+sentences = { path = "../../../sdk/sentences" }
+
+[dev-dependencies]
+delivery.workspace = true
+sha2.workspace = true
+halo = { path = ".." }
+# the list laid out as the app lays it
+view = { path = "../../../sdk/view", features = ["laid"] }
+# the votes a page starts
+setting-view = { path = "../../../lib/screens/setting-view", features = ["testing"] }
+valset = { path = "../../valset" }
+# `examples/node-live.rs`: the view in the real app over the fake node
+rig = { path = "../../../testing/rig" }
+
+[package.metadata.ducktape]
+ships = true
+rides = "halo"

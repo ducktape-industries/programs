@@ -33,4 +33,4 @@ subscriptions-trait = { path = "../../traits/subscriptions" }
 awaits = { path = "../../system/awaits" }
 awaits-role = { path = "../../roles/awaits" }
 # `conformance::answers`: what a phone and a browser ask of the role
-conformance = { path = "../../sdk/conformance" }
+conformance = { path = "../../testing/conformance" }

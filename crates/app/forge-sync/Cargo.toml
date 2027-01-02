@@ -19,7 +19,7 @@ forge-contract = { path = "../forge/contract" }
 forge-sync-protocol = { path = "../../protocols/forge-sync" }
 gitcore = { workspace = true }
 halo-role = { path = "../../roles/halo" }
-halo-queue = { path = "../../lib/halo-queue" }
+halo-queue = { path = "../../lib/computers/halo-queue" }
 identity-role = { path = "../../roles/identity" }
 moves = { path = "../../sdk/moves" }
 program = { path = "../../sdk/program" }

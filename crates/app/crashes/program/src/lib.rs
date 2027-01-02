@@ -1,3 +1,3 @@
-//! The `crashes` program's wasm: its exports over the `crashes` crate and its node code (`halo-extension-crashes-halo`).
+//! The `crashes` program's wasm: its exports over the `crashes` crate and its node code (`crashes-halo`).
 program::export_awaiting!(crashes::Crashes);
-program::export_halo!(halo_extension_crashes_halo::Door);
+program::export_halo!(crashes_halo::Door);

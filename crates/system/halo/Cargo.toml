@@ -46,9 +46,9 @@ sentences = { path = "../../sdk/sentences" }
 [dev-dependencies]
 approvals = { path = "../../app/approvals" }
 # the list of every road out of a program, which `tests/may.rs` holds one of
-hostile = { path = "../../sdk/hostile" }
+hostile = { path = "../../testing/hostile" }
 # `conformance::answers`: what the role is asked
-conformance = { path = "../../sdk/conformance" }
+conformance = { path = "../../testing/conformance" }
 awaits = { path = "../awaits" }
 identity = { path = "../identity" }
 valset = { path = "../valset" }

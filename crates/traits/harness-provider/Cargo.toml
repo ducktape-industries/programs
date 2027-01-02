@@ -8,7 +8,7 @@ license.workspace = true
 abi = { workspace = true }
 borsh = { workspace = true }
 # how the ids of a provider's models tell the newest of a family
-model-wire = { path = "../../lib/model-wire" }
+model-wire = { path = "../../lib/agents/model-wire" }
 pending-trait = { path = "../pending" }
 program = { path = "../../sdk/program" }
 

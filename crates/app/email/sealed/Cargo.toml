@@ -1,0 +1,25 @@
+[package]
+name = "email-sealed"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+# email's mailboxes with no screen: what opens the mail of each on this device, its mails opened and its
+# letters sealed, for any client that keeps a device's keys (email-view and ducktape-sealed are two).
+[dependencies]
+abi.workspace = true
+conversations-contract = { path = "../../conversations/contract", features = ["document"] }
+conversations-sealed = { path = "../../conversations/sealed" }
+email-contract = { path = "../contract" }
+# the names of the keys that readers brought to a mailbox
+devices-sealed = { path = "../../../lib/encryption/devices-sealed" }
+encryption-role = { path = "../../../roles/encryption" }
+error = { path = "../../../sdk/error" }
+futures.workspace = true
+mail = { path = "../mail" }
+mls-view = { path = "../../../lib/encryption/mls-view" }
+program = { path = "../../../sdk/program" }
+prose = { path = "../../../lib/text/prose" }
+sha2.workspace = true
+store = { path = "../../../sdk/store" }

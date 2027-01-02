@@ -1,0 +1,68 @@
+[package]
+name = "task-view"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+# A Rust-authored view, exported as a dynamically loaded wasm module by
+# `export_view!`; `unsafe_code` is not forbidden only because the module
+# exports need `#[unsafe(export_name)]`.
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+view = { path = "../../../sdk/view" }
+abi.workspace = true
+# the stage a linked code change stands at, in the store's own shape
+store = { path = "../../../sdk/store" }
+error = { path = "../../../sdk/error" }
+scene-view = { path = "../../../lib/screens/scene-view" }
+# the pictures a question came with, seen whole
+gallery-view = { path = "../../../lib/screens/gallery-view" }
+task-contract = { path = "../contract" }
+identity-role = { path = "../../../roles/identity" }
+# what is said on a task, and the message it was asked in
+messaging-trait = { path = "../../../traits/messaging" }
+# the frame of its conversation, drawn in its screen
+conversation = { path = "../../../lib/screens/conversation", features = ["document"] }
+# how a link names a change, and what is announced of one
+forge-trait = { path = "../../../traits/forge" }
+# the first line somebody wrote with a commit or a review
+resource-trait = { path = "../../../traits/resource" }
+agents-trait = { path = "../../../traits/agents" }
+# a call at the task shown
+call-view = { path = "../../../lib/screens/call-view" }
+# on which days the task stands in the network's calendar
+days-view = { path = "../../../lib/screens/days-view" }
+working-view = { path = "../../../lib/screens/working-view" }
+# reads the pictures a question came with
+file-reads = { path = "../../../lib/screens/file-reads" }
+# draws the brief, which is written in message markdown
+markdown = { path = "../../../lib/text/markdown" }
+futures.workspace = true
+# a row opens its task by the task's duck:// link
+ducklink = { workspace = true }
+serde.workspace = true
+
+[build-dependencies]
+sentences = { path = "../../../sdk/sentences" }
+
+[dev-dependencies]
+calls-trait = { path = "../../../traits/calls" }
+view = { path = "../../../sdk/view", features = ["laid"] }
+# the fake host answers on which days a task stands
+calendar-trait = { path = "../../../traits/calendar" }
+task = { path = ".." }
+forge = { path = "../../forge" }
+# the fake host answers which blobs hold a picture's file
+files-trait = { path = "../../../traits/files" }
+# the fake host answers the program lookups a link's label reads
+programs-role = { path = "../../../roles/programs" }
+# the interface that lookup finds, which the label is asked by
+program = { path = "../../../sdk/program" }
+
+[package.metadata.ducktape]
+ships = true
+rides = "task"

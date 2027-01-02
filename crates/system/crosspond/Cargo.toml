@@ -38,11 +38,11 @@ sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
 # `conformance::answers`: what the role is asked
-conformance = { path = "../../sdk/conformance" }
+conformance = { path = "../../testing/conformance" }
 # whom what another network asks is before
 approvals = { path = "../../app/approvals" }
 awaits = { path = "../awaits" }
-crosspond-rig = { path = "../../lib/crosspond-rig" }
+crosspond-rig = { path = "../../testing/crosspond-rig" }
 commonware-codec = { workspace = true, features = ["std"] }
 commonware-cryptography = { workspace = true, features = ["std"] }
 commonware-runtime = { workspace = true }

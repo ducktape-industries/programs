@@ -1,0 +1,49 @@
+[package]
+name = "files-sealed"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+# A sealed folder read on any device: its group, keys, names, bytes and search index, for
+# files-view on a person's device and the files node device a company's halo places. `personal` adds
+# what a person's device holds: the keys of the account's own folders and which seal a path is under;
+# `view` makes a view's host a device, and with both a program's view shares its settings across the
+# account's devices.
+[features]
+personal = ["dep:mldsa", "dep:rand_chacha"]
+view = ["dep:serde", "dep:view", "mls-view/view"]
+
+[dependencies]
+view = { path = "../../../sdk/view", optional = true }
+error = { path = "../../../sdk/error" }
+program = { path = "../../../sdk/program" }
+files-contract = { path = "../contract" }
+identity-contract = { path = "../../../system/identity/contract" }
+programs-role = { path = "../../../roles/programs" }
+mls-view = { path = "../../../lib/encryption/mls-view" }
+mls-member = { path = "../../../lib/encryption/mls-member" }
+mls-groups = { path = "../../../lib/encryption/mls-groups" }
+seal = { path = "../../../lib/encryption/seal" }
+borsh.workspace = true
+serde = { workspace = true, optional = true }
+futures.workspace = true
+chacha20poly1305.workspace = true
+hkdf.workspace = true
+ml-kem.workspace = true
+mldsa = { workspace = true, optional = true }
+rand_chacha = { workspace = true, optional = true }
+rand_core.workspace = true
+hmac = "0.12"
+sha2.workspace = true
+
+[dev-dependencies]
+files = { path = ".." }
+mldsa.workspace = true
+rand_chacha.workspace = true
+# a small view of a person's device, over the rig's real files, ownership and identity
+abi.workspace = true
+access = { path = "../../../system/access" }
+ownership = { path = "../../../system/ownership" }
+serde.workspace = true
+rig = { path = "../../../testing/rig" }

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Writes a new program or view: examples/tally and examples/tally-view under another name, so what
+"""Writes a new program or view: examples/tally and examples/tally/view under another name, so what
 it writes is what this repository builds, tests and packs (tools/guide-check.py).
   tools/scaffold.py workspace OWNER/NAME FOLDER   a repository of its own: the program NAME and its
                                                   view, on the SDK at this checkout's commit
   tools/scaffold.py program NAME                  crates/app/NAME, in this repository
-  tools/scaffold.py view NAME-view                crates/app/NAME-view, the view that rides NAME
+  tools/scaffold.py view NAME-view                crates/app/NAME/view, the view that rides NAME
 """
 
 import json
@@ -22,8 +22,8 @@ PUBLISHER = "ducktape-industries"
 WORD = "[a-z0-9]+(-[a-z0-9]+)*"
 MEMBER = re.compile(r"^([a-z0-9-]+) = \{ workspace = true \}$", re.M)
 # who links every program of this repository to read what its code carries, and how each line ends
-SEATS = {ROOT / "crates/sdk/founding/Cargo.toml": "", ROOT / "crates/sdk/program-parts/Cargo.toml": ", optional = true"}
-LINK = re.compile(r'^[a-z0-9-]+ = \{ path = "\.\./\.\./(system|app|halo-extension-[a-z0-9-]+)/')
+SEATS = {ROOT / "crates/founding/Cargo.toml": "", ROOT / "crates/founding/program-parts/Cargo.toml": ", optional = true"}
+LINK = re.compile(r'^[a-z0-9-]+ = \{ path = "(?:\.\./)+(?:system|app)/')
 
 
 def main(args):
@@ -32,23 +32,23 @@ def main(args):
             workspace(program, pathlib.Path(folder))
         case ["program", name]:
             family_first(name)
-            inside("tally", name)
+            inside("tally", ROOT / "crates/app" / name, name)
             link(name)
             fmt(ROOT, name)
             print(f"""crates/app/{name}, and its line in {' and '.join(str(seat.relative_to(ROOT)) for seat in SEATS)}; the workspace, the Makefile and founding find it by its folder.
 Next:
   1. write what it keeps and does in place of the things it counts; `make dev P={name}` builds and tests it
   2. `make new-view NAME={name}-view` for its screen
-  3. offer it, or say why it is offered nowhere, in crates/sdk/founding/catalog.toml
+  3. offer it, or say why it is offered nowhere, in crates/founding/catalog.toml
   4. `INTERFACES_WRITE=1 cargo test -p founding --test schema` writes its interface, which its change commits""")
         case ["view", name] if name.endswith("-view"):
             program = name.removesuffix("-view")
             if not (ROOT / "crates/app" / program).is_dir():
                 sys.exit(f"crates/app/{program} is not there: make new-program NAME={program} first")
-            inside("tally-view", program)
+            inside("tally/view", ROOT / "crates/app" / program / "view", program)
             for_speed(name)
             fmt(ROOT, name)
-            print(f"""crates/app/{name}, which ships riding {program} ([package.metadata.ducktape] in its Cargo.toml), and its line in Cargo.toml, which builds it for speed.
+            print(f"""crates/app/{program}/view, the crate {name}, which ships riding {program} ([package.metadata.ducktape] in its Cargo.toml), and its line in Cargo.toml, which builds it for speed.
 Next: read crates/sdk/view/DESIGN.md and draw what {program} answers, then `make dev P={program} V={name}` tests both, builds them and gates the view, and `tools/screens.py {name}` draws its screens to look at""")
         case _:
             sys.exit(__doc__)
@@ -66,8 +66,7 @@ def workspace(program, folder):
     head = subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
     core = tomllib.loads((ROOT / "Cargo.toml").read_text())["workspace"]["dependencies"]["abi"]["git"]
     source = core.removesuffix("/core") + "/programs"
-    for crate in ("tally", "tally-view"):
-        copy(crate, folder / crate.replace("tally", name), owner, name)
+    copy("tally", folder / name, owner, name)
     manifest = (EXAMPLES / "Cargo.toml").read_text()
     manifest = re.sub(r'path = "\.\./[^"]*"', f'git = "{source}", rev = "{head}"', manifest)
     (folder / "Cargo.toml").write_text(renamed(manifest, ".toml", owner, name))
@@ -82,10 +81,9 @@ def workspace(program, folder):
     print(f"{folder}: the program {program} and its view, on the SDK at {head}")
 
 
-def inside(crate, name):
-    folder = ROOT / "crates/app" / crate.replace("tally", name)
+def inside(crate, folder, name):
     fresh(folder, name)
-    copy(crate, folder, PUBLISHER, name)
+    copy(crate, folder, PUBLISHER, name, without="tally/view/" if crate == "tally" else None)
     shutil.rmtree(folder / "examples", ignore_errors=True)
     held = tomllib.loads((ROOT / "Cargo.toml").read_text())["workspace"]["dependencies"]
     taken = tomllib.loads((EXAMPLES / "Cargo.toml").read_text())["workspace"]["dependencies"]
@@ -126,9 +124,11 @@ def named(word):
     return re.fullmatch(WORD, word)
 
 
-def copy(crate, folder, owner, name):
+def copy(crate, folder, owner, name, without=None):
     files = subprocess.run(["git", "ls-files", crate], cwd=EXAMPLES, check=True, capture_output=True, text=True)
     for file in files.stdout.splitlines():
+        if without and file.startswith(without):
+            continue
         source = EXAMPLES / file
         target = folder / pathlib.Path(file).relative_to(crate)
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -146,7 +146,7 @@ def renamed(text, suffix, owner, name):
 def link(name):
     for seat, end in SEATS.items():
         lines = seat.read_text().splitlines()
-        links = sorted([line for line in lines if LINK.match(line)] + [f'{name} = {{ path = "../../app/{name}"{end} }}'])
+        links = sorted([line for line in lines if LINK.match(line)] + [f'{name} = {{ path = "{os.path.relpath(ROOT / "crates/app" / name, seat.parent)}"{end} }}'])
         seat.write_text("\n".join([line for line in lines if not LINK.match(line)] + links) + "\n")
 
 

@@ -1,0 +1,24 @@
+[package]
+name = "call-view"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+doctest = false
+
+[dependencies]
+abi.workspace = true
+# who talks where now, and the way into the call there
+calls-trait = { path = "../../../traits/calls" }
+ducklink.workspace = true
+view = { path = "../../../sdk/view" }
+
+[build-dependencies]
+sentences = { path = "../../../sdk/sentences" }
+
+[dev-dependencies]
+identity-role = { path = "../../../roles/identity" }
+resource-trait = { path = "../../../traits/resource" }
+serde.workspace = true

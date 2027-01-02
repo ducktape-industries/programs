@@ -401,18 +401,18 @@ A press by somebody who is no reader of that address shows no mail.
 # Inside email
 
 What only somebody who changes this program, or writes another carrier for it, needs. Its screens are
-`crates/app/email-view`, the command `ducktape-sealed mail` (`crates/sdk/ducktape-sealed`) does with mail all they do, and
+`crates/app/email/view`, the command `ducktape-sealed mail` (`crates/lib/encryption/ducktape-sealed`) does with mail all they do, and
 `## A client of a mailbox` is what a third client needs. The carrier kept beside it is `cloudflare/`, and email names none: whatever speaks what
 `## Build a carrier` says is one. A reader is a person, since what an agent reads a computer of the network would open. The
 marks that turn the direction of writing are left out where a link's address is shown, so what opens is what is read.
 A mail of more than `LARGEST` bytes goes neither way, and a letter is counted as the mail it becomes
 (`Letter::weight`), where a file takes a third more than it does here.
 
-What a mail says is a `Page` (`crates/lib/mail/src/page.rs`): the blocks every view draws (`crates/lib/prose`), with the
+What a mail says is a `Page` (`crates/app/email/mail/src/page.rs`): the blocks every view draws (`crates/lib/text/prose`), with the
 pictures the mail carries between them. One that came is read into it, a letter is written from it, and both clients
-make a letter of what its writer typed by `formatted` (`crates/sdk/email-sealed/src/formatted.rs`): words in the markup of
+make a letter of what its writer typed by `formatted` (`crates/app/email/sealed/src/formatted.rs`): words in the markup of
 a message, with the pictures between them. The view writes them in the field a message is written in
-(`crates/sdk/writing-view`), one before and one after each picture (`crates/app/email-view/src/body.rs`). `Page::drawn` is
+(`crates/lib/screens/writing-view`), one before and one after each picture (`crates/app/email/view/src/body.rs`). `Page::drawn` is
 what a screen draws, each link with the place it leads to.
 
 ## A mail shown to an agent
@@ -421,7 +421,7 @@ A conversation is encrypted by keys its own program's code alone may ask a devic
 embeds the screen of whoever fills `rooms` at the reader's direct room with the agent (`rooms_trait::direct`), and answers
 what is asked there for a text to write about (conversations' README, A text for what is written there) with the mail.
 That puts it among the files of the draft, or says there why it can't. The reader sends it or not. Who may be asked is the `agents` trait's to say, so where nothing fills either
-role there is no button (`crates/app/email-view/src/show.rs`), and none while a mail is shut only until its mailbox's key
+role there is no button (`crates/app/email/view/src/show.rs`), and none while a mail is shut only until its mailbox's key
 is read: it would be told as one this device can't open.
 
 A press shows one thread, and nothing is shown without one: in that conversation people ask for other things too, with a
@@ -452,7 +452,7 @@ update from it brings the programs that fill `encryption` and `mls` along (`Prog
 An address that appeared under an ending has the ending's key, whose number `Mailbox.within` names. Its mails are bound to
 its own address all the same.
 
-On a device, Email's code encrypts and decrypts a mail's content key for whoever asks (`crates/app/email-view/src/answers.rs`),
+On a device, Email's code encrypts and decrypts a mail's content key for whoever asks (`crates/app/email/view/src/answers.rs`),
 and has encryption's do it. No other part of email holds the key.
 
 Before there was that role a mailbox had an X-Wing key of its own, whose secret half its readers' devices posted in the
@@ -549,7 +549,7 @@ request's screen draws beside the one it takes the place of.
 ## A client of a mailbox
 
 What a reader's device does to read an address and answer from it, with frames and queries alone. The two clients
-here do it over one library, `crates/sdk/email-sealed`. One written without it keeps these steps and the forms
+here do it over one library, `crates/app/email/sealed`. One written without it keeps these steps and the forms
 under `## Seal a mail`, and has the keys of what its account opens as the guide of the program in the role `encryption`
 says (## A client of your own there): a mailbox is the thing of the program `ducktape-industries/email`, of kind `mailbox`,
 whose id is the mailbox's number. For a mailbox that is `within` another it is that one's number.
@@ -577,11 +577,11 @@ guide says of a room holds (A sealed room's protocol). Each post there (`MlsSeal
 else: `u64 mailbox`, then a list of `u32 number, 32 bytes secret` in ascending order, as one paragraph whose text is
 those bytes in hex. Pass over one that does not open. Such a device brings what it found there and nobody brought
 (encryption's `Bring`), once it opens a version of the mailbox's key, the lowest number first: so where the last one stands,
-all do. The app does so whether or not Email is open, by Email's notifier (`crates/app/email-view/src/notifier.rs`), which
+all do. The app does so whether or not Email is open, by Email's notifier (`crates/app/email/view/src/notifier.rs`), which
 keeps its device in email's own device group for as long as a key is not brought, and `ducktape-sealed mail keys` does.
 
 A device that shows notices while no client runs opens the envelope a notice carries with what encryption's own notifier
-lent it of its `mailbox` (`crates/sdk/sealed-notice`).
+lent it of its `mailbox` (`crates/lib/encryption/sealed-notice`).
 
 ### Read
 
@@ -620,7 +620,7 @@ lent it of its `mailbox` (`crates/sdk/sealed-notice`).
 
 ## Seal a mail
 
-Scheme `ducktape-email/1` (`contract/src/sealed.rs` holds the shapes, `crates/lib/mail` the code). What a carrier seals
+Scheme `ducktape-email/1` (`contract/src/sealed.rs` holds the shapes, `crates/app/email/mail` the code). What a carrier seals
 and what a client seals have these same forms.
 
 Every value is borsh: integers are little-endian, `text` and `bytes` are a u32 length and then the bytes, a list is a u32
@@ -646,7 +646,7 @@ its chain id before the salt: `pond` of `pond-1a2b3c4d`.
 - *Wrapped to a key* is HPKE (RFC 9180) in base mode over X-Wing (X25519 and ML-KEM-768 together, IETF's
   draft-connolly-cfrg-xwing-kem), HKDF-SHA256 and ChaCha20-Poly1305: KEM 0x647a, KDF 0x0001, AEAD 0x0003. Its `info` is the
   *bound*, and it has no associated data. What comes out is X-Wing's ciphertext of 1,120 bytes, then the 48 of the content
-  key sealed. A secret half is X-Wing's 32-byte seed, and a public half 1,216 bytes (`crates/lib/seal/src/hybrid.rs`).
+  key sealed. A secret half is X-Wing's 32-byte seed, and a public half 1,216 bytes (`crates/lib/encryption/seal/src/hybrid.rs`).
 - *Sealed under the content key* is XChaCha20-Poly1305, its associated data the *bound* and its nonce the bytes of
   *what* and then zeros up to 24. The nonce is not written, since a content key seals each piece once.
 - `sealed.envelope` is an `Envelope` so sealed, at most 16,384 bytes: `person from`, the byte 0 where the domain of

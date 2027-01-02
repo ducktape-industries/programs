@@ -1,0 +1,208 @@
+//! Span edits of a text, as `files_edit` and `forge_commit` take them: each replaces a span,
+//! inserts text before or after one, or appends at the end, a span found exactly once, in order.
+use ::program::{Error, invalid, not_found};
+use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
+use serde::Deserialize;
+
+#[derive(
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Deserialize,
+    BorshSerialize,
+    BorshDeserialize,
+    BorshSchema,
+)]
+#[serde(deny_unknown_fields)]
+pub struct EditArg {
+    pub replace: Option<String>,
+    pub with: Option<String>,
+    pub after: Option<String>,
+    pub before: Option<String>,
+    pub insert: Option<String>,
+    pub append: Option<String>,
+}
+
+#[derive(Clone)]
+pub enum Step {
+    Replace {
+        span: String,
+        with: String,
+    },
+    Insert {
+        span: String,
+        text: String,
+        after: bool,
+    },
+    Append(String),
+}
+
+impl EditArg {
+    fn step(self, n: usize) -> Result<Step, Error> {
+        match self {
+            EditArg {
+                replace: Some(span),
+                with: Some(with),
+                after: None,
+                before: None,
+                insert: None,
+                append: None,
+            } => Ok(Step::Replace { span, with }),
+            EditArg {
+                replace: None,
+                with: None,
+                after: Some(span),
+                before: None,
+                insert: Some(text),
+                append: None,
+            } => Ok(Step::Insert {
+                span,
+                text,
+                after: true,
+            }),
+            EditArg {
+                replace: None,
+                with: None,
+                after: None,
+                before: Some(span),
+                insert: Some(text),
+                append: None,
+            } => Ok(Step::Insert {
+                span,
+                text,
+                after: false,
+            }),
+            EditArg {
+                replace: None,
+                with: None,
+                after: None,
+                before: None,
+                insert: None,
+                append: Some(text),
+            } => Ok(Step::Append(text)),
+            _ => Err(invalid(format!(
+                "edit {n} is one of: replace with with, after with insert, before with insert, or append alone"
+            ))),
+        }
+    }
+}
+
+pub fn steps(edits: Vec<EditArg>) -> Result<Vec<Step>, Error> {
+    edits
+        .into_iter()
+        .enumerate()
+        .map(|(index, edit)| edit.step(index + 1))
+        .collect()
+}
+
+fn line(text: &str, at: usize) -> usize {
+    text[..at].matches('\n').count() + 1
+}
+
+fn unique(text: &str, span: &str, path: &str, n: usize) -> Result<usize, Error> {
+    if span.is_empty() {
+        return Err(invalid(format!("edit {n} names an empty span")));
+    }
+    let found: Vec<usize> = (0..text.len())
+        .filter(|&at| text.is_char_boundary(at) && text[at..].starts_with(span))
+        .collect();
+    match found.as_slice() {
+        [at] => Ok(*at),
+        [] => Err(not_found(format!("edit {n}: the span is not in {path}"))),
+        many => {
+            let lines: Vec<String> = many.iter().map(|&at| line(text, at).to_string()).collect();
+            Err(invalid(format!(
+                "edit {n}: the span is in {path} {} times, at lines {}; widen it until the file holds it once",
+                many.len(),
+                lines.join(", ")
+            )))
+        }
+    }
+}
+
+pub fn applied(mut text: String, steps: Vec<Step>, path: &str) -> Result<String, Error> {
+    for (index, step) in steps.into_iter().enumerate() {
+        let n = index + 1;
+        match step {
+            Step::Replace { span, with } => {
+                let at = unique(&text, &span, path, n)?;
+                text.replace_range(at..at + span.len(), &with);
+            }
+            Step::Insert {
+                span,
+                text: inserted,
+                after,
+            } => {
+                let at = unique(&text, &span, path, n)?;
+                let at = match after {
+                    true => at + span.len(),
+                    false => at,
+                };
+                text.insert_str(at, &inserted);
+            }
+            Step::Append(more) => text.push_str(&more),
+        }
+    }
+    Ok(text)
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    fn edited(text: &str, steps: Vec<Step>) -> Result<String, Error> {
+        applied(text.into(), steps, "/f")
+    }
+
+    fn replace(span: &str, with: &str) -> Step {
+        Step::Replace {
+            span: span.into(),
+            with: with.into(),
+        }
+    }
+
+    #[test]
+    fn overlapping_occurrences_count_apart_and_name_their_lines() {
+        let error = edited("aaa\n", vec![replace("aa", "b")]).unwrap_err();
+        assert!(
+            error.message.contains("2 times, at lines 1, 1"),
+            "{error:?}"
+        );
+        let error = edited("x\ny\nx\n", vec![replace("x", "z")]).unwrap_err();
+        assert!(error.message.contains("at lines 1, 3"), "{error:?}");
+    }
+
+    #[test]
+    fn a_span_is_found_on_character_boundaries_only() {
+        assert_eq!(edited("é-é", vec![replace("-", "+")]).unwrap(), "é+é");
+    }
+
+    #[test]
+    fn each_step_sees_what_the_one_before_left() {
+        let steps = vec![
+            replace("one", "two"),
+            Step::Insert {
+                span: "two".into(),
+                text: " three".into(),
+                after: true,
+            },
+            Step::Append("!".into()),
+        ];
+        assert_eq!(edited("one", steps).unwrap(), "two three!");
+    }
+
+    #[test]
+    fn an_edit_that_names_two_kinds_or_none_is_refused() {
+        let mixed: EditArg =
+            serde_json::from_value(json!({ "replace": "a", "with": "b", "append": "c" })).unwrap();
+        assert!(mixed.step(1).is_err());
+        let lone: EditArg = serde_json::from_value(json!({ "insert": "a" })).unwrap();
+        assert!(lone.step(2).is_err());
+        assert!(serde_json::from_value::<EditArg>(json!({ "prepend": "a" })).is_err());
+    }
+}

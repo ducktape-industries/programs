@@ -1,0 +1,45 @@
+[package]
+name = "encryption-client"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+[features]
+# the code of encryption in an app as the client, whose ops the app signs with nobody looking
+view = ["dep:view", "mls-keys/view"]
+# a fake node with the program a test names, and its code on a device with no app, for whoever keeps something by it
+testing = [
+    "view",
+    "dep:other-mls",
+    "dep:rig",
+    "dep:seal",
+    "dep:subscriptions-trait",
+]
+
+# encryption on a device of somebody who opens things, with no screen: what it answers the code of a program
+# (`answer`), what the account's devices owe the others who open the same things (`pay`) and the newest keys
+# as they are lent for notices (`newest`). encryption-view and ducktape-sealed are two clients of it.
+[dependencies]
+borsh.workspace = true
+encryption-contract = { path = "../contract" }
+encryption-role = { path = "../../../roles/encryption" }
+error = { path = "../../../sdk/error" }
+futures.workspace = true
+mls-keys = { path = "../../../lib/encryption/mls-keys" }
+# opens what is sealed to the account, where the account's key is
+mls-role = { path = "../../../roles/mls" }
+other-mls = { path = "../../../testing/other/mls", optional = true }
+program = { path = "../../../sdk/program" }
+rig = { path = "../../../testing/rig", optional = true }
+seal = { path = "../../../lib/encryption/seal", optional = true }
+store = { path = "../../../sdk/store" }
+subscriptions-trait = { path = "../../../traits/subscriptions", optional = true }
+thing-keys = { path = "../../../lib/encryption/thing-keys" }
+view = { path = "../../../sdk/view", optional = true }
+
+[dev-dependencies]
+encryption = { path = ".." }
+encryption-client = { path = ".", features = ["testing"] }
+scheduler = { path = "../../../system/scheduler" }
+subscriptions = { path = "../../subscriptions" }

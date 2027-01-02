@@ -7,6 +7,6 @@ publish = false
 
 [dependencies]
 borsh = { workspace = true }
-canvas-files = { path = "../../../lib/canvas-files" }
+canvas-files = { path = "../../../lib/text/canvas-files" }
 program = { path = "../../../sdk/program" }
 store = { path = "../../../sdk/store" }

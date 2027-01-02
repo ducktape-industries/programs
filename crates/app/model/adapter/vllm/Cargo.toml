@@ -1,0 +1,22 @@
+[package]
+name = "model-adapter-vllm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+test = false
+
+[dependencies]
+abi = { workspace = true }
+chat-completions = { path = "../../chat-completions" }
+describe = { path = "../../../../sdk/describe" }
+model-adapter-vllm-contract = { path = "contract" }
+model-adapter-trait = { path = "../../../../traits/model-adapter" }
+program = { path = "../../../../sdk/program" }
+
+[dev-dependencies]
+# what harness makes of the events an answer is heard as
+harness-contract = { path = "../../../harness/contract" }
+model-wire = { path = "../../../../lib/agents/model-wire" }
+serde_json = { workspace = true }

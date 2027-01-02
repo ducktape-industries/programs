@@ -16,10 +16,10 @@ ed25519-dalek = { workspace = true }
 email-contract = { path = "../contract" }
 hkdf = { workspace = true }
 hmac = "0.12"
-mail = { path = "../../../lib/mail" }
+mail = { path = "../mail" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
 
 [dev-dependencies]
-thing-keys = { path = "../../../lib/thing-keys" }
+thing-keys = { path = "../../../lib/encryption/thing-keys" }

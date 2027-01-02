@@ -22,8 +22,8 @@ answers it are built at different times, so each side reads what the other was b
 A request names a picture by the blobs that hold its bytes (`Kept`) and never carries what the network
 holds already, so whoever answers one reads blobs of the network it serves.
 
-The types are model-wire's (`crates/lib/model-wire/src/lib.rs`), as JSON;
-`crates/lib/model-wire/tests/later.rs` holds both rules.
+The types are model-wire's (`crates/lib/agents/model-wire/src/lib.rs`), as JSON;
+`crates/lib/agents/model-wire/tests/later.rs` holds both rules.
 
 ## Asks
 

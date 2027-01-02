@@ -41,7 +41,7 @@ or a command answers five questions in the change, and its reviewer asks them ag
 4. **Can someone who never saw it use it from its row below and its words in the code alone?** That
    someone is as often an agent as a person.
 5. **What does a program that means harm do with it?** Every program is taken for one, ours too. The
-   answer stands on the list of every road out of a program (`crates/sdk/hostile/roads.toml`), closed or
+   answer stands on the list of every road out of a program (`crates/testing/hostile/roads.toml`), closed or
    open with what is to close it, and a name the list lacks fails its test.
 
 How many views of ours use a name says nothing either way. One that a single screen of ours uses
@@ -554,7 +554,7 @@ before level 114 answers `unknown_request`.
 
 At wire level 124 a file goes up sealed and is drawn, played and saved as any other, with none of its
 bytes passing through the view. `op.put` takes a `BlobBody::Sealed`: a segment of a picked file by its
-index, which the app seals under the key the view names (`crates/lib/seal`, `segments`) before it
+index, which the app seals under the key the view names (`crates/lib/encryption/seal`, `segments`) before it
 leaves the device. `blob.unseal` names that key and the file's blobs in order: from its answer on, and
 while the view runs, the app opens each of them wherever a view of that program on that network names one,
 for a picture, a video, a sound, `blob.get`, `file.save`, `file.preview`, `file.shrink` and
@@ -779,7 +779,7 @@ and how the list looks is the network's to say.
 
 At wire level 119 the list under the app's bell and in a phone's Notifications tab is a view's. The app
 seats the one the network's `sidebar` view names (`notices`, "What a view declares"), and the copy it
-carries, built from `crates/app/notices-view`, where a network names none or lists none by that name. It
+carries, built from `crates/app/notices/view`, where a network names none or lists none by that name. It
 keeps the view running behind a closed bell, so a view follows nothing while the host does not draw it
 (`Event::Drawn`); `host.visible` would stop an open one as well, once its window is behind another.
 Under the bell the view stands at its own height up to the room there is (`FrameLayout::Fit`); in a

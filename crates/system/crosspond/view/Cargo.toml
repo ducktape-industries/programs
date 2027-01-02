@@ -1,0 +1,43 @@
+[package]
+name = "crosspond-view"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+abi.workspace = true
+approvals-trait = { path = "../../../traits/approvals" }
+chat-contract = { path = "../../../app/chat/contract" }
+crosspond-contract = { path = "../contract" }
+ducklink.workspace = true
+forge-contract = { path = "../../../app/forge/contract" }
+forge-sync-contract = { path = "../../../app/forge-sync/contract" }
+futures.workspace = true
+halo-role = { path = "../../../roles/halo" }
+identity-role = { path = "../../../roles/identity" }
+program = { path = "../../../sdk/program" }
+serde.workspace = true
+setting-view = { path = "../../../lib/screens/setting-view" }
+store = { path = "../../../sdk/store" }
+switch-card = { path = "../../../lib/screens/switch-card" }
+validators-role = { path = "../../../roles/validators" }
+view = { path = "../../../sdk/view" }
+vote-view = { path = "../../../lib/screens/vote-view" }
+
+[build-dependencies]
+sentences = { path = "../../../sdk/sentences" }
+
+[package.metadata.ducktape]
+ships = true
+rides = "crosspond"
+asks_first = ["forge-sync"]
+
+[dev-dependencies]
+programs-role = { path = "../../../roles/programs" }
+setting-view = { path = "../../../lib/screens/setting-view", features = ["testing"] }
+software-trait = { path = "../../../traits/software" }

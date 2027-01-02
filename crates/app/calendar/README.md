@@ -342,7 +342,7 @@ are looked through, and an op that would need more is refused.
 
 A clock is kept as it was written, with its zone, and becomes a moment only when it is read: a meeting at three stays
 at three when a government moves the summer time, once the network runs with the newer table of zones. The table is in
-the code (`crates/lib/recurring`), so every computer reads the same one. A clock that a change of time leaves out is
+the code (`crates/app/calendar/recurring`), so every computer reads the same one. A clock that a change of time leaves out is
 read as the one an hour later, and of one that comes twice the first is meant.
 
 ## Whom it asks

@@ -1,0 +1,13 @@
+[package]
+name = "acp-adapter-opencode-program"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+test = false
+
+[dependencies]
+acp-adapter-opencode = { path = ".." }
+program = { path = "../../../../../sdk/program" }

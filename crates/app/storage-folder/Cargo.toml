@@ -1,0 +1,26 @@
+[package]
+name = "storage-folder"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# The storage-folder program: `storage-kind`'s, with what a person fills in to keep
+# bodies in a folder on the node.
+
+[dependencies]
+abi = { workspace = true }
+contract = { package = "storage-folder-contract", path = "contract" }
+describe = { path = "../../sdk/describe" }
+storage-kind = { path = "../../lib/computers/storage-kind" }
+
+[dev-dependencies]
+access = { path = "../../system/access" }
+awaits = { path = "../../system/awaits" }
+blobs = { path = "../../system/blobs" }
+halo = { path = "../../system/halo" }
+identity = { path = "../../system/identity" }
+ownership = { path = "../../system/ownership" }
+placed-trait = { path = "../../traits/placed" }
+program = { path = "../../sdk/program" }
+programs = { path = "../../system/programs" }
+scheduler = { path = "../../system/scheduler" }

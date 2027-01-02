@@ -103,7 +103,7 @@ that itself.
 
 # Inside updates
 
-The program that carries the Software page (crates/app/software-view): what a network runs, beside the newest
+The program that carries the Software page (crates/app/updates/software-view): what a network runs, beside the newest
 version of it, and the vote that brings what is new. A page needs a program to ride on, and this one's
 name is on every network that updates its apps from a page, so an update of it reaches them all.
 
@@ -142,7 +142,7 @@ refusal of what it passed, this op is where the sender hears of it.
 
 Somebody who wants an app that is not here looks for what it does, and nothing on the network says it until the app
 runs. So `LinksFound { text, page }`, which a search asks of every program (`store::found`), answers the apps of the
-founding's catalog (`crates/sdk/founding/catalog.toml`, read by `build.rs`) that neither run nor stand listed here, by
+founding's catalog (`crates/founding/catalog.toml`, read by `build.rs`) that neither run nor stand listed here, by
 their titles and then by their lines. `Offered { page }` answers all of them, for an agent that is asked what there is to add: a
 person sees them at the end of the page's list. The programs role says which are here, as it is asked (`Names`), so nothing
 is kept.

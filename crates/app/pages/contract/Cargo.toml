@@ -12,11 +12,11 @@ notifier-trait = { path = "../../../traits/notifier" }
 messaging-trait = { path = "../../../traits/messaging" }
 resource-trait = { path = "../../../traits/resource" }
 ducklink = { workspace = true }
-typed-link = { path = "../../../lib/typed-link" }
+typed-link = { path = "../../../lib/text/typed-link" }
 program = { path = "../../../sdk/program" }
 store = { path = "../../../sdk/store" }
 sha2 = { workspace = true }
-words = { path = "../../../lib/words" }
+words = { path = "../../../lib/text/words" }
 
 [dev-dependencies]
 describe = { path = "../../../sdk/describe" }

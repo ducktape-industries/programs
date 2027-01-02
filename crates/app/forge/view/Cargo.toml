@@ -1,0 +1,76 @@
+[package]
+name = "forge-view"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+# A Rust-authored view, exported as a dynamically loaded wasm module by
+# `export_view!`. It links `forge` for its wire and `chat` for the
+# conversation wire, both plain libraries: the types and rules, no host
+# import and no program export.
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[features]
+# Builds the examples, which a person runs by hand: a test run builds none of them.
+examples = ["dep:founding"]
+
+[[example]]
+name = "forge-live"
+path = "examples/forge-live.rs"
+required-features = ["examples"]
+
+[dependencies]
+view = { path = "../../../sdk/view" }
+abi.workspace = true
+borsh.workspace = true
+# what the program in the ci role answers
+forge-ci-contract = { path = "../../forge-ci/contract" }
+# what is said on a change, and how the message of a card is shown
+messaging-trait = { path = "../../../traits/messaging" }
+conversation = { path = "../../../lib/screens/conversation", features = ["document"] }
+ducklink = { workspace = true }
+error = { path = "../../../sdk/error" }
+# where a check's log is kept
+files-trait = { path = "../../../traits/files" }
+forge-contract = { path = "../contract" }
+identity-role = { path = "../../../roles/identity" }
+ownership-role = { path = "../../../roles/ownership" }
+policy-view = { path = "../../../lib/screens/policy-view" }
+# documents read, highlighted and drawn: the SDK's, with its parser
+markdown = { path = "../../../lib/text/markdown", features = ["parse"] }
+# a document's fenced blocks drawn as the pictures they write
+fence-view = { path = "../../../lib/screens/fence-view" }
+# a `.schema` record drawn as its shapes, as files-view draws one
+schema-view = { path = "../../../lib/screens/schema-view" }
+# a Rust file's items: the outline, and where a name is defined
+symbols = { path = "../../../lib/agents/symbols" }
+# an edit's blob, trees, commit and pack, built in the view and pushed
+gitcore = { workspace = true }
+# the bounds a founding gives forge, for `examples/forge-live.rs` alone: it links every program, so the
+# tests would be built again whichever changed
+founding = { path = "../../../founding", optional = true }
+serde.workspace = true
+serde_json.workspace = true
+
+[build-dependencies]
+sentences = { path = "../../../sdk/sentences" }
+
+[dev-dependencies]
+profile-trait = { path = "../../../traits/profile" }
+# a fake forge puts two edits of a body into one as forge does
+both-edits = { path = "../../../lib/text/both-edits" }
+access = { path = "../../../system/access" }
+access-role = { path = "../../../roles/access" }
+chat = { path = "../../chat" }
+forge = { path = ".." }
+# `examples/forge-live.rs`: the view in the real app over the fake node
+rig = { path = "../../../testing/rig" }
+program = { path = "../../../sdk/program" }
+programs-role = { path = "../../../roles/programs" }
+
+[package.metadata.ducktape]
+ships = true
+rides = "forge"

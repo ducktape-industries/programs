@@ -95,10 +95,10 @@ something was refused, on a computer and on a phone:
 | `mine/tally/src/lib.rs` | the rules: which rows it keeps, what each op checks and writes, what each query answers |
 | `mine/tally/src/tests.rs` | its tests |
 | `mine/tally/README.md` | its guide, which the code carries |
-| `mine/tally-view/src/ui/` | what a person sees, a file for each screen: `list.rs`, `thing.rs`, `form.rs` |
-| `mine/tally-view/src/lib.rs`, `mine/tally-view/src/act.rs` | what is read and which page is open; what a press sends |
-| `mine/tally-view/pack/` | its words, `en.json` and a file for each other language |
-| `mine/tally-view/src/tests/screens.rs` | every screen by name, to be drawn as pictures |
+| `mine/tally/view/src/ui/` | what a person sees, a file for each screen: `list.rs`, `thing.rs`, `form.rs` |
+| `mine/tally/view/src/lib.rs`, `mine/tally/view/src/act.rs` | what is read and which page is open; what a press sends |
+| `mine/tally/view/pack/` | its words, `en.json` and a file for each other language |
+| `mine/tally/view/src/tests/screens.rs` | every screen by name, to be drawn as pictures |
 | `mine/tally/program`, `mine/tally/describe`, `mine/tally/examples` | what turns those into the code that ships, a line each |
 
 ### Write it
@@ -141,7 +141,7 @@ to ask who that is, name their site in `PUBLISHER`, leave the folder out and cop
 
 ```sh run
 cargo test --locked --workspace
-REPO=mine ../programs/tools/pack.sh --view tally-view tally ../tally-1.wasm
+REPO=mine ../programs/tools/pack.sh --view tally/view tally ../tally-1.wasm
 ```
 
 The tests run the program's real code on your computer, as a node would, with accounts that send ops to it. Packing builds
@@ -288,7 +288,7 @@ it:
 ```sh run
 cargo test --locked --workspace
 git commit --quiet --all --message "tally: a miscount is taken back"
-REPO=mine ../programs/tools/pack.sh --view tally-view tally ../tally-2.wasm
+REPO=mine ../programs/tools/pack.sh --view tally/view tally ../tally-2.wasm
 cargo run --locked --quiet --manifest-path ../programs/Cargo.toml --package pack --bin schema-diff -- ../tally-1.wasm ../tally-2.wasm
 ```
 
@@ -323,8 +323,8 @@ Here a count of more than 100 at once takes it:
 @@ -1,6 +1,6 @@
  [workspace]
  resolver = "2"
--members = ["tally", "tally/contract", "tally/program", "tally/describe", "tally-view"]
-+members = ["tally", "tally/contract", "tally/program", "tally/describe", "tally/warning", "tally-view"]
+-members = ["tally", "tally/contract", "tally/program", "tally/describe", "tally/view"]
++members = ["tally", "tally/contract", "tally/program", "tally/describe", "tally/warning", "tally/view"]
 
  [workspace.package]
  edition = "2024"
@@ -439,7 +439,7 @@ Here a count of more than 100 at once takes it:
 cargo test --workspace
 git add --all
 git commit --quiet --message "tally: more than 100 takes the person's face"
-REPO=mine ../programs/tools/pack.sh --view tally-view tally ../tally-3.wasm
+REPO=mine ../programs/tools/pack.sh --view tally/view tally ../tally-3.wasm
 ```
 
 The first command writes the new crate into `Cargo.lock`, and packing finds `tally/warning` by itself. Put this up as the version
@@ -502,8 +502,8 @@ agent. Where the connection breaks off and nothing says that the question arrive
 (`again`), which never asks twice.
 
 ```diff run
---- a/tally-view/Cargo.toml
-+++ b/tally-view/Cargo.toml
+--- a/tally/view/Cargo.toml
++++ b/tally/view/Cargo.toml
 @@ -13,6 +13,11 @@ rides = "tally"
  crate-type = ["cdylib"]
  
@@ -522,8 +522,8 @@ agent. Where the connection breaks off and nothing says that the question arrive
  [dev-dependencies]
 +borsh = { workspace = true }
  identity-role = { workspace = true }
---- a/tally-view/pack/en.json
-+++ b/tally-view/pack/en.json
+--- a/tally/view/pack/en.json
++++ b/tally/view/pack/en.json
 @@ -4,11 +4,13 @@
      "add": "Add",
      "add_a_thing": "Add a thing",
@@ -546,8 +546,8 @@ agent. Where the connection breaks off and nothing says that the question arrive
      "not_counted": "{name} wasn’t counted: {why}",
      "not_kept": "{name} wasn’t saved: {why}",
      "not_removed": "{name} wasn’t removed: {why}",
---- a/tally-view/pack/ko.json
-+++ b/tally-view/pack/ko.json
+--- a/tally/view/pack/ko.json
++++ b/tally/view/pack/ko.json
 @@ -4,15 +4,18 @@
    "add_a_thing": ["Add a thing", "항목 추가"],
    "added_by": ["Added by {name}", "{name} 님이 추가"],
@@ -568,7 +568,7 @@ agent. Where the connection breaks off and nothing says that the question arrive
    "not_kept": ["{name} wasn’t saved: {why}", "{name}: 저장하지 못했습니다. {why}"],
    "not_removed": ["{name} wasn’t removed: {why}", "{name}: 삭제하지 못했습니다. {why}"],
 --- /dev/null
-+++ b/tally-view/src/asking.rs
++++ b/tally/view/src/asking.rs
 @@ -0,0 +1,111 @@
 +//! One press that asks an agent how the open thing compares with the others, with the answer under it.
 +//! The question stands in a conversation of the two that this app keeps nothing of.
@@ -681,8 +681,8 @@ agent. Where the connection breaks off and nothing says that the question arrive
 +        Some(question.child(press).children(answer))
 +    }
 +}
---- a/tally-view/src/lib.rs
-+++ b/tally-view/src/lib.rs
+--- a/tally/view/src/lib.rs
++++ b/tally/view/src/lib.rs
 @@ -1,10 +1,12 @@
  //! tally-view: the things people here keep count of, the page of each, and the form that adds or
 -//! changes one. What stands where is in `ui`, what a person does in `act`. It links tally-contract,
@@ -769,7 +769,7 @@ agent. Where the connection breaks off and nothing says that the question arrive
              self.route = route;
          }
 --- /dev/null
-+++ b/tally-view/src/talks.rs
++++ b/tally/view/src/talks.rs
 @@ -0,0 +1,26 @@
 +//! A conversation drawn on this screen, by whatever program keeps the network's conversations.
 +use conversation::frame::{Given, encode};
@@ -797,8 +797,8 @@ agent. Where the connection breaks off and nothing says that the question arrive
 +        Some(frame.w_full().fits().max_h(design::rem(320.)))
 +    }
 +}
---- a/tally-view/src/tests.rs
-+++ b/tally-view/src/tests.rs
+--- a/tally/view/src/tests.rs
++++ b/tally/view/src/tests.rs
 @@ -1,12 +1,17 @@
  //! The view against a fake host: what a person presses, what goes out, and what is drawn of it.
  mod screens;
@@ -889,8 +889,8 @@ agent. Where the connection breaks off and nothing says that the question arrive
  #[test]
  fn it_speaks_the_language_of_whoever_opens_it() {
      let mut cx = TestAppContext::new();
---- a/tally-view/src/tests/screens.rs
-+++ b/tally-view/src/tests/screens.rs
+--- a/tally/view/src/tests/screens.rs
++++ b/tally/view/src/tests/screens.rs
 @@ -14,6 +14,7 @@ fn screens() {
          "add",
          "remove",
@@ -910,8 +910,8 @@ agent. Where the connection breaks off and nothing says that the question arrive
                  "refused-act" => {
                      cx.host()
                          .refuse::<Submit<Contract>>("unavailable", "the node is away");
---- a/tally-view/src/ui/thing.rs
-+++ b/tally-view/src/ui/thing.rs
+--- a/tally/view/src/ui/thing.rs
++++ b/tally/view/src/ui/thing.rs
 @@ -70,6 +70,7 @@ fn drawn(view: &Tally, thing: &Thing, look: Look, cx: &mut Context<Tally>) -> An
              true => sure_to_remove(view, thing, look, cx),
              false => acts(view, thing, look, cx),
@@ -940,8 +940,8 @@ one, since the program reads the row by `id`. It answers none where there is no 
 way than its links write it: `07` beside `7` would be a second conversation about one thing.
 
 ```diff run
---- a/tally-view/src/talks.rs
-+++ b/tally-view/src/talks.rs
+--- a/tally/view/src/talks.rs
++++ b/tally/view/src/talks.rs
 @@ -1,6 +1,7 @@
  //! A conversation drawn on this screen, by whatever program keeps the network's conversations.
  use conversation::frame::{Given, encode};
@@ -961,8 +961,8 @@ way than its links write it: `07` beside `7` would be a second conversation abou
 +        self.frame("thing-talk", at, &Given::default())
 +    }
  }
---- a/tally-view/src/tests.rs
-+++ b/tally-view/src/tests.rs
+--- a/tally/view/src/tests.rs
++++ b/tally/view/src/tests.rs
 @@ -41,6 +41,7 @@ fn answers(cx: &TestAppContext, things: Vec<Thing>) {
                  next: None,
              }),
@@ -980,8 +980,8 @@ way than its links write it: `07` beside `7` would be a second conversation abou
      press(&mut cx, "thing-3");
      assert!(cx.find("thing-ask").is_some());
      assert!(cx.find("thing-answer").is_none(), "it was about thing 2");
---- a/tally-view/src/ui/thing.rs
-+++ b/tally-view/src/ui/thing.rs
+--- a/tally/view/src/ui/thing.rs
++++ b/tally/view/src/ui/thing.rs
 @@ -71,6 +71,7 @@ fn drawn(view: &Tally, thing: &Thing, look: Look, cx: &mut Context<Tally>) -> An
              false => acts(view, thing, look, cx),
          })
@@ -1426,7 +1426,7 @@ Words that are not your own go in as a plain paragraph of their own (`Said::Bloc
 cargo test --workspace
 git add --all
 git commit --quiet --message "tally: an agent looks at a count of very many"
-REPO=mine ../programs/tools/pack.sh --view tally-view tally ../tally-4.wasm
+REPO=mine ../programs/tools/pack.sh --view tally/view tally ../tally-4.wasm
 ```
 
 Put an app with an agent in it up as any other, then try it as a person would: press and read the answer, write at the
@@ -1971,7 +1971,7 @@ make new-program NAME=poll
 writes `crates/app/<NAME>/` (here `poll`; how to choose one is under "Choose its name" above, and a name that puts its
 family last, such as `sync-forge`, is refused with the one to take), a copy of
 [`examples/tally`](../../../examples/tally/src/lib.rs) under that name, adds its line to
-`crates/sdk/founding/Cargo.toml` and `crates/sdk/program-parts/Cargo.toml`, which link a program to
+`crates/founding/Cargo.toml` and `crates/founding/program-parts/Cargo.toml`, which link a program to
 write what its code carries (all of them for a founding, the one a deploy ships), and prints what to do next. Nothing else lists it but the catalog, which
 says whether a founder is offered it (section 10): the workspace
 (`crates/app/*`, its contract and its two wasm crates), the Makefile's `PROGRAMS` and
@@ -1984,7 +1984,7 @@ in reading order:
 | `contract/src/lib.rs` | `poll-contract`, all that whatever speaks to the program links: the types on the wire (`Op`, `Query`, `Reply`, the rows they carry), `PROGRAM`, and `pub struct Contract; impl program::Interface for Contract` (`NAME`, `Op`, `Query`, `Reply`), which a view names the program by (`Query<poll_contract::Contract>`) |
 | `src/lib.rs` | the contract's types again under the program's own name, and `pub struct Poll; impl program::Program for Poll`: its tables and what it calls, one match over every op, one over every query, `access` and `resource` (what each op needs of the access program and who owns a key, section 5), `reply` if it emits with a reply wanted. A program that grows moves this to `src/program.rs` and what each op checks and writes to `src/rules.rs`, as the programs here do |
 | `src/tests.rs` | the program natively over `MockHost` (add a `MockChain` test once it talks to another program) |
-| `examples/interface.rs` | only in a repository of the program's own: `parts::interface!(poll::Poll);`, which writes what its code carries for `tools/pack.sh`. Here `crates/sdk/program-parts` writes it |
+| `examples/interface.rs` | only in a repository of the program's own: `parts::interface!(poll::Poll);`, which writes what its code carries for `tools/pack.sh`. Here `crates/founding/program-parts` writes it |
 | `program/src/lib.rs` | `poll-program`, the program's wasm: its one line, `program::export!(poll::Poll);` |
 | `describe/src/lib.rs` | `poll-describe`, its `ducktape.describe` module: `describe::export!(poll::Op);` (section 7) |
 
@@ -2155,7 +2155,7 @@ higher one. A crate with no README.md carries no guide. Write it for whoever
 uses the program: what it is for, how its ops go together, and what to do when
 something goes wrong. An op or a query written in it with its fields
 (`Name { field, .. }`) names fields that one takes: founding's test reads each
-guide against its program's interface (`crates/sdk/founding/tests/tools.rs`).
+guide against its program's interface (`crates/founding/tests/tools.rs`).
 
 **A variant nothing should send or write any more is deprecated, not deleted.**
 Rust's `#[deprecated(note = "…")]` on it says why, and what to use instead.
@@ -2239,10 +2239,10 @@ a section of its own, `ducktape.asks` (`program::asks`), so a view lists nothing
 (`crates/sdk/program/src/requires.rs`), what it needs of a network at its first block: the roles and
 the programs it cannot run without, by id only a program it calls by that id, and for node code
 the grants, reachable programs and optional grants halo's row holds. Each of them is something the program does on
-somebody's computer or in its name, which that computer's owner says yes to, and `crates/sdk/founding/powers.toml`
+somebody's computer or in its name, which that computer's owner says yes to, and `crates/founding/powers.toml`
 lists which program here asks for which: a line gains one once a person has said yes to that program and that power
 or target, both by name, and
-`crates/sdk/founding/tests/powers.rs` holds the code to it. The part is
+`crates/founding/tests/powers.rs` holds the code to it. The part is
 `<program>.requires`, the `ducktape.requires` section, which names the program's `NAME` too, the id
 its view and its callers ask for. No list elsewhere
 is read for them: the catalog a founding packs, the grants it seeds and the votes an older network is
@@ -2809,6 +2809,9 @@ fn room(ctx: &QueryCtx, id: &str) -> Result<Option<chat_contract::ChannelInfo>, 
 
 Link the sibling's contract (`chat-contract = { path = "../chat/contract" }`) for its types, and
 the sibling itself under `[dev-dependencies]` where a test seats it. The sibling's refusal is your `Err`.
+In a repository of your own the line has the SDK's `git` and `rev` in place of `path`. A contract is called after its
+program, `<name>-contract`. One that cargo no longer finds at a newer commit had another name until January 2027:
+`halo-extension-<name>-contract`, or `notifications-contract` for what is now `attribution-contract`.
 
 A halo's placed code asks another way. There `ctx.query` is the halo's proven-row read: its
 request is a `Scan` of the named program's rows, as `store`'s `rows_of` asks it. A program's answer
@@ -2875,7 +2878,7 @@ programs placed on it, one follow names at most `MAX_PAGE` prefixes, and one you
 keeps its place until new code is placed. So neither may grow with your rows, as one follow for each
 order or each linked network does. Follow a table by its prefix and act on the keys each event hands.
 Where one row's work must not hold up another's, spread the rows by their number over a fixed count
-of follows, as crosspond does with its links (`crates/halo-extension-crosspond/halo/src/follows.rs`).
+of follows, as crosspond does with its links (`crates/system/crosspond/halo/src/follows.rs`).
 
 Work the chain handed to a node that then stops running the program is told
 to the program by halo, through the `placed` trait ([halo's README](../halo/README.md)).
@@ -3331,7 +3334,7 @@ and `Reply` variants are your enums' first, in order, with the same
 fields, and what a node acts or reads itself is `abi::carrier`'s. Take `conformance` as a dev-dependency, implement the role's
 `Fixture` (the few things the role leaves to your own ops) and call
 `conformance::identity::run(&fixture)` in a test; its
-[README](../../sdk/conformance/README.md) lists what each role is held
+[README](../../testing/conformance/README.md) lists what each role is held
 to.
 
 `cargo test -p poll -p poll-contract` runs one program's tests, its contract's among them; `make test` everything.
@@ -3352,7 +3355,7 @@ that reaches the host or a signing library (`make view-wasm-check` names
 them for the crates a view may link).
 
 `make new-view NAME=poll-view` scaffolds the screen over the program's contract
-(`Query<poll_contract::Contract>`), a copy of `examples/tally-view`: put what your
+(`Query<poll_contract::Contract>`), a copy of `examples/tally/view`: put what your
 `Query` answers and your `Op` does in place of the things it counts, by the design guide
 (`crates/sdk/view/DESIGN.md`). Its Cargo.toml says it ships and rides poll
 (`[package.metadata.ducktape]`: `ships = true`, `rides = "poll"`): that is how
@@ -3367,10 +3370,10 @@ nothing built is committed.
 
 ## 10. Founding
 
-`crates/sdk/founding` packs each program with its view, describe and warning modules and schema,
+`crates/founding` packs each program with its view, describe and warning modules and schema,
 and `make wasm-founding` writes the result as `founding.tar.gz`, which
 `ducktape init` founds once its `founding.toml` is filled. The bundle's `founding.wasm`
-(`crates/sdk/founding-procedure`) is the procedure a node runs to found from it. A ducktape
+(`crates/founding/procedure`) is the procedure a node runs to found from it. A ducktape
 release publishes it (core `ops/README.md`), and its channel's `release.json` names the pack, whose
 name is its sha256, and the commit it was built from. `PUBLISHER` is the site this network's people get Ducktape
 from (profile's guide, `## Say where people here get Ducktape`):
@@ -3381,7 +3384,7 @@ curl -fsSL "$PUBLISHER/ducktape/release.json" | jq '{programs, programs_time, pa
 
 To add poll to it:
 
-1. `crates/sdk/founding/founding.toml`: a `[[programs]]` entry, `id = "<publisher>/poll"` (the id it
+1. `crates/founding/founding.toml`: a `[[programs]]` entry, `id = "<publisher>/poll"` (the id it
    runs as, its crate's `PROGRAM`; founding finds its crate, `poll`, by the name after the `/`),
    `code = "poll.wasm"` (and `params = …` if `init` takes any). It never names `roles`: poll fills
    none, and a program that fills one states it in its code (`const FILLS: &'static [&'static str] =

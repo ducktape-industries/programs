@@ -1,0 +1,35 @@
+[package]
+name = "json-render"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+# json-render 0.24.0 drawn natively, for any view: a spec or the SpecStream patches that build
+# it, hydrated as it streams, its state model, directives, checks and actions, the shadcn catalog
+# drawn through the design kit, and an approved op sent as the reader.
+[dependencies]
+json-render-spec = { path = "../json-render-spec" }
+view = { path = "../../../sdk/view" }
+typed-link = { path = "../../text/typed-link" }
+error = { path = "../../../sdk/error" }
+# what a program says of an op that somebody is about to send it
+confirming-trait = { path = "../../../traits/confirming" }
+borsh.workspace = true
+futures.workspace = true
+gpui.workspace = true
+serde_json.workspace = true
+regex = "1"
+# the digest a settled op is kept as
+sha2.workspace = true
+
+[build-dependencies]
+sentences = { path = "../../../sdk/sentences" }
+
+[dev-dependencies]
+abi.workspace = true
+identity-role = { path = "../../../roles/identity" }
+programs-role = { path = "../../../roles/programs" }
+serde.workspace = true
+# a chart laid out as the app lays it
+view = { path = "../../../sdk/view", features = ["laid"] }

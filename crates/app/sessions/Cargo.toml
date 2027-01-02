@@ -22,6 +22,6 @@ store = { path = "../../sdk/store" }
 
 [dev-dependencies]
 # `conformance::answers`: what an app asks of the role
-conformance = { path = "../../sdk/conformance" }
+conformance = { path = "../../testing/conformance" }
 programs = { path = "../../system/programs" }
 sessions-role = { path = "../../roles/sessions" }

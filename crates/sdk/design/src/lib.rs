@@ -22,32 +22,6 @@ pub mod fonts {
     /// column grid, and [`FAMILY_UI_HANGUL`] is proportional — Korean in a
     /// terminal or a diff has to land on a monospaced Hangul face.
     pub const FAMILY_MONO_HANGUL: &str = "D2Coding";
-    /// This crate's own files, two Latin families and a Hangul one behind each, each the vendor's
-    /// own released static face (see `assets/fonts/SOURCES`). The app
-    /// bundles its own set instead (`crates/host/src/fonts.rs`
-    /// `BUNDLED_FACES`); nothing it draws comes from here. The emoji face
-    /// supplies fallback glyphs; it is not a separate product type role.
-    ///
-    /// ONE FILE PER FACE, and no variable font: the shell's text system
-    /// shapes with the matched face's own weight and rasterizes with no
-    /// variation settings, so a family holding one variable face draws every
-    /// weight at 400 and slants for nothing. Hangul has no italic in any
-    /// open font: an italic run slants its Latin and stays upright in 한글.
-    pub const ASSETS: [&str; 13] = [
-        "assets/fonts/Inter-Regular.ttf",
-        "assets/fonts/Inter-Bold.ttf",
-        "assets/fonts/Inter-Italic.ttf",
-        "assets/fonts/Inter-BoldItalic.ttf",
-        "assets/fonts/JetBrainsMono-Regular.ttf",
-        "assets/fonts/JetBrainsMono-Bold.ttf",
-        "assets/fonts/JetBrainsMono-Italic.ttf",
-        "assets/fonts/JetBrainsMono-BoldItalic.ttf",
-        "assets/fonts/Pretendard-Regular.otf",
-        "assets/fonts/Pretendard-Bold.otf",
-        "assets/fonts/D2Coding-Regular.ttf",
-        "assets/fonts/D2Coding-Bold.ttf",
-        "assets/fonts/NotoColorEmoji.ttf",
-    ];
 }
 
 /// Text sizes, in pixels. Whatever is written on a screen, the app's own or a view's, is set at one
@@ -942,19 +916,6 @@ mod tests {
     #[test]
     fn a_fingerprint_is_the_first_four_bytes_of_the_keys_sha256() {
         assert_eq!(fingerprint(&[0; 32]), "6668 7AAD");
-    }
-    #[test]
-    fn every_embedded_font_file_exists_and_is_truetype() {
-        for asset in fonts::ASSETS {
-            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(asset);
-            let bytes = std::fs::read(&path)
-                .unwrap_or_else(|error| panic!("font asset {asset} unreadable: {error}"));
-            let magic = &bytes[..4];
-            assert!(
-                magic == b"\x00\x01\x00\x00" || magic == b"OTTO" || magic == b"true",
-                "{asset} is not a TrueType/OpenType file"
-            );
-        }
     }
 
     #[test]

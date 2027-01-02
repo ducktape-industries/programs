@@ -1,0 +1,32 @@
+[package]
+name = "setting-view"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+doctest = false
+test = false
+
+# `testing`: a network of votes, for the tests of a screen
+[features]
+testing = ["dep:approvals-trait", "dep:identity-role"]
+
+[dependencies]
+abi.workspace = true
+ducklink.workspace = true
+futures.workspace = true
+program = { path = "../../../sdk/program" }
+# who reads, by their account and their key
+schedule-view = { path = "../schedule-view" }
+# where what is too old is updated
+software-trait = { path = "../../../traits/software" }
+validators-role = { path = "../../../roles/validators" }
+view = { path = "../../../sdk/view" }
+vote-view = { path = "../vote-view" }
+approvals-trait = { path = "../../../traits/approvals", optional = true }
+identity-role = { path = "../../../roles/identity", optional = true }
+
+[build-dependencies]
+sentences = { path = "../../../sdk/sentences" }

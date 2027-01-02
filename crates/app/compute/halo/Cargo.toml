@@ -1,0 +1,30 @@
+[package]
+name = "compute-halo"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# The compute extension's placed code: claims queued runs and runs them confined on the computer
+# the halo node runs on.
+
+[lib]
+doctest = false
+
+[dependencies]
+abi = { workspace = true }
+borsh = { workspace = true }
+# what compute answers, beside the program that answers it
+compute = { path = ".." }
+blob = { workspace = true }
+ducklink = { workspace = true }
+# the role of the program that keeps the repositories a run is given
+forge-trait = { path = "../../../traits/forge" }
+halo-queue = { path = "../../../lib/computers/halo-queue" }
+program = { path = "../../../sdk/program" }
+
+[dev-dependencies]
+files = { path = "../../files" }
+halo-role = { path = "../../../roles/halo" }
+serde_json = { workspace = true }
+store = { path = "../../../sdk/store" }
+tempfile = { workspace = true }

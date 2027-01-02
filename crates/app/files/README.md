@@ -464,7 +464,7 @@ walk goes on keeps the date it had by then. `FindByName { text, under, page }` a
 a folder whose own name holds each word typed, by any part of it, and reads no tree to find them
 (`src/names.rs`).
 
-`named/` holds a row for each word of each name (`crates/lib/words` cuts them as every search here does: a run
+`named/` holds a row for each word of each name (`crates/lib/text/words` cuts them as every search here does: a run
 of letters and digits is one word, a script written without spaces goes a pair of letters at a time) with the
 entry's depth, its date and what its rows are kept under, so the entries of one word stand nearest the top first
 and newest first.
@@ -582,7 +582,7 @@ follows them as they change, with no word of files in harness.
   bound on files' queries, whose page with no limit means every row.
 - **A long text is cut to what a model can read.** A file over 4096 bytes asked for with no slice answers its
   outline, and `whole` reads it whole. Some lines, or the section under a heading, answer under 4096 bytes of
-  JSON (`crates/lib/text-reads`, which forge's `forge_read` shares): a clipped slice says `slice_bytes` for the
+  JSON (`crates/lib/agents/text-reads`, which forge's `forge_read` shares): a clipped slice says `slice_bytes` for the
   text asked for, `line_bytes` for its last shown line, and `next_offset`, where a read by `offset` and `length`
   goes on, at the snapshot the answer names. The cut falls between two characters.
 - **`files_history` of a path answers null where files recorded no change of it**, since its `LastChange` then
@@ -749,7 +749,7 @@ or `Shared`. A shared folder's readers are people and its leaves their devices (
 Person`, a User's). A company folder's readers are whatever accounts its policies name, and a
 `Node`-kind device with a live `files` entry holds a leaf too: the company's node, whose
 machine account its read policy names, runs files' placement
-(`crates/halo-extension-files/halo`). Each of its runs holds the placement (halo's `hold`), so
+(`crates/app/files/halo`). Each of its runs holds the placement (halo's `hold`), so
 one run at a time writes its device's state. It follows the rows its registration rests on (the
 account its key acts as and its device record in identity, its KeyPackages in files) and
 publishes what is missing when it is placed and whenever one of them changes, never on a block's
@@ -881,8 +881,8 @@ removes it in Account.
 ## A sealed folder, byte by byte
 
 What a client needs to read and write either kind of sealed folder, beside the ops above. The Files view, the
-company's node and the command `ducktape-sealed` (`crates/sdk/ducktape-sealed`) are such clients over one
-library, `crates/sdk/files-sealed`; a client written without it keeps these forms.
+company's node and the command `ducktape-sealed` (`crates/lib/encryption/ducktape-sealed`) are such clients over one
+library, `crates/app/files/sealed`; a client written without it keeps these forms.
 
 `net` is the network's name, the part of its chain id before the salt: `pond` of `pond-1a2b3c4d`. `path` is the
 sealed folder's own path. Integers are little-endian. *Parts* are each a u64 length and then its bytes, one after another.

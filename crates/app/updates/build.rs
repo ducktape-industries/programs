@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-const CATALOG: &str = "../../sdk/founding/catalog.toml";
+const CATALOG: &str = "../../founding/catalog.toml";
 
 fn word<'a>(row: &'a toml::Value, key: &str) -> &'a str {
     let word = row.get(key).and_then(toml::Value::as_str);

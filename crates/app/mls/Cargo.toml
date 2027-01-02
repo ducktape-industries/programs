@@ -17,7 +17,7 @@ identity-role = { path = "../../roles/identity" }
 mls-contract = { path = "contract" }
 mls-role = { path = "../../roles/mls" }
 # the group of an account's devices, its commits checked on chain
-mls-groups = { path = "../../lib/mls-groups" }
+mls-groups = { path = "../../lib/encryption/mls-groups" }
 # hears identity once the subscriptions role is there
 moves = { path = "../../sdk/moves" }
 program = { path = "../../sdk/program" }
@@ -31,22 +31,22 @@ subscriptions-trait = { path = "../../traits/subscriptions" }
 [dev-dependencies]
 # an op somebody else had sent waits for its answer
 awaits = { path = "../../system/awaits" }
-conformance = { path = "../../sdk/conformance" }
+conformance = { path = "../../testing/conformance" }
 futures = { workspace = true }
 # identity asks halo which of the tests' keys is a computer's
 halo-contract = { path = "../../system/halo/contract" }
 # the keys an account has, judged as they are on a network
 identity = { path = "../../system/identity" }
 # what a device does by itself, run here over the program
-mls-client = { path = "../../sdk/mls-client" }
-mls-groups = { path = "../../lib/mls-groups", features = ["testing"] }
-mls-keys = { path = "../../sdk/mls-keys" }
-mls-view = { path = "../../sdk/mls-view" }
+mls-client = { path = "client" }
+mls-groups = { path = "../../lib/encryption/mls-groups", features = ["testing"] }
+mls-keys = { path = "../../lib/encryption/mls-keys" }
+mls-view = { path = "../../lib/encryption/mls-view" }
 # `mock::Rostered`, the programs role a subscription asks which id a program runs under
 programs-role = { path = "../../roles/programs" }
 # runs what is announced in the next block
 scheduler = { path = "../../system/scheduler" }
-seal = { path = "../../lib/seal" }
+seal = { path = "../../lib/encryption/seal" }
 sha2 = { workspace = true }
 # carries identity's word to mls, and that of mls to whoever subscribed
 subscriptions = { path = "../subscriptions" }

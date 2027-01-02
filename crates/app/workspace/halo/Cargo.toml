@@ -1,0 +1,30 @@
+[package]
+name = "workspace-halo"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# The workspace extension's placed code: an agent's tools on the computer a halo node runs on.
+
+[lib]
+doctest = false
+
+[dependencies]
+abi = { workspace = true }
+blob = { workspace = true }
+borsh = { workspace = true }
+contract = { package = "workspace-contract", path = "../contract" }
+halo-queue = { path = "../../../lib/computers/halo-queue" }
+model-wire = { path = "../../../lib/agents/model-wire" }
+program = { path = "../../../sdk/program" }
+regex = "1"
+serde = { workspace = true }
+serde_json = { workspace = true }
+# routed/ and the take predicate, beside the program that keeps them
+workspace = { path = ".." }
+
+[dev-dependencies]
+followed-trait = { path = "../../../traits/followed" }
+halo-role = { path = "../../../roles/halo" }
+store = { path = "../../../sdk/store" }
+tempfile = { workspace = true }

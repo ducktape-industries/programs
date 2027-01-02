@@ -1,62 +1,9 @@
 # programs — the ducktape contract line and the programs written against it,
 # one repository.
 #
-#   crates/sdk/     the contracts: `error` (the one `Error` and its codes, below both SDKs),
-#                   `program` (the program SDK: the one `Program` trait a
-#                   program implements and a view names it by, `ExecCtx`/
-#                   `QueryCtx`, `export!`, refusals; `MockHost` runs a program
-#                   natively), `store` (optional typed tables and paging over
-#                   program's contexts), the view contract (`view-wire`,
-#                   `view`, `design`, `policy-view`, `trust-view`, `proof-view`, `markdown`,
-#                   `json-render`, `json-render-spec`, `fence-view`, `schema-view`), `conformance` (the
-#                   role suite a program proves it fills a role with), `rig` (the fake node a
-#                   view's tests run against), `hostile` (a program that means harm, for the tests of
-#                   what stands in its way, and the list of every road out of a program), `records` (the
-#                   committed records a protocol's or a trait's versions are read from) and `protocol`
-#                   (what crosses a link to a `crosspond/<name>` role: its versions and the `entry!` a
-#                   program takes other networks' ops by)
-#   crates/protocols/ each protocol a `crosspond/<name>` role speaks: its wire op and answer
-#                   and its committed version records (`release-protocol`)
-#   crates/traits/  each trait the programs and views of one network reach a program by, whichever
-#                   one does it: its op, query and reply and their version records (`files-trait`)
-#   crates/roles/   each role of a network as whoever asks it knows it, whichever program fills it: the
-#                   ops, queries and replies it answers, at the tags they have for good, and the helpers
-#                   it is asked by (`push-role`, `scheduler-role`)
-#   crates/system/  the boot set: programs, valset, identity and blobs, one
-#                   crate each in the same shape as the app programs
-#   crates/app/     the app programs (each a library, what others speak to it
-#                   by in its `contract/` crate, its wasm exports in its
-#                   `program/` crate and its describe module in its
-#                   `describe/` crate) and the views (each a cdylib over the
-#                   contract crate of its own program and the traits it asks
-#                   others by); beside email, `cloudflare/`, the mail server its Worker is
-#   crates/halo-extension-*/ an extension each: its `contract`, its program
-#                   (`chain`) and the code its halo placements run (`halo`)
-#   crates/lib/     libraries a program links: model-wire (the harness wire a model is asked by),
-#                   chat-completions (a model adapter for a server that speaks those, less what is its own),
-#                   anthropic-messages, openai-responses and gemini-generate (the words of the other three
-#                   ways a model is asked, for each adapter whose provider takes them),
-#                   path-geometry (combining paths and stroking their edges),
-#                   canvas-files (where a canvas's room lives in files, for
-#                   the canvas view and chat's cards), canvas-document (a canvas read, laid
-#                   out, measured and written, for the view people edit it in and the
-#                   program agents draw on it by), conversation (what the
-#                   screen of a conversation and the views that embed it say to
-#                   each other), link-offers (whether a link's program offers the reader something to
-#                   do there, for the views that then show it in place), switch-card (the card of a
-#                   switch for what two networks do together), both-edits (one text out
-#                   of two people's edits, for the program that keeps it),
-#                   mail (a mail sealed, and one that came read, for
-#                   email's readers' devices and its carrier),
-#                   thing-keys (the keys of a thing that several accounts
-#                   open, and what is encrypted under them),
-#                   file-type (the media type a file goes out with),
-#                   sealed-words (what a person and an agent say to each other, encrypted part by
-#                   part inside a text), turn-words (where words stand in what a
-#                   model is asked and answers), picture-fit (a picture as a model takes and looks at
-#                   it, for harness and for model's halo),
-#                   storage-words (what a program speaks to be a kind of storage)
-#                   and storage-kind (such a program less what is its own)
+# README.md's `## Crates` says what each folder of crates/ holds and where a new crate goes, and
+# tools/check-layout.py holds every crate to it. A crate without a README.md says what it is in the
+# header of its src/lib.rs.
 #
 # A view links its program's contract crate, never its code; a view is a cdylib
 # for wasm32-unknown-unknown on `view`. The host that runs the programs
@@ -69,26 +16,33 @@
 
 [workspace]
 resolver = "2"
+# A crate that a member links is a member with it, so a program's own crate, its contract and its
+# libraries come by its `program` and its `view`.
 members = [
     "crates/sdk/*",
-    "crates/system/*",
-    "crates/system/*/contract",
-    "crates/system/*/program",
-    "crates/system/*/describe",
-    "crates/app/*",
-    "crates/app/*/contract",
-    "crates/app/*/program",
-    "crates/app/*/describe",
-    "crates/app/email/cloudflare",
-    "crates/app/subscriptions-view/line",
-    "crates/protocols/*",
     "crates/roles/*",
-    "crates/lib/*",
     "crates/traits/*",
-    "crates/halo-extension-*/*",
-    "crates/halo-extension-*/chain/program",
-    "crates/halo-extension-*/chain/describe",
+    "crates/protocols/*",
+    "crates/lib/*/*",
+    "crates/testing/checkout",
+    "crates/testing/conformance",
+    "crates/testing/crosspond-rig",
+    "crates/testing/hostile",
+    "crates/testing/rig",
+    "crates/testing/view-unit-tests",
+    "crates/testing/other/*",
+    "crates/founding",
+    "crates/founding/procedure",
+    "crates/founding/program-parts",
+    "crates/*/*/program",
+    "crates/*/*/describe",
     "crates/*/*/warning",
+    "crates/*/*/view",
+    "crates/*/*/*-view",
+    "crates/*/*/adapter/*",
+    "crates/*/*/adapter/*/program",
+    "crates/*/*/adapter/*/describe",
+    "crates/app/email/cloudflare",
 ]
 # Third-party crates taken whole (crates/vendor/<crate>/README.ducktape.md
 # says from where and what differs). Path dependencies, not members: the
@@ -144,7 +98,7 @@ serde_json = "1"
 borsh = { version = "1", default-features = false, features = ["derive", "std", "unstable__schema"] }
 sha2 = "0.10"
 lz4_flex = { version = "0.11", default-features = false, features = ["std", "safe-encode", "safe-decode"] }
-# seal (crates/lib/seal): HPKE base mode and XChaCha20-Poly1305 bodies for sealed rooms,
+# seal (crates/lib/encryption/seal): HPKE base mode and XChaCha20-Poly1305 bodies for sealed rooms,
 # on the RustCrypto releases the lock already holds
 chacha20poly1305 = { version = "0.11", default-features = false, features = ["alloc"] }
 mldsa = { git = "duck://duckpond-725bcad1/forge/core", rev = "4d3f3b1db3596326ff877e33b4e7b7fe7c023b8c", features = ["signer"] }

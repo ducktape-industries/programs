@@ -9,7 +9,7 @@ use program::schema::{Callee, Calls, asking, asks_by_trait_alone, part};
 use crate::{Result, interface, read};
 
 /// A folder that holds the interfaces of one namespace's programs, each by the name of the program's
-/// crate: `chat.schema`, as crates/sdk/founding/interfaces keeps them. Two programs of one name in two
+/// crate: `chat.schema`, as crates/founding/interfaces keeps them. Two programs of one name in two
 /// namespaces are two programs, so a folder says whose it holds. What a role is asked by its own crate is
 /// under that crate's name, with no namespace: `validators-role.schema`.
 #[derive(Clone, Debug, PartialEq, Eq)]

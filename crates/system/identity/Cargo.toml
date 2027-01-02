@@ -38,7 +38,7 @@ halo-role = { path = "../../roles/halo" }
 # what the network's own link says of its validators (`src/line.rs`)
 light = { workspace = true }
 validators-role = { path = "../../roles/validators" }
-mls-groups = { path = "../../lib/mls-groups" }
+mls-groups = { path = "../../lib/encryption/mls-groups" }
 # who the network's operators are
 ownership-role = { path = "../../roles/ownership" }
 abi = { workspace = true }
@@ -54,8 +54,10 @@ store = { path = "../../sdk/store" }
 sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
+# the source of every screen
+checkout = { path = "../../testing/checkout" }
 # what a page that means harm has a person's key sign
-hostile = { path = "../../sdk/hostile" }
+hostile = { path = "../../testing/hostile" }
 # what the role is asked, which the program is held to
 access = { path = "../access" }
 awaits = { path = "../awaits" }
@@ -63,11 +65,11 @@ awaits = { path = "../awaits" }
 programs-role = { path = "../../roles/programs" }
 design = { path = "../../sdk/design" }
 # `answers`: every question of the role is answered; `labels`: link_previews read as a view reads it
-conformance = { path = "../../sdk/conformance" }
+conformance = { path = "../../testing/conformance" }
 # the digest of a set of validators, as the computer that signs it takes it
 light = { workspace = true, features = ["local"] }
 # `mls_groups::testing`: openmls devices that found and commit a device group
-mls-groups = { path = "../../lib/mls-groups", features = ["testing"] }
+mls-groups = { path = "../../lib/encryption/mls-groups", features = ["testing"] }
 # a program's code with the faces it brings in a section, as `program/` builds it
 wasm-encoder = "0.251"
 # a trait the program in a test implements, so that it takes calls by one

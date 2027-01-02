@@ -207,8 +207,8 @@ fn generated() -> String {
 fn the_committed_kit_tokens_are_the_ones_the_ladders_and_palettes_give() {
     let tokens = generated();
     if std::env::var("KIT_TOKENS").as_deref() == Ok("write") {
-        let path =
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../view/web/kit-tokens.css");
+        let here = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let path = here.join("../../sdk/view/web/kit-tokens.css");
         std::fs::write(&path, &tokens).unwrap();
         return;
     }

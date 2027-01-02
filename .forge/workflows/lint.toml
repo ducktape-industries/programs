@@ -11,7 +11,8 @@
 # change opened before it. They hold the license every crate states (tools/check-licenses.py), a name of its own for
 # every binary and example (tools/check-target-names.py), the release's packing script (tools/check-release-pack.py),
 # what tells whether a crate is made of the same in two checkouts (tools/made-of-test.py), that a crate which
-# draws says every word by its name in its pack (tools/check-sentences.py and its own test), that no program, view or
+# draws says every word by its name in its pack (tools/check-sentences.py and its own test), that each crate stands
+# where README.md has one look for it (tools/check-layout.py and its own test), that no program, view or
 # guide writes itself where people get Ducktape (tools/check-publisher.py), that each change programs' guide has a
 # reader apply fits what the ones before it leave (tools/check-guide-diffs.py), that no test names a hosted network's
 # node, since tests found their own local network, and the `Cargo.lock` of the two workspaces beside this one. clippy

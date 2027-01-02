@@ -99,26 +99,24 @@ fn of_the_manifest(
     Ok(linked.keys().map(named).collect())
 }
 
-// What the program in `home` links of some kinds, each one its own contract links among them. That
-// contract is in the program's folder, or beside it where the program is an extension's chain crate.
+// What the program in `home` links of some kinds, each one its own contract links among them.
 fn said(home: &Path, kinds: &[&str]) -> Result<BTreeMap<String, String>, String> {
     let linked = crates(home, kinds)?;
-    for own in [home.join("contract"), home.join("../contract")] {
-        if !own.join("Cargo.toml").is_file() {
-            continue;
-        }
-        let unsaid = crates(&own, kinds)?
-            .into_values()
-            .find(|package| !linked.values().any(|linked| linked == package));
-        if let Some(package) = unsaid {
-            return Err(format!(
-                "{} links {package}, and what it asks there this program calls: link {package} in {} too",
-                own.join("Cargo.toml").display(),
-                home.join("Cargo.toml").display()
-            ));
-        }
+    let own = home.join("contract");
+    if !own.join("Cargo.toml").is_file() {
+        return Ok(linked);
     }
-    Ok(linked)
+    let unsaid = crates(&own, kinds)?
+        .into_values()
+        .find(|package| !linked.values().any(|linked| linked == package));
+    match unsaid {
+        None => Ok(linked),
+        Some(package) => Err(format!(
+            "{} links {package}, and what it asks there this program calls: link {package} in {} too",
+            own.join("Cargo.toml").display(),
+            home.join("Cargo.toml").display()
+        )),
+    }
 }
 
 // The crates of some kinds `home`'s manifest links: the name its code calls each, and its package.
@@ -197,7 +195,7 @@ mod tests {
             who.workspace = true
             store = { workspace = true }
             programs-role = { path = "../../roles/programs" }
-            model-contract = { package = "halo-extension-model-contract", path = "../model/contract" }
+            model-contract = { package = "model-contract", path = "../model/contract" }
             [dev-dependencies]
             files-contract = { path = "../files/contract" }
             [target.'cfg(unix)'.dependencies]
@@ -232,20 +230,18 @@ mod tests {
     #[test]
     fn what_a_programs_own_contract_links_the_program_says_too() {
         let asks = "[dependencies]\nidentity-role = { path = \"../../roles/identity\" }\n";
-        for (program, contract) in [("poll", "poll/contract"), ("poll/chain", "poll/contract")] {
-            let root = tempfile::tempdir().unwrap();
-            let (home, own) = (root.path().join(program), root.path().join(contract));
-            fs::create_dir_all(&home).unwrap();
-            fs::create_dir_all(&own).unwrap();
-            fs::write(own.join("Cargo.toml"), asks).unwrap();
-            let silent = "[dependencies]\npoll-contract = { path = \"contract\" }\n";
-            fs::write(home.join("Cargo.toml"), silent).unwrap();
-            let refused = said(&home, CALLED).unwrap_err();
-            assert!(refused.contains("link identity-role"), "{refused}");
-            let spoken = format!("{silent}who = {{ package = \"identity-role\", path = \"i\" }}\n");
-            fs::write(home.join("Cargo.toml"), spoken).unwrap();
-            let linked: Vec<String> = said(&home, CALLED).unwrap().into_keys().collect();
-            assert_eq!(linked, ["poll-contract", "who"], "{program}");
-        }
+        let root = tempfile::tempdir().unwrap();
+        let home = root.path().join("poll");
+        let own = home.join("contract");
+        fs::create_dir_all(&own).unwrap();
+        fs::write(own.join("Cargo.toml"), asks).unwrap();
+        let silent = "[dependencies]\npoll-contract = { path = \"contract\" }\n";
+        fs::write(home.join("Cargo.toml"), silent).unwrap();
+        let refused = said(&home, CALLED).unwrap_err();
+        assert!(refused.contains("link identity-role"), "{refused}");
+        let spoken = format!("{silent}who = {{ package = \"identity-role\", path = \"i\" }}\n");
+        fs::write(home.join("Cargo.toml"), spoken).unwrap();
+        let linked: Vec<String> = said(&home, CALLED).unwrap().into_keys().collect();
+        assert_eq!(linked, ["poll-contract", "who"]);
     }
 }

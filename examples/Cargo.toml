@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["tally", "tally/contract", "tally/program", "tally/describe", "tally-view"]
+members = ["tally", "tally/contract", "tally/program", "tally/describe", "tally/view"]
 
 [workspace.package]
 edition = "2024"
@@ -19,11 +19,11 @@ messaging-trait = { path = "../crates/traits/messaging" }
 questions-trait = { path = "../crates/traits/questions" }
 resource-trait = { path = "../crates/traits/resource" }
 view = { path = "../crates/sdk/view" }
-question-view = { path = "../crates/sdk/question-view" }
-conversation = { path = "../crates/lib/conversation" }
+question-view = { path = "../crates/lib/screens/question-view" }
+conversation = { path = "../crates/lib/screens/conversation" }
 parts = { path = "../crates/sdk/parts" }
 sentences = { path = "../crates/sdk/sentences" }
-other-messaging = { path = "../crates/lib/other-messaging" }
+other-messaging = { path = "../crates/testing/other/messaging" }
 tally = { path = "tally" }
 tally-contract = { path = "tally/contract" }
 borsh = { version = "1", default-features = false, features = ["derive", "std", "unstable__schema"] }

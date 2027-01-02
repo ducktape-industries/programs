@@ -1,0 +1,78 @@
+[package]
+name = "files-view"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+# A Rust-authored view, exported as a dynamically loaded wasm module by
+# `export_view!`; `unsafe_code` is not forbidden only because the module
+# exports need `#[unsafe(export_name)]`.
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[features]
+# Builds the examples, which a person runs by hand: a test run builds none of them.
+examples = []
+
+[[example]]
+name = "files-live"
+path = "examples/files-live.rs"
+required-features = ["examples"]
+
+[dependencies]
+abi.workspace = true
+view = { path = "../../../sdk/view" }
+serde.workspace = true
+files-contract = { path = "../contract" }
+file-reads = { path = "../../../lib/screens/file-reads" }
+files-trait = { path = "../../../traits/files" }
+# two edits of a file's text put into one
+both-edits = { path = "../../../lib/text/both-edits" }
+programs-role = { path = "../../../roles/programs" }
+ownership-role = { path = "../../../roles/ownership" }
+policy-view = { path = "../../../lib/screens/policy-view" }
+identity-role = { path = "../../../roles/identity" }
+# a row's `duck://` link
+ducklink = { workspace = true }
+# where what was typed stands in a found name
+words = { path = "../../../lib/text/words" }
+# a `.md` file read, drawn and its links followed as forge-view does a repository's
+markdown = { path = "../../../lib/text/markdown", features = ["parse"] }
+# a `.spec.json` file drawn as the screen it describes, and a document's fenced blocks as the
+# pictures they write
+fence-view = { path = "../../../lib/screens/fence-view" }
+# a `.schema` record drawn as its shapes, as forge-view draws one
+schema-view = { path = "../../../lib/screens/schema-view" }
+scene-view = { path = "../../../lib/screens/scene-view" }
+# sealed folders: this device's MLS member; the folder's group, keys, envelopes and index
+# as files-sealed reads them on every device
+mls-view = { path = "../../../lib/encryption/mls-view", features = ["view"] }
+files-sealed = { path = "../sealed", features = ["view", "personal"] }
+seal = { path = "../../../lib/encryption/seal" }
+# the links that open a file to somebody with no account
+shareable-view = { path = "../../../lib/screens/shareable-view" }
+borsh.workspace = true
+futures.workspace = true
+
+[build-dependencies]
+sentences = { path = "../../../sdk/sentences" }
+
+[dev-dependencies]
+access = { path = "../../../system/access" }
+files = { path = ".." }
+ownership = { path = "../../../system/ownership" }
+identity = { path = "../../../system/identity" }
+scheduler = { path = "../../../system/scheduler" }
+# the web page the network names to open its links
+profile-trait = { path = "../../../traits/profile" }
+# `examples/files-live.rs` and the tests: the real `files` program on the fake node
+rig = { path = "../../../testing/rig" }
+# another reader's device in the tests
+mls-member = { path = "../../../lib/encryption/mls-member" }
+
+[package.metadata.ducktape]
+ships = true
+rides = "files"
+host_random = true

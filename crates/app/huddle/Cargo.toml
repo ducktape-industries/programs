@@ -43,4 +43,4 @@ scheduler = { path = "../../system/scheduler" }
 # the program the tests seat at the subscriptions role
 subscriptions = { path = "../subscriptions" }
 # `conformance::labels`: link_previews read as a view reads it
-conformance = { path = "../../sdk/conformance" }
+conformance = { path = "../../testing/conformance" }

@@ -1,0 +1,33 @@
+[package]
+name = "newest-view"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+doctest = false
+test = false
+
+# `testing`: a fake network whose accounts did things, for the tests of the views that link this
+[features]
+testing = ["dep:borsh", "dep:program", "dep:programs-role", "dep:resource-trait"]
+
+[dependencies]
+abi.workspace = true
+view = { path = "../../../sdk/view" }
+subscriptions-trait = { path = "../../../traits/subscriptions" }
+# what was posted, and where it is read
+messaging-trait = { path = "../../../traits/messaging" }
+resource-trait = { path = "../../../traits/resource", optional = true }
+identity-role = { path = "../../../roles/identity" }
+# how a thing's own program says it stands
+store = { path = "../../../sdk/store" }
+ducklink.workspace = true
+futures.workspace = true
+borsh = { workspace = true, optional = true }
+program = { path = "../../../sdk/program", optional = true }
+programs-role = { path = "../../../roles/programs", optional = true }
+
+[build-dependencies]
+sentences = { path = "../../../sdk/sentences" }

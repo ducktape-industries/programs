@@ -182,7 +182,7 @@ without reading any program: a resource registered for everyone and filed nowher
 and one registered for its few members alone, a direct room, is listed for each of them (`personal`) and
 never placed in the shared hierarchy. Its id ends in its crate's name, `crates/app/hierarchy`, as founding
 maps every id to its crate (`ducktape-industries/workspace` is the agent tool-call program's,
-`crates/halo-extension-workspace`). The program names itself by `ctx.env().program`.
+`crates/app/workspace`). The program names itself by `ctx.env().program`.
 
 **Where a resource sits is this program's fact alone, from the moment it is made:** the program that makes it
 keeps no parent of its own. `register_made` registers and files in one act, and where `file` would refuse its

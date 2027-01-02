@@ -1,0 +1,49 @@
+[package]
+name = "release-view"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+abi.workspace = true
+ducklink.workspace = true
+futures.workspace = true
+serde.workspace = true
+# the switch for one network's updates, by the link to it
+crosspond-contract = { path = "../../../system/crosspond/contract" }
+# why no link to a network is up, and another try at one
+crosspond-role = { path = "../../../roles/crosspond" }
+# what a linked network is called here
+crosspond-trait = { path = "../../../traits/crosspond" }
+halo-role = { path = "../../../roles/halo" }
+program = { path = "../../../sdk/program" }
+programs-role = { path = "../../../roles/programs" }
+release-contract = { path = "../contract" }
+# release by whatever name it runs under here
+releaser = { path = "../../../lib/screens/releaser" }
+schedule-view = { path = "../../../lib/screens/schedule-view" }
+setting-view = { path = "../../../lib/screens/setting-view" }
+switch-card = { path = "../../../lib/screens/switch-card" }
+# several changes as the one motion they are voted on
+updating = { path = "../../../lib/screens/updating" }
+validators-role = { path = "../../../roles/validators" }
+view = { path = "../../../sdk/view" }
+vote-view = { path = "../../../lib/screens/vote-view" }
+
+[dev-dependencies]
+# a network of votes
+setting-view = { path = "../../../lib/screens/setting-view", features = ["testing"] }
+# where egress is run from
+software-trait = { path = "../../../traits/software" }
+
+[build-dependencies]
+sentences = { path = "../../../sdk/sentences" }
+
+[package.metadata.ducktape]
+ships = true
+rides = "release"

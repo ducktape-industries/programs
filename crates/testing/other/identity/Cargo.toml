@@ -1,0 +1,21 @@
+[package]
+name = "other-identity"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+abi = { workspace = true }
+borsh = { workspace = true }
+crosspond-trait = { path = "../../../traits/crosspond" }
+ducklink = { workspace = true }
+followed-trait = { path = "../../../traits/followed" }
+identity-role = { path = "../../../roles/identity" }
+ownership-role = { path = "../../../roles/ownership" }
+program = { path = "../../../sdk/program" }
+store = { path = "../../../sdk/store" }
+subscriptions-trait = { path = "../../../traits/subscriptions" }
+
+[dev-dependencies]
+conformance = { path = "../../conformance" }

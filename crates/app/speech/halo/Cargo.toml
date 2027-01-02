@@ -1,0 +1,21 @@
+[package]
+name = "speech-halo"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# The speech extension's placed code: each session ask handed to this node opened, created at the
+# service and answered sealed to the app.
+
+[lib]
+doctest = false
+
+[dependencies]
+abi = { workspace = true }
+borsh = { workspace = true }
+halo-queue = { path = "../../../lib/computers/halo-queue" }
+program = { path = "../../../sdk/program" }
+speech = { path = ".." }
+
+[dev-dependencies]
+serde_json = { workspace = true }

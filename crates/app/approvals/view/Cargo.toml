@@ -1,0 +1,48 @@
+[package]
+name = "approvals-view"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+# A Rust-authored view, exported as a dynamically loaded wasm module by
+# `export_view!`; `unsafe_code` is not forbidden only because the module
+# exports need `#[unsafe(export_name)]`.
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+view = { path = "../../../sdk/view" }
+approvals-contract = { path = "../contract" }
+# the text an op has sent, and its program's words for it
+confirming-trait = { path = "../../../traits/confirming" }
+# the code the kernel refuses an op with that cannot be one step of several
+error = { path = "../../../sdk/error" }
+file-reads = { path = "../../../lib/screens/file-reads" }
+files-trait = { path = "../../../traits/files" }
+identity-role = { path = "../../../roles/identity" }
+# whom a refusal for want of a signature asks for it
+program = { path = "../../../sdk/program" }
+programs-role = { path = "../../../roles/programs" }
+# how many requests one question names
+store = { path = "../../../sdk/store" }
+abi.workspace = true
+ducklink.workspace = true
+futures.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[build-dependencies]
+sentences = { path = "../../../sdk/sentences" }
+
+[dev-dependencies]
+approvals = { path = ".." }
+# the program a test request's op names
+chat = { path = "../../chat" }
+# a vote a test request came from
+valset = { path = "../../../system/valset" }
+
+[package.metadata.ducktape]
+ships = true
+rides = "approvals"

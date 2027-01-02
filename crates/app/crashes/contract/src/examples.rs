@@ -13,7 +13,7 @@ pub fn report() -> Report {
             commit: "9c2e7a1b4d6f8035e1c9a7b5d3f10e2c4a6b8d70".into(),
             code: BlobId::Sha256([0x5e; 32]),
         })),
-        place: Some("crates/app/pages-view/src/table.rs:212".into()),
+        place: Some("crates/app/pages/view/src/table.rs:212".into()),
         trap: "panic".into(),
         stack: vec![
             Open::from(Frame {

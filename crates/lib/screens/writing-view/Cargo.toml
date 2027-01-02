@@ -1,0 +1,25 @@
+[package]
+name = "writing-view"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+doctest = false
+
+[dependencies]
+# where a message's markup lies in its text, as the sent message's parse reads it
+messaging-trait = { path = "../../../traits/messaging" }
+serde.workspace = true
+# cells copied from a sheet
+table-files = { path = "../../text/table-files" }
+view = { path = "../../../sdk/view" }
+
+[build-dependencies]
+sentences = { path = "../../../sdk/sentences" }
+
+[dev-dependencies]
+conversation = { path = "../conversation", features = ["document"] }
+markdown = { path = "../../text/markdown" }
+serde_json.workspace = true

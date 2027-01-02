@@ -1,0 +1,26 @@
+[package]
+name = "sealed-notice"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+doctest = false
+
+# The words of a notice said sealed, opened on the device it came to. An app takes this and reads the
+# notices of every program that seals its words, each form a program gives them being read here.
+[dependencies]
+abi.workspace = true
+conversations-contract = { path = "../../../app/conversations/contract" }
+email-contract = { path = "../../../app/email/contract" }
+encryption-role = { path = "../../../roles/encryption" }
+mail = { path = "../../../app/email/mail", default-features = false }
+mls-check = { path = "../mls-check" }
+mls-keys = { path = "../mls-keys" }
+mls-member = { path = "../mls-member" }
+notifier-trait = { path = "../../../traits/notifier" }
+thing-keys = { path = "../thing-keys" }
+
+[dev-dependencies]
+borsh.workspace = true

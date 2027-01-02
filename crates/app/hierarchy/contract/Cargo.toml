@@ -5,7 +5,6 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-abi = { workspace = true }
 borsh = { workspace = true }
 # what becomes of a thing in a folder that is deleted, and what is sent of it, as the trait says both
 hierarchy-trait = { path = "../../../traits/hierarchy" }

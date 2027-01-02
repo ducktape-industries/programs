@@ -19,7 +19,7 @@ programs-role = { path = "../../roles/programs" }
 # the network's owners write what every task asks of whoever does it
 ownership-role = { path = "../../roles/ownership" }
 # two who write those words at once keep what each changed
-both-edits = { path = "../../lib/both-edits" }
+both-edits = { path = "../../lib/text/both-edits" }
 # what each linked address's own program announces there, and task's own status at its address
 subscriber-trait = { path = "../../traits/subscriber" }
 figures-trait = { path = "../../traits/figures" }
@@ -42,21 +42,21 @@ moves = { path = "../../sdk/moves" }
 sentence = { path = "../../sdk/sentence" }
 store = { path = "../../sdk/store" }
 # how a task's title and NOW and a search's terms are cut into words, as pages' search cuts them
-words = { path = "../../lib/words" }
+words = { path = "../../lib/text/words" }
 
 [build-dependencies]
 sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
 # `conformance::things`: what a list says of it, read as a sidebar reads it
-conformance = { path = "../../sdk/conformance" }
+conformance = { path = "../../testing/conformance" }
 # the programs a room's messages and their links go through, seated beside task on one chain
 access = { path = "../../system/access" }
 chat = { path = "../chat" }
 conversations = { path = "../conversations" }
 scheduler = { path = "../../system/scheduler" }
 # a second program in the messaging role, beside which task does all it does
-other-messaging = { path = "../../lib/other-messaging" }
+other-messaging = { path = "../../testing/other/messaging" }
 programs = { path = "../../system/programs" }
 forge = { path = "../forge" }
 # the program the tests seat at the notifications role, whose ops task's reports decode as

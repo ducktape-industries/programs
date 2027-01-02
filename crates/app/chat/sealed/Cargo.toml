@@ -1,0 +1,23 @@
+[package]
+name = "chat-sealed"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+# chat's sealed rooms with no screen, over conversations-sealed's groups: which rooms seal and who
+# reads them, what a room stands at, its posts opened, and the order a post is sent in, for any
+# client that holds a device's member (chat-view and ducktape-sealed are two).
+[dependencies]
+borsh.workspace = true
+chat-contract = { path = "../contract" }
+conversations-contract = { path = "../../conversations/contract" }
+encryption-role = { path = "../../../roles/encryption" }
+conversations-sealed = { path = "../../conversations/sealed" }
+error = { path = "../../../sdk/error" }
+futures.workspace = true
+identity-contract = { path = "../../../system/identity/contract" }
+identity-role = { path = "../../../roles/identity" }
+mls-keys = { path = "../../../lib/encryption/mls-keys" }
+mls-view = { path = "../../../lib/encryption/mls-view" }
+seal = { path = "../../../lib/encryption/seal" }

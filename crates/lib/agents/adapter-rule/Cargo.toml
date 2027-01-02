@@ -1,0 +1,16 @@
+[package]
+name = "adapter-rule"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# Which program may adapt something for another one of the network, such as an AI provider for model or a
+# coding agent for acp: whose it is, or whose word stands for the very code it runs.
+
+[lib]
+test = false
+
+[dependencies]
+abi = { workspace = true }
+program = { path = "../../../sdk/program" }
+programs-role = { path = "../../../roles/programs" }

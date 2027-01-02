@@ -10,5 +10,5 @@ test = false
 
 [dependencies]
 connect = { path = ".." }
-halo-extension-connect-halo = { path = "../../../halo-extension-connect/halo" }
+connect-halo = { path = "../halo" }
 program = { path = "../../../sdk/program" }

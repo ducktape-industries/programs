@@ -64,21 +64,21 @@ messaging-trait = { path = "../../traits/messaging" }
 resource-trait = { path = "../../traits/resource" }
 subscriptions-trait = { path = "../../traits/subscriptions" }
 # whether a post's `json-render` block reads, by the reading the conversations view draws it with
-json-render-spec = { path = "../../sdk/json-render-spec" }
+json-render-spec = { path = "../../lib/screens/json-render-spec" }
 ducklink = { workspace = true }
 files-trait = { path = "../../traits/files" }
 # whether code an agent sets descends from the code that runs
 forge-trait = { path = "../../traits/forge" }
 # network_query and network_call: JSON to a program's borsh and back
 borsh-json = { workspace = true }
-model-wire = { path = "../../lib/model-wire" }
-heard-text = { path = "../../lib/heard-text" }
-tool-answers = { path = "../../lib/tool-answers" }
+model-wire = { path = "../../lib/agents/model-wire" }
+heard-text = { path = "../../lib/agents/heard-text" }
+tool-answers = { path = "../../lib/agents/tool-answers" }
 # the words of an encrypted conversation, as whoever holds no key to them handles them
-sealed-words = { path = "../../lib/sealed-words" }
-turn-words = { path = "../../lib/turn-words" }
+sealed-words = { path = "../../lib/encryption/sealed-words" }
+turn-words = { path = "../../lib/agents/turn-words" }
 # an image as the model takes it: whole, or a copy scaled to what it looks at
-picture-fit = { path = "../../lib/picture-fit" }
+picture-fit = { path = "../../lib/agents/picture-fit" }
 # a time a run is booked for, as a model writes it
 chrono = { workspace = true }
 serde = { workspace = true }
@@ -89,39 +89,39 @@ toml = { workspace = true }
 # the pictures the tests show
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
 # a second program in the `messaging` role, which knows nothing of the conversations program
-other-messaging = { path = "../../lib/other-messaging" }
+other-messaging = { path = "../../testing/other/messaging" }
 # and one in the `rooms` role, which knows nothing of chat
-other-rooms = { path = "../../lib/other-rooms" }
+other-rooms = { path = "../../testing/other/rooms" }
 # how long a text may be before a tool answers its outline
-text-reads = { path = "../../lib/text-reads" }
+text-reads = { path = "../../lib/agents/text-reads" }
 # a picture's bytes in the body a provider is sent
 base64 = { workspace = true }
 egress = { path = "../egress" }
-compute = { package = "halo-extension-compute-contract", path = "../../halo-extension-compute/contract" }
-workspace = { package = "halo-extension-workspace-contract", path = "../../halo-extension-workspace/contract" }
-model = { path = "../../halo-extension-model/chain" }
+compute = { package = "compute-contract", path = "../compute/contract" }
+workspace = { package = "workspace-contract", path = "../workspace/contract" }
+model = { path = "../model" }
 # the program that does an agent's turns whole, and what the turn it hands a computer is read by
-acp = { path = "../../halo-extension-acp/chain" }
+acp = { path = "../acp" }
 # one that knows a coding agent, whom an agent's settings name in its place
-acp-adapter-claude-code = { path = "../acp-adapter-claude-code" }
+acp-adapter-claude-code = { path = "../acp/adapter/claude-code" }
 # another, whose models are shown films and sounds
-acp-adapter-antigravity = { path = "../acp-adapter-antigravity" }
-halo-queue = { path = "../../lib/halo-queue" }
+acp-adapter-antigravity = { path = "../acp/adapter/antigravity" }
+halo-queue = { path = "../../lib/computers/halo-queue" }
 # the programs that call each provider for model, which it asks what an account may be of
-anthropic-messages = { path = "../../lib/anthropic-messages" }
-gemini-generate = { path = "../../lib/gemini-generate" }
-model-adapter-anthropic = { path = "../model-adapter-anthropic" }
-model-adapter-google = { path = "../model-adapter-google" }
-model-adapter-openai = { path = "../model-adapter-openai" }
+anthropic-messages = { path = "../model/anthropic-messages" }
+gemini-generate = { path = "../model/gemini-generate" }
+model-adapter-anthropic = { path = "../model/adapter/anthropic" }
+model-adapter-google = { path = "../model/adapter/google" }
+model-adapter-openai = { path = "../model/adapter/openai" }
 model-adapter-trait = { path = "../../traits/model-adapter" }
-openai-responses = { path = "../../lib/openai-responses" }
+openai-responses = { path = "../model/openai-responses" }
 ownership = { path = "../../system/ownership" }
 access = { path = "../../system/access" }
 programs = { path = "../../system/programs" }
 activity = { path = "../activity" }
 approvals = { path = "../approvals" }
 # seated at the transcripts role in the tests of a voice an agent hears
-transcripts = { path = "../../halo-extension-transcripts/chain" }
+transcripts = { path = "../transcripts" }
 identity = { path = "../../system/identity" }
 chat = { path = "../chat" }
 # what another network's messenger posts here through crosspond
@@ -141,13 +141,13 @@ attribution = { path = "../attribution" }
 subscriptions = { path = "../subscriptions" }
 blobs = { path = "../../system/blobs" }
 halo = { path = "../../system/halo" }
-workspace-chain = { package = "workspace", path = "../../halo-extension-workspace/chain" }
-compute-chain = { package = "compute", path = "../../halo-extension-compute/chain" }
+workspace-chain = { package = "workspace", path = "../workspace" }
+compute-chain = { package = "compute", path = "../compute" }
 awaits = { path = "../../system/awaits" }
 scheduler = { path = "../../system/scheduler" }
 valset = { path = "../../system/valset" }
 # `conformance::labels`: link_previews read as a view reads it
-conformance = { path = "../../sdk/conformance" }
+conformance = { path = "../../testing/conformance" }
 
 [build-dependencies]
 sentences = { path = "../../sdk/sentences" }

@@ -1,0 +1,30 @@
+[package]
+name = "attribution-view"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+# what rings the account, kept by the program this screen is of
+attribution-contract = { path = "../contract" }
+# why a message rings, in the words of whichever program keeps what is said
+messaging-trait = { path = "../../../traits/messaging" }
+notifier-trait = { path = "../../../traits/notifier" }
+serde.workspace = true
+futures.workspace = true
+view = { path = "../../../sdk/view" }
+
+[build-dependencies]
+sentences = { path = "../../../sdk/sentences" }
+
+[package.metadata.ducktape]
+ships = true
+rides = "attribution"
+
+[dev-dependencies]
+store = { path = "../../../sdk/store" }

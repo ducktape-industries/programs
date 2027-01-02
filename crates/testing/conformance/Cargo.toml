@@ -1,0 +1,68 @@
+[package]
+name = "conformance"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# The role conformance suite: drives a program's native `program::Program` over
+# `MockHost` with the role's own bytes. Native only (MockHost is), so a
+# program takes it as a dev-dependency.
+autotests = false
+
+[lib]
+test = false
+
+[[test]]
+name = "conformance-tests"
+path = "tests/main.rs"
+
+[dependencies]
+scheduler-role = { path = "../../roles/scheduler" }
+awaits-role = { path = "../../roles/awaits" }
+programs-role = { path = "../../roles/programs" }
+validators-role = { path = "../../roles/validators" }
+subscriptions-trait = { path = "../../traits/subscriptions" }
+blobs-role = { path = "../../roles/blobs" }
+crosspond-role = { path = "../../roles/crosspond" }
+halo-role = { path = "../../roles/halo" }
+# what the programs that stand in for a role's neighbours answer or are told by a trait
+crosspond-trait = { path = "../../traits/crosspond" }
+followed-trait = { path = "../../traits/followed" }
+placed-trait = { path = "../../traits/placed" }
+identity-role = { path = "../../roles/identity" }
+ownership-role = { path = "../../roles/ownership" }
+access-role = { path = "../../roles/access" }
+sessions-trait = { path = "../../traits/sessions" }
+resource-trait = { path = "../../traits/resource" }
+abi = { workspace = true }
+blob = { workspace = true }
+borsh = { workspace = true }
+program = { path = "../../sdk/program" }
+# `labels`, `things`: a reader's questions of a program's links, encoded and read by the program's schema
+borsh-json = { workspace = true }
+serde_json = { workspace = true }
+store = { path = "../../sdk/store", features = ["json"] }
+
+# The suite proven on the reference programs (tests/).
+[dev-dependencies]
+# the source of every view
+checkout = { path = "../checkout" }
+egress-contract = { path = "../../app/egress/contract" }
+encryption = { path = "../../app/encryption" }
+encryption-role = { path = "../../roles/encryption" }
+mls = { path = "../../app/mls" }
+mls-role = { path = "../../roles/mls" }
+access = { path = "../../system/access" }
+awaits = { path = "../../system/awaits" }
+blobs = { path = "../../system/blobs" }
+crosspond = { path = "../../system/crosspond" }
+crosspond-rig = { path = "../crosspond-rig" }
+halo = { path = "../../system/halo" }
+identity = { path = "../../system/identity" }
+# the id a founding gives a network
+light = { workspace = true, features = ["local"] }
+ownership = { path = "../../system/ownership" }
+valset = { path = "../../system/valset" }
+programs = { path = "../../system/programs" }
+scheduler = { path = "../../system/scheduler" }
+sessions = { path = "../../app/sessions" }

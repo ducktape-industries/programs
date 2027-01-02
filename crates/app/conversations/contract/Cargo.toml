@@ -10,11 +10,10 @@ document = ["conversation/document"]
 [dependencies]
 abi = { workspace = true }
 borsh = { workspace = true }
-ducklink = { workspace = true }
 program = { path = "../../../sdk/program", features = ["serde"] }
 serde = { workspace = true }
 store = { path = "../../../sdk/store" }
-conversation = { path = "../../../lib/conversation" }
+conversation = { path = "../../../lib/screens/conversation" }
 crosspond-trait = { path = "../../../traits/crosspond" }
 identity-role = { path = "../../../roles/identity" }
 design = { path = "../../../sdk/design" }
@@ -23,11 +22,11 @@ messaging-trait = { path = "../../../traits/messaging" }
 # what stands of a message in an encrypted conversation
 sealed-posts-trait = { path = "../../../traits/sealed-posts" }
 resource-trait = { path = "../../../traits/resource" }
-mls-groups = { path = "../../../lib/mls-groups" }
+mls-groups = { path = "../../../lib/encryption/mls-groups" }
 sha2.workspace = true
 # `Said`, what became of a voice's words, as `Voices` answers it
 transcripts-trait = { path = "../../../traits/transcripts" }
-words = { path = "../../../lib/words" }
+words = { path = "../../../lib/text/words" }
 
 [dev-dependencies]
 describe = { path = "../../../sdk/describe" }

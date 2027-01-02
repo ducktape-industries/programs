@@ -31,7 +31,7 @@ subscriber-trait = { path = "../../../traits/subscriber" }
 ducklink = { workspace = true }
 # how far what an agent looks up in an encrypted conversation has come
 sealed-asks-trait = { path = "../../../traits/sealed-asks" }
-model-wire = { path = "../../../lib/model-wire" }
+model-wire = { path = "../../../lib/agents/model-wire" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 toml = { workspace = true }

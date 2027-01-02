@@ -1,0 +1,15 @@
+[package]
+name = "storage-bucket-contract"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# What the storage-bucket program speaks: `storage-words`, as every kind of storage does, under its own
+# id, and the settings its form names.
+
+[lib]
+test = false
+
+[dependencies]
+program = { path = "../../../sdk/program" }
+storage-words = { path = "../../../lib/computers/storage-words" }

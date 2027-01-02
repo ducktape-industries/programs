@@ -11,7 +11,7 @@
 # program/ crate, or the view's own.
 # `--alone` packs a view with no program behind it: its gated code, stamped as a program's is.
 # A packed view says whom it asks, each by the interface it was built against. Those of this repository's
-# programs are in crates/sdk/founding/interfaces; `--interfaces` names the folder with those of another
+# programs are in crates/founding/interfaces; `--interfaces` names the folder with those of another
 # namespace's programs that the view asks (`=FOLDER` for programs with no namespace), each as <its
 # crate>.schema: the `schema` part that program's own crate writes, or its packed code.
 # `--fast` builds as the Makefile's `WASM_PROFILE=fast` does, no fat LTO and no wasm-opt, for a check of
@@ -135,7 +135,7 @@ pack() {
         fi
     fi
     echo "source: $source"
-    ours=$sdk/crates/sdk/founding/interfaces
+    ours=$sdk/crates/founding/interfaces
     set -- --interfaces "=$ours" --interfaces "ducktape-industries=$ours" "$@"
     while IFS= read -r given; do
         [ -z "$given" ] || set -- --interfaces "$given" "$@"

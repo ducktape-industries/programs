@@ -1,0 +1,20 @@
+[package]
+name = "other-crosspond"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+abi = { workspace = true }
+awaits-role = { path = "../../../roles/awaits" }
+borsh = { workspace = true }
+crosspond-role = { path = "../../../roles/crosspond" }
+crosspond-trait = { path = "../../../traits/crosspond" }
+program = { path = "../../../sdk/program" }
+store = { path = "../../../sdk/store" }
+
+[dev-dependencies]
+awaits = { path = "../../../system/awaits" }
+conformance = { path = "../../conformance" }
+scheduler = { path = "../../../system/scheduler" }

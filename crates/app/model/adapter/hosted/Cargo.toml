@@ -1,0 +1,26 @@
+[package]
+name = "model-adapter-hosted"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+test = false
+
+[dependencies]
+abi = { workspace = true }
+# the words of each service: its models are asked in the ones they answer in
+anthropic-messages = { path = "../../anthropic-messages" }
+chat-completions = { path = "../../chat-completions" }
+gemini-generate = { path = "../../gemini-generate" }
+openai-responses = { path = "../../openai-responses" }
+describe = { path = "../../../../sdk/describe" }
+model-adapter-hosted-contract = { path = "contract" }
+model-adapter-trait = { path = "../../../../traits/model-adapter" }
+model-wire = { path = "../../../../lib/agents/model-wire" }
+program = { path = "../../../../sdk/program" }
+sentence = { path = "../../../../sdk/sentence" }
+serde_json = { workspace = true }
+
+[build-dependencies]
+sentences = { path = "../../../../sdk/sentences" }

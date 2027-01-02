@@ -774,7 +774,7 @@ A candidate with no stamp, live provenance that can't be read, or a candidate co
 This applies to ScheduleOver, ScheduleAfter, ScheduleOverIn, ScheduleTold and each change of ScheduleTogether through network_call and schedule_run, including a fresh check when a booked call executes.
 The programs expected-code check still owns scheduling races; this guard changes neither the programs role nor valset, and a vote cast outside harness is checked by the node's `ducktape vote`.
 
-Three views ride harness, and it ships the one its `Cargo.toml` names (`[package.metadata.ducktape] view`); how another is packed from the same commit is in `crates/app/harness-view/README.md`.
+Three views ride harness, and it ships the one its `Cargo.toml` names (`[package.metadata.ducktape] view`); how another is packed from the same commit is in `crates/app/harness/view/README.md`.
 
 An agent's op reaches its target carried (`carry_raw_as`): the target sees the agent as its sender and no program as its origin, so it judges the op as the agent's own and lends it none of harness's program identity (watchers, scheduled entries, tickets, registrations, namespaces). A request for a whole answer, such as an egress request or a workspace call, goes as harness's own call for the agent, since harness hands the answer back as the call's result. `let_go::named` alone decides which, for a tool call, a tool file's step, a command's op and a booked run alike. So no op an agent writes streams back to harness: one that asks for events is refused by the program it goes to, which sees no program to hand them to. What goes in that name harness only sends on (the `pending` trait's `SentOn`), so the program it goes to leaves out whatever else the op would have it send or ask of harness beside the answer. One op alone says something of harness's: a tool call to the program in the role `workspace`, which puts harness's way to act as the agent in place of any the op names (the `workspace` trait's `Acting`) and takes it as harness's own words (`Named`). A program built before `SentOn` refuses such an op, so an update of harness goes in after the newer code of those that answer one so (`Program::LANDS_AFTER`).
 
@@ -953,7 +953,7 @@ segment; a path that holds no file refuses the post.
 
 `post` refuses a message whose `json-render` block does not read. A fenced block whose language is
 `json-render` (`json_render_spec::is_fence`) holds a screen as json-render JSON, which every view that
-draws fenced blocks (`crates/sdk/fence-view`) draws in its place, as it draws a `mermaid` block's
+draws fenced blocks (`crates/lib/screens/fence-view`) draws in its place, as it draws a `mermaid` block's
 diagram. Harness reads each such block with `json_render_spec::check`, the reading and the catalog
 the view draws by, and a block that does not read whole, or names what the catalog
 lacks, refuses the post, naming each issue. A block that asks (`queries`) is judged by the schema of
@@ -1344,7 +1344,7 @@ the file is read from its own chunks (`files_trait::bytes`), since each byte fil
 and picture-fit reads a JPEG at the size of its copy: a photograph of 12 or 48 megapixels fits one read with room to
 spare, where decoding it whole would take several times what one may burn. A PNG tells each pixel by those before it,
 so every one is worked out, and the file decides how many fit: the whole screen of a phone or of a Mac does, one of 5K
-too (`crates/lib/picture-fit/tests/main.rs` reads them within those limits), and a photograph of many megapixels kept
+too (`crates/lib/agents/picture-fit/tests/main.rs` reads them within those limits), and a photograph of many megapixels kept
 as a PNG may not. Where files let a chunk go since, nothing is kept: what was settled from its sides is read, and what
 was read is read again for the next request.
 A PDF, a film or a sound is no picture made for a model but the file itself. The same read tells it by its first bytes

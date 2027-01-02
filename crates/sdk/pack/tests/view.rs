@@ -204,7 +204,7 @@ fn names(whole: &BorshSchemaContainer, of: &str) -> Vec<String> {
 
 #[test]
 fn a_program_meets_whatever_part_of_its_own_interface_is_asked_of_it() {
-    let kept = Path::new(env!("CARGO_MANIFEST_DIR")).join("../founding/interfaces");
+    let kept = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../founding/interfaces");
     for record in fs::read_dir(kept).unwrap() {
         let record = record.unwrap().path();
         let whole = pack::interface(&fs::read(&record).unwrap()).unwrap().schema;

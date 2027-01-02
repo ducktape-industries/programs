@@ -8,10 +8,10 @@
 # address is read by anyone from its public copy (programs, "Get the source"), so both may stand.
 import re
 import sys
-from pathlib import Path
 from urllib.parse import quote, unquote
 
-ROOT = Path(__file__).resolve().parent.parent
+from crates_here import ROOT, crates
+
 SAID = re.compile(r'(?:\btool_about\(\s*|\bdescription\s*=\s*|\bDESCRIPTION: &\'static str\s*=\s*)"((?:\\.|[^"\\])*)"', re.S)
 LISTED = re.compile(r'"[A-Z]\w*",\s*"((?:\\.|[^"\\])*)"', re.S)
 INSIDE = re.compile(r"^# Inside\b", re.M)
@@ -26,11 +26,11 @@ LINK = re.compile(r"duck://[^\s`\"'()|,;]+")
 NAMED = re.compile(r"(?<![#\n])(?<!^)#{2,3} (?=[A-Z0-9])")
 SDK = "duck://duckpond-725bcad1/forge/"
 HEADING = re.compile(r"^#{2,3} (.+?)\s*$", re.M)
-SCREENS = {"blobs": "storage", "halo": "node", "identity": "members", "valset": "network", "updates": "software"}
 
 
 def main():
     guides = {folder: folder / "README.md" for folder in sorted(where.parent for where in ROOT.glob("crates/**/describe") if (where / "Cargo.toml").is_file()) if "sdk" not in folder.parts}
+    ridden = {crate.rides for crate in crates()}
     wrong, headings = [], set()
     for folder, guide in guides.items():
         if not guide.is_file():
@@ -50,7 +50,7 @@ def main():
                 rest = " ".join(text[named.end() : named.end() + 200].split())
                 if not any(rest.startswith(heading) for heading in headings):
                     wrong.append(f"{path.relative_to(ROOT)}:{line + text.count(chr(10), 0, named.start())}: no guide has the heading {rest[:60]!r}")
-        if guide.is_file() and has_a_screen(folder) and "\n## Links\n" not in guide.read_text():
+        if guide.is_file() and folder.name in ridden and "\n## Links\n" not in guide.read_text():
             wrong.append(f"{guide.relative_to(ROOT)}: no `## Links`, though a view shows this program")
     print("\n".join(wrong) or f"check-words: what {len(guides)} programs tell an agent holds on any network")
     return bool(wrong)
@@ -68,19 +68,13 @@ def told(folder, guide):
         text = guide.read_text()
         inside = INSIDE.search(text)
         yield guide, 1, text[: inside.start()] if inside else text
-    chain = folder.name == "chain"
-    for source in sorted({*folder.rglob("*.rs"), *((folder.parent / "contract").rglob("*.rs") if chain else ())}):
+    for source in sorted(source for part in ("src", "contract", "program", "describe", "warning") for source in (folder / part).rglob("*.rs")):
         if "tests" in source.parts or source.name.startswith("tests"):
             continue
         text = source.read_text()
         # a tools.rs lists them as calls: op("Open", "Start a link ...", ...)
         for said in (*SAID.finditer(text), *(LISTED.finditer(text) if source.name == "tools.rs" else ())):
             yield source, text.count("\n", 0, said.start(1)) + 1, said[1].replace("\\n", " ").replace('\\"', '"')
-
-
-def has_a_screen(folder):
-    name = folder.parent.name.removeprefix("halo-extension-") if folder.name == "chain" else folder.name
-    return (ROOT / f"crates/app/{SCREENS.get(name, name)}-view").is_dir()
 
 
 if __name__ == "__main__":

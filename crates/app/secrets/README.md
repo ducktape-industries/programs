@@ -170,8 +170,8 @@ reader has. The devices of an account and the key they share are identity's (Dev
 blob, and what opens one is never on the network. Sealing a value takes nothing but the network's answers. Opening one
 takes a device of the reader's account.
 
-Two clients are here, and neither needs the other: `crates/app/secrets-view` and `ducktape-sealed secret`
-(`crates/sdk/ducktape-sealed`), over one library, `crates/sdk/secrets-sealed`.
+Two clients are here, and neither needs the other: `crates/app/secrets/view` and `ducktape-sealed secret`
+(`crates/lib/encryption/ducktape-sealed`), over one library, `crates/app/secrets/sealed`.
 
 ## A client of your own
 
@@ -253,7 +253,7 @@ secrets checks that signature, and that `account_key` is the live one, and whoev
 key of an account, and no computer that acts for it, puts a key of its own there.
 
 **A copy** is HPKE (RFC 9180) in base mode over X-Wing, HKDF-SHA256 and ChaCha20-Poly1305: KEM 0x647a, KDF 0x0001, AEAD 0x0003, with no
-associated data (`crates/lib/secret-copy`).
+associated data (`crates/app/secrets/secret-copy`).
 
 - The plaintext is `bytes value`, then zeros until its length is a multiple of 256, so a copy says little of how long a
   password is. Whoever opens one refuses it where anything but zeros follows the value.

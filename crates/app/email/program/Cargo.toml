@@ -12,4 +12,4 @@ test = false
 [dependencies]
 program = { path = "../../../sdk/program" }
 email = { path = ".." }
-halo-extension-email-halo = { path = "../../../halo-extension-email/halo" }
+email-halo = { path = "../halo" }

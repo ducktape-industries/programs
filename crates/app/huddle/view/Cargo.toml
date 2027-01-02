@@ -1,0 +1,63 @@
+[package]
+name = "huddle-view"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+# The `huddle` program's view. Exported as a dynamically loaded wasm module
+# by `export_view!`; the rlib is what its native tests link.
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[features]
+# Builds the examples, which a person runs by hand: a test run builds none of them.
+examples = []
+
+[[example]]
+name = "frames"
+path = "examples/frames.rs"
+required-features = ["examples"]
+
+[[example]]
+name = "huddle-live"
+path = "examples/huddle-live.rs"
+required-features = ["examples"]
+
+[dependencies]
+view = { path = "../../../sdk/view" }
+# `relative` for the view's line height, which the SDK does not re-export
+gpui.workspace = true
+serde.workspace = true
+# whose rooms a call's place names, and the one two people have to themselves
+rooms-trait = { path = "../../../traits/rooms" }
+# the post a call begins with in its room
+messaging-trait = { path = "../../../traits/messaging" }
+# the program a huddle lends its room to, the place it lends it at, and the words its voices carry
+huddle-contract = { path = "../contract" }
+voice-agents-trait = { path = "../../../traits/voice-agents" }
+# `Reads`: which tables a query reads, asked of each block's change
+program = { path = "../../../sdk/program" }
+store = { path = "../../../sdk/store" }
+identity-role = { path = "../../../roles/identity" }
+# a ring's link (`duck://<chain>/huddle/call/<id>`)
+ducklink = { workspace = true }
+
+[build-dependencies]
+sentences = { path = "../../../sdk/sentences" }
+
+[dev-dependencies]
+huddle = { path = ".." }
+resource-trait = { path = "../../../traits/resource" }
+# the run-outs huddle books, read off the mock chain's emissions and run in their block
+abi.workspace = true
+scheduler-role = { path = "../../../roles/scheduler" }
+# `examples/huddle-live.rs`: the view in the real app over the fake node
+rig = { path = "../../../testing/rig" }
+# a voice's transcript fragments as its words track carries them
+borsh.workspace = true
+
+[package.metadata.ducktape]
+ships = true
+rides = "huddle"

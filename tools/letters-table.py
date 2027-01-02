@@ -2,8 +2,8 @@
 """Writes which letters past ASCII each face has that the app sets a canvas's words in, how wide, and which
 pairs of them are moved closer.
 
-    tools/letters-table.py <app>/assets/fonts crates/app/canvas-view/src/drawing/fonts/InstrumentSans.ttf \\
-        crates/lib/canvas-document/src
+    tools/letters-table.py <app>/assets/fonts crates/app/canvas/view/src/drawing/fonts/InstrumentSans.ttf \\
+        crates/app/canvas/document/src
 
 Needs fontTools. Run it again when the app carries another cut of a face, or takes another one where
 a face lacks a letter (`fonts.rs` of its host).

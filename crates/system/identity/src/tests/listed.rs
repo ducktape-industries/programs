@@ -85,25 +85,18 @@ fn sources(dir: &Path, found: &mut Vec<PathBuf>) {
 }
 
 fn views() -> Vec<(String, String)> {
-    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut files = Vec::new();
-    for group in ["app", "sdk"] {
-        let members = std::fs::read_dir(crates.join(group)).expect("the crates of a group");
-        for member in members.flatten() {
-            let name = member.file_name();
-            let is_view = (name == "view") | name.to_string_lossy().ends_with("-view");
-            if is_view {
-                sources(&member.path().join("src"), &mut files);
-            }
-        }
+    for view in checkout::crates().iter().filter(|it| it.is_view()) {
+        sources(&view.folder.join("src"), &mut files);
     }
+    let root = checkout::root();
     let read = |file: PathBuf| {
         let source = std::fs::read_to_string(&file).expect("a source reads");
         let code = source.lines();
         let code: Vec<&str> = code
             .filter(|line| !line.trim_start().starts_with("//"))
             .collect();
-        let at = file.strip_prefix(&crates).unwrap_or(&file);
+        let at = file.strip_prefix(&root).unwrap_or(&file);
         (at.to_string_lossy().into_owned(), code.join("\n"))
     };
     files.into_iter().map(read).collect()

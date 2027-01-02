@@ -47,4 +47,4 @@ awaits = { path = "../../system/awaits" }
 # the figures as they are read, of a program that knows nothing of them
 metrics = { path = "../metrics" }
 # whoever keeps the conversations, with each post as it came
-other-messaging = { path = "../../lib/other-messaging" }
+other-messaging = { path = "../../testing/other/messaging" }

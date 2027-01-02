@@ -17,7 +17,7 @@ validators-role = { path = "../../roles/validators" }
 # the apps offered, found by the words of the catalog build.rs reads
 store = { path = "../../sdk/store" }
 software-trait = { path = "../../traits/software" }
-words = { path = "../../lib/words" }
+words = { path = "../../lib/text/words" }
 ducklink = { workspace = true }
 
 [build-dependencies]

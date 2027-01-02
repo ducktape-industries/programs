@@ -1,0 +1,76 @@
+[package]
+name = "harness-view"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+doctest = false
+
+[dependencies]
+subscriptions-trait = { path = "../../../traits/subscriptions" }
+chrono.workspace = true
+futures.workspace = true
+view = { path = "../../../sdk/view" }
+# what an agent at work is doing in words, and what a wait holds a thing until
+working-view = { path = "../../../lib/screens/working-view" }
+# how much of each limit is used, in words and meters
+limits-view = { path = "../../../lib/screens/limits-view" }
+# how a program says its own things stand
+store = { path = "../../../sdk/store" }
+harness-contract = { path = "../contract" }
+harness-provider-trait = { path = "../../../traits/harness-provider" }
+abi.workspace = true
+identity-role = { path = "../../../roles/identity" }
+programs-contract = { path = "../../../system/programs/contract" }
+# how work an agent started ended
+awaits-role = { path = "../../../roles/awaits" }
+files-trait = { path = "../../../traits/files" }
+file-reads = { path = "../../../lib/screens/file-reads" }
+# two edits of a prompt put into one
+both-edits = { path = "../../../lib/text/both-edits" }
+ownership-role = { path = "../../../roles/ownership" }
+policy-view = { path = "../../../lib/screens/policy-view" }
+program = { path = "../../../sdk/program" }
+resource-trait = { path = "../../../traits/resource" }
+rooms-trait = { path = "../../../traits/rooms" }
+agents-trait = { path = "../../../traits/agents" }
+# what waits on the reader, by whichever program keeps such a list
+notifications-trait = { path = "../../../traits/notifications" }
+notifier-trait = { path = "../../../traits/notifier" }
+# what was said, and how it is drawn
+messaging-trait = { path = "../../../traits/messaging" }
+conversation = { path = "../../../lib/screens/conversation", features = ["document"] }
+# an answer drawn as it was written, and the pictures its fenced blocks draw as
+markdown = { path = "../../../lib/text/markdown" }
+fence-view = { path = "../../../lib/screens/fence-view" }
+# the first team: its files and its one bulk, as the founding sends them
+starting-team = { path = "../../../founding/starting-team" }
+# a provider's models in the order a person picks from
+model-wire = { path = "../../../lib/agents/model-wire" }
+# mints the `duck://<chain>/<program>/<place>` link "Open in chat" opens
+ducklink = { workspace = true }
+serde.workspace = true
+# a tool call's input is JSON: the file a files_write names
+serde_json.workspace = true
+
+[build-dependencies]
+sentences = { path = "../../../sdk/sentences" }
+
+[dev-dependencies]
+harness = { path = ".." }
+# what the starting team asks of each
+halo-contract = { path = "../../../system/halo/contract" }
+identity-contract = { path = "../../../system/identity/contract" }
+ownership-contract = { path = "../../../system/ownership/contract" }
+access-role = { path = "../../../roles/access" }
+programs-role = { path = "../../../roles/programs" }
+# the rooms the first team is set up in, which starting-team opens there
+chat-contract = { path = "../../chat/contract" }
+# and the files it works from, which starting-team writes in the same bulk
+files-contract = { path = "../../files/contract" }
+# the fake network's forge, whose own labels a wait on a change reads as
+forge = { path = "../../forge" }
+# and its task, which says how far along the work of one is
+task = { path = "../../task" }

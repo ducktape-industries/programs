@@ -1,0 +1,24 @@
+[package]
+name = "trust-view"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+doctest = false
+
+# Reporting, blocking and suspending someone, alike in every view that offers them.
+[dependencies]
+abi.workspace = true
+identity-role = { path = "../../../roles/identity" }
+resource-trait = { path = "../../../traits/resource" }
+serde.workspace = true
+view = { path = "../../../sdk/view" }
+
+[build-dependencies]
+sentences = { path = "../../../sdk/sentences" }
+
+[dev-dependencies]
+# a program that takes reports
+conversations-contract = { path = "../../../app/conversations/contract" }

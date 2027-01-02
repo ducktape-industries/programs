@@ -648,28 +648,8 @@ pub fn read_manifest_noting(bytes: &[u8]) -> Option<(Manifest, Vec<String>)> {
 }
 
 #[cfg(feature = "manifest")]
-pub fn read_sizes_root(bytes: &[u8]) -> Option<u32> {
-    manifest_section_text(bytes).and_then(sizes_root)
-}
-
-#[cfg(feature = "manifest")]
 pub fn read_group(bytes: &[u8]) -> Option<String> {
     manifest_section_text(bytes).and_then(group)
-}
-
-#[cfg(feature = "manifest")]
-pub fn read_opens(bytes: &[u8]) -> Vec<String> {
-    manifest_section_text(bytes).map(opens).unwrap_or_default()
-}
-
-#[cfg(feature = "manifest")]
-pub fn read_height(bytes: &[u8]) -> Option<u32> {
-    manifest_section_text(bytes).and_then(height)
-}
-
-#[cfg(feature = "manifest")]
-pub fn read_order(bytes: &[u8]) -> Option<u32> {
-    manifest_section_text(bytes).and_then(order)
 }
 
 #[cfg(feature = "manifest")]
@@ -683,39 +663,8 @@ pub fn read_answers_manifest(bytes: &[u8]) -> Option<Manifest> {
 }
 
 #[cfg(feature = "manifest")]
-pub fn read_creates(bytes: &[u8]) -> Vec<String> {
-    manifest_section_text(bytes)
-        .map(creates)
-        .unwrap_or_default()
-}
-
-#[cfg(feature = "manifest")]
-pub fn read_takes(bytes: &[u8]) -> Vec<String> {
-    manifest_section_text(bytes).map(takes).unwrap_or_default()
-}
-
-#[cfg(feature = "manifest")]
-pub fn read_doorless(bytes: &[u8]) -> bool {
-    manifest_section_text(bytes).is_some_and(doorless)
-}
-
-#[cfg(feature = "manifest")]
 pub fn read_places(bytes: &[u8]) -> Vec<Place> {
     manifest_section_text(bytes).map(places).unwrap_or_default()
-}
-
-#[cfg(feature = "manifest")]
-pub fn read_shortcuts(bytes: &[u8]) -> Vec<Declared> {
-    manifest_section_text(bytes)
-        .map(shortcuts)
-        .unwrap_or_default()
-}
-
-#[cfg(feature = "manifest")]
-pub fn read_shared_lanes(bytes: &[u8]) -> Vec<String> {
-    manifest_section_text(bytes)
-        .map(shared_lanes)
-        .unwrap_or_default()
 }
 
 #[cfg(feature = "manifest")]

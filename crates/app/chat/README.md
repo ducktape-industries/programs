@@ -408,7 +408,7 @@ alike. The room's kept count goes with it, so the next asker counts the seats th
 
 ### The room newcomers are seated in
 
-The founding names its first room (`crates/sdk/founding/onboarding.toml`); a network founded before that
+The founding names its first room (`crates/founding/onboarding.toml`); a network founded before that
 names none until someone does. Chat hears of each account from the program that makes it
 (`src/newcomers.rs`): while a room is named it is subscribed at identity's address, the subscriptions role
 hands it each activity there (`Announced`), and identity's `user-created` seats that account as its own `Join`
@@ -482,7 +482,7 @@ room lands stands. When a room was last spoken in is known to whoever keeps the 
 
 ## A room's texts
 
-`SetChannelMetaOver` puts what two wrote into one text with `crates/lib/both-edits`: what only one of them
+`SetChannelMetaOver` puts what two wrote into one text with `crates/lib/text/both-edits`: what only one of them
 changed is as they left it, and where both changed the same words both stand, the earlier first. A text
 cleared beside an edit keeps what the edit put in, and one that ends blank leaves no key. `listed` is the one
 key chat gives a meaning of its own (`chat::LISTED`, `chat::INVOLVED`); the others are conventions its readers

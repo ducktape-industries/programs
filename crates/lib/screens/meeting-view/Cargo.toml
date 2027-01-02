@@ -1,0 +1,19 @@
+[package]
+name = "meeting-view"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+doctest = false
+
+[dependencies]
+# where an invite says a computer is
+ducklink.workspace = true
+# the servers this network names
+halo-role = { path = "../../../roles/halo" }
+view = { path = "../../../sdk/view" }
+
+[build-dependencies]
+sentences = { path = "../../../sdk/sentences" }

@@ -1,0 +1,25 @@
+[package]
+name = "mls-keys"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+# A device's MLS member behind one interface, whoever holds it: kept by the one who asks it, or by
+# a host asked over the wire (an app holding one member per program for every view that may use it).
+# What an account's recovery words open stands here too (`recovery`), and what tells the network they are
+# for from another (`computers`), read by the views that keep a group and by the app that takes the words.
+# `view` makes a view's host the store a member is kept in.
+[features]
+view = ["dep:view"]
+
+[dependencies]
+view = { path = "../../../sdk/view", optional = true }
+abi.workspace = true
+borsh.workspace = true
+ducklink = { workspace = true }
+error = { path = "../../../sdk/error" }
+futures.workspace = true
+identity-contract = { path = "../../../system/identity/contract" }
+mls-member = { path = "../mls-member" }
+seal = { path = "../seal" }

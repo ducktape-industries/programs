@@ -1,0 +1,21 @@
+[package]
+name = "conversation"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+document = ["dep:prose"]
+
+[dependencies]
+abi = { workspace = true }
+borsh = { workspace = true }
+design = { path = "../../../sdk/design" }
+messaging-trait = { path = "../../../traits/messaging" }
+# the document a view draws a message as (`document`)
+prose = { path = "../../text/prose", optional = true }
+serde = { workspace = true }
+sha2.workspace = true
+
+[dev-dependencies]
+identity-role = { path = "../../../roles/identity" }

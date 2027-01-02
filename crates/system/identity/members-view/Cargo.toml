@@ -1,0 +1,67 @@
+[package]
+name = "members-view"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+# A Rust-authored view, exported as a dynamically loaded wasm module by
+# `export_view!`; `unsafe_code` is not forbidden only because the module
+# exports need `#[unsafe(export_name)]`.
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[features]
+# Builds the examples, which a person runs by hand: a test run builds none of them.
+examples = []
+
+[[example]]
+name = "members-live"
+path = "examples/members-live.rs"
+required-features = ["examples"]
+
+[dependencies]
+program = { path = "../../../sdk/program" }
+view = { path = "../../../sdk/view" }
+identity-contract = { path = "../contract" }
+# what an account did lately
+activity-trait = { path = "../../../traits/activity" }
+validators-role = { path = "../../../roles/validators" }
+# the policies an account owns
+ownership-role = { path = "../../../roles/ownership" }
+identity-role = { path = "../../../roles/identity" }
+# whether an invite leads a device here
+meeting-view = { path = "../../../lib/screens/meeting-view" }
+# where the network names its servers
+halo-role = { path = "../../../roles/halo" }
+# a policy in words, and where it is shown
+policy-view = { path = "../../../lib/screens/policy-view" }
+serde.workspace = true
+store = { path = "../../../sdk/store" }
+futures.workspace = true
+# an account is reported to whoever keeps what is said
+messaging-trait = { path = "../../../traits/messaging" }
+# the direct room Open DM opens
+rooms-trait = { path = "../../../traits/rooms" }
+# the dialogs that report, block and suspend an account
+trust-view = { path = "../../../lib/screens/trust-view" }
+ducklink = { workspace = true }
+abi.workspace = true
+
+[build-dependencies]
+sentences = { path = "../../../sdk/sentences" }
+
+[dev-dependencies]
+identity = { path = ".." }
+# the invitation card laid out as the app lays it
+view = { path = "../../../sdk/view", features = ["laid"] }
+programs = { path = "../../programs" }
+profile-trait = { path = "../../../traits/profile" }
+# `examples/members-live.rs`: the view in the real app over the fake node
+rig = { path = "../../../testing/rig" }
+valset = { path = "../../valset" }
+
+[package.metadata.ducktape]
+ships = true
+rides = "identity"

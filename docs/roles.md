@@ -6,9 +6,8 @@ role keeps the table from then on; every call the kernel makes goes to the
 program that fills the role, speaking the role's interface: what the kernel itself asks and reads is
 ducktape's `abi::kernel`, what a node asks through `$carrier` is `abi::carrier`,
 and each program's own ops, queries and rows are its contract crate here
-(`crates/system/<name>/contract`, `crates/app/<name>/contract`,
-`crates/halo-extension-<name>/contract`: the program's whole `Op`, `Query` and
-`Reply`, which the program re-exports), or, for blobs,
+(`crates/system/<name>/contract`, `crates/app/<name>/contract`: the program's whole
+`Op`, `Query` and `Reply`, which the program re-exports), or, for blobs,
 ducktape's `blob::contract`. The kernel's own asks (identity's
 `RegisterProgram` and `RenameProgram`, awaits' `Park` and `Close`,
 scheduler's `Ran`, ownership's `Guard`, access's `Check`) reach a program's
@@ -68,7 +67,7 @@ role. A protocol role starts closed to every linked network and is opened networ
 `Accept`), unless the program's code states in the same section that it takes the role from every link
 (crosspond README, "Protocol roles and carrying blobs"). Each `[[programs]]` entry of the founding file
 a network starts from names the roles its program fills in `roles`, which `pack found` writes there from the code
-(`crates/sdk/founding/founding.toml`, the template, names none, and a pack with two founded programs
+(`crates/founding/founding.toml`, the template, names none, and a pack with two founded programs
 that fill one role is refused); a program that fills none has no key:
 
 ```toml
@@ -189,7 +188,7 @@ const LEAVES_OUT: &'static [LeftOut] = &[LeftOut::of::<push_role::Contract>("see
 A question that has a plain answer where the feature is missing belongs to no feature, and every program in
 the role answers it: `Renames` is an empty list where nothing is ever renamed, `Generation` is 0 where no key
 leaves an account, and `Holder` is the vote where nobody holds the links. An installed app asks these on its
-way to something else and stops where they are refused. `crates/sdk/conformance/tests/installed.rs` names each
+way to something else and stops where they are refused. `crates/testing/conformance/tests/installed.rs` names each
 question it stops without, and what it no longer does there.
 
 Whoever asks for that feature there is refused, with `UNSUPPORTED` and the sentence the role gives it, and
@@ -201,8 +200,8 @@ one the program is still too old for: updates that ask for it wait until it is t
 The `ducktape` command, a node and a halo stay as they were built too, and ask by name: they write an op
 or a query as JSON by the interface the program's code carries. The list in core’s `crates/program-client/src/asks.rs`
 names each of these with what it reads of the answer: of `identity`, `programs`, `halo`, `validators`, `blobs`
-and `forge`, and of the program `files`. `crates/sdk/founding/tests/asked.rs` holds every program here to
-the asks of it, and the second program of each of those system roles (`crates/lib/other-<role>`) to the
+and `forge`, and of the program `files`. `crates/founding/tests/asked.rs` holds every program here to
+the asks of it, and the second program of each of those system roles (`crates/testing/other/<role>`) to the
 ones that fail where they are not taken.
 
 A role that nobody fills is an answer too: an app on a network without `push` offers no phone notices.
@@ -262,15 +261,15 @@ people asked for, and an office too where the code comes along with an update th
 (`Program::SPLIT_OFF`), since the program that did the work before was trusted with it. Of any other office, and
 of every role linked networks come by, it tells the account the channel rings, and a person chooses it on the
 Software page.
-`crates/sdk/founding/offices.toml` lists the offices of the programs here, each
-with why, and `crates/sdk/founding/tests/offices.rs` holds the code to it.
+`crates/founding/offices.toml` lists the offices of the programs here, each
+with why, and `crates/founding/tests/offices.rs` holds the code to it.
 
 ## Who may know a program by name
 
 A `<program>-contract` is what a program's own view and its own part on a computer speak, and all that code
 built before roles and traits had crates still sends, so it only grows too. Another crate links it
 only where no other program would do: one thing in two parts, as forge and forge-ci are, or a thing
-that is still on its way to where it belongs. `crates/sdk/founding/tests/named.rs` lists each such pair
+that is still on its way to where it belongs. `crates/founding/tests/named.rs` lists each such pair
 with its reason, or with what ends it. It reads the manifest of every program, of what a program runs on a
 computer and of every view, and of all they are built from, and fails on any other pair and on one that is
 there no longer. What the code says that it calls doesn't tell the two apart: an op written by a role's crate and
@@ -620,7 +619,7 @@ and the `Provenance` that code carries, `Commit(Source { repo, commit })` from
 its `ducktape.source` section, `Unstamped` for code with none, or `Unread`
 with why (a blob not held here, a section that does not decode). A founding
 stamps the section as it packs each program and each view it lists with no
-program behind it (`crates/sdk/founding`), with the commit of the checkout it
+program behind it (`crates/founding`), with the commit of the checkout it
 ran in, and the pack fails where git sees a change there. A deploy packs one program alone
 (`tools/pack.sh`) and stamps it the same way. `Unstamped` is then
 code `tools/pack.sh` packed from uncommitted work or with no
@@ -886,7 +885,7 @@ so a reader passes over a kind it does not know.
 A program asks another through its queries, and a view follows the answers
 (`crates/sdk/view/README.md`, "What changed"), so a program's tables are its own:
 it may move one at any Set and no reader notices. No other crate names one, which
-`crates/sdk/founding/tests/tables.rs` holds. Code on a computer hears of a
+`crates/founding/tests/tables.rs` holds. Code on a computer hears of a
 change by a question it follows (`crates/traits/followed/README.md`), whatever
 rows the answer lies in, so a program that fills a role keeps what it knows in
 rows of its own.
@@ -909,7 +908,7 @@ before it reads the row still and leaves the end unread (`store::Shrunk`).
 |---|---|---|
 | `halo` | the computers listed, the slots, what each program needs and may be let have besides, what each computer's owner gave each program there, `given-by-name`, without which a computer goes by the older list of powers that its owner allows on it as a whole, `counts-by-name`, without which a computer tells every program there what all of them did and with which only those that have the grant `counts`, the commands a person approved, the one place on the computer's own network each may reach, how much of a computer the network may use, the programs whose log it keeps and the lines it is asked for, when it was last asked to start again, and the coordinators the network is found by its link through (each row `abi::role::halo` names a key for) | a computer's halo, which starts and stops programs and commands by them alone |
 | `validators` | `m/` that a member is there, `protocol/start`, `protocol/change/`, `protocol/latest`, `protocol/core/` and `protocol/turns`, how the network began, each version it adopted with its block and its binaries, and how far the validators are in taking them up, `protocol/awaited/` the residents whose word a vote waits for, and `web` the page served to browsers (`validators_role::{COMPUTERS, protocol, web::WEB}`) | the kernel, a node and a halo, to run the version and the binaries the votes chose, and to let in who is a member |
-| `identity` | `k/` the account each key acts as and `device/` each device's entry (`OF_KEY` and `DEVICES` of `crates/system/identity/contract`) | files' node code, which publishes its computer's key for sealed folders again when that key's own row moves; it is part of the seals that files and identity make together, and another identity comes with another such part (`crates/sdk/founding/tests/named.rs`) |
+| `identity` | `k/` the account each key acts as and `device/` each device's entry (`OF_KEY` and `DEVICES` of `crates/system/identity/contract`) | files' node code, which publishes its computer's key for sealed folders again when that key's own row moves; it is part of the seals that files and identity make together, and another identity comes with another such part (`crates/founding/tests/named.rs`) |
 | `notifications` | `seq`, `change/`, `notice/`, `received/` and `ends/` (`crates/app/attribution/src/state.rs`) | nothing built now. push's node code from before it asked `ToCarry` by the trait reads them until it is replaced; an app built before a ringing phone stood its question at the node, which stops ringing by `ends/` |
 
 ## Filling a role with another program
@@ -917,7 +916,7 @@ before it reads the row still and leaves the end unread (`store::Shrunk`).
 A role is an interface, not a program: any program whose `Op`, `Query` and
 `Reply` read the role's variants at the role's tags, byte for byte, can fill it,
 named in its founding entry's `roles` or published with the role by the vote.
-`crates/sdk/conformance` checks one (its
+`crates/testing/conformance` checks one (its
 README has the steps). What the kernel does with the answers: identity's
 `RegisterProgram` is idempotent and only the system sends it, and refusing
 it fails a founding or undoes a later admission; a refusal of

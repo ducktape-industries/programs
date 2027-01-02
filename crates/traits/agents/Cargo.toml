@@ -7,7 +7,7 @@ license.workspace = true
 [dependencies]
 abi = { workspace = true }
 borsh = { workspace = true }
-model-wire = { path = "../../lib/model-wire" }
+model-wire = { path = "../../lib/agents/model-wire" }
 program = { path = "../../sdk/program" }
 resource-trait = { path = "../resource" }
 serde = { workspace = true }

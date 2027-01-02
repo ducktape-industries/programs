@@ -12,7 +12,7 @@ borsh = { workspace = true }
 acp-trait = { path = "../acp" }
 harness-provider-trait = { path = "../harness-provider" }
 # a time as products write it
-model-wire = { path = "../../lib/model-wire" }
+model-wire = { path = "../../lib/agents/model-wire" }
 program = { path = "../../sdk/program" }
 serde_json = { workspace = true }
 

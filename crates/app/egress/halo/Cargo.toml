@@ -1,0 +1,23 @@
+[package]
+name = "egress-halo"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# Egress's placed code: what a node's egress placement runs for the services whose endpoint it is.
+
+[lib]
+doctest = false
+
+[dependencies]
+egress-contract = { path = "../contract" }
+abi = { workspace = true }
+egress = { path = ".." }
+program = { path = "../../../sdk/program" }
+store = { path = "../../../sdk/store" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+# the row of an open request, as its node reads it
+halo-queue = { path = "../../../lib/computers/halo-queue" }

@@ -10,5 +10,5 @@ test = false
 
 [dependencies]
 crosspond = { path = ".." }
-halo-extension-crosspond-halo = { path = "../../../halo-extension-crosspond/halo" }
+crosspond-halo = { path = "../halo" }
 program = { path = "../../../sdk/program" }

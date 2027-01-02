@@ -1,0 +1,13 @@
+[package]
+name = "mls-check"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+
+[dev-dependencies]
+openmls = { path = "../../../vendor/openmls", features = ["virtual-clients-draft"] }
+openmls_basic_credential = "0.6.0"
+openmls_rust_crypto = { version = "0.6.0", features = ["virtual-clients-draft"] }
+openmls_traits = "0.6.0"

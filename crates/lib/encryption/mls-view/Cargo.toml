@@ -1,0 +1,31 @@
+[package]
+name = "mls-view"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+doctest = false
+
+# The device side of a program's MLS groups, for every view or node that seals with one (chat-view,
+# files-view, the files node device): the member behind mls-keys, its device entry and KeyPackages,
+# each group founded, joined and followed.
+# `view` makes a view's host a device.
+[features]
+view = ["dep:view", "mls-keys/view"]
+
+[dependencies]
+view = { path = "../../../sdk/view", optional = true }
+error = { path = "../../../sdk/error" }
+program = { path = "../../../sdk/program" }
+identity-contract = { path = "../../../system/identity/contract" }
+mls-keys = { path = "../mls-keys" }
+mls-member = { path = "../mls-member" }
+mls-groups = { path = "../mls-groups" }
+futures.workspace = true
+# which computers run the network, left beside what recovery words open
+validators-role = { path = "../../../roles/validators" }
+
+[dev-dependencies]
+identity = { path = "../../../system/identity" }

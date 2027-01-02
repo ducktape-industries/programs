@@ -10,15 +10,15 @@ abi = { workspace = true }
 access-role = { path = "../../roles/access" }
 borsh = { workspace = true }
 canvas-contract = { path = "contract" }
-canvas-document = { path = "../../lib/canvas-document" }
-canvas-files = { path = "../../lib/canvas-files" }
+canvas-document = { path = "document" }
+canvas-files = { path = "../../lib/text/canvas-files" }
 design = { path = "../../sdk/design" }
 ducklink = { workspace = true }
 files-trait = { path = "../../traits/files" }
 grida = { path = "../../vendor/grida/model" }
 grida_editor = { path = "../../vendor/grida/editor" }
 identity-role = { path = "../../roles/identity" }
-model-wire = { path = "../../lib/model-wire" }
+model-wire = { path = "../../lib/agents/model-wire" }
 ownership-role = { path = "../../roles/ownership" }
 program = { path = "../../sdk/program" }
 resource-trait = { path = "../../traits/resource" }
@@ -28,7 +28,7 @@ store = { path = "../../sdk/store" }
 [dev-dependencies]
 access = { path = "../../system/access" }
 awaits = { path = "../../system/awaits" }
-canvas-document = { path = "../../lib/canvas-document", features = ["testing"] }
+canvas-document = { path = "document", features = ["testing"] }
 files = { path = "../files" }
 halo = { path = "../../system/halo" }
 identity = { path = "../../system/identity" }

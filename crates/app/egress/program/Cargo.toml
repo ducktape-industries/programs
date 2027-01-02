@@ -10,5 +10,5 @@ test = false
 
 [dependencies]
 egress = { path = ".." }
-halo-extension-egress-halo = { path = "../../../halo-extension-egress/halo" }
+egress-halo = { path = "../halo" }
 program = { path = "../../../sdk/program" }

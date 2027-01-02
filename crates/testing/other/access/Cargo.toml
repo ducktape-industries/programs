@@ -1,0 +1,21 @@
+[package]
+name = "other-access"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+abi = { workspace = true }
+access-role = { path = "../../../roles/access" }
+followed-trait = { path = "../../../traits/followed" }
+identity-role = { path = "../../../roles/identity" }
+program = { path = "../../../sdk/program" }
+store = { path = "../../../sdk/store" }
+
+[dev-dependencies]
+borsh = { workspace = true }
+conformance = { path = "../../conformance" }
+other-identity = { path = "../identity" }
+other-ownership = { path = "../ownership" }
+ownership-role = { path = "../../../roles/ownership" }

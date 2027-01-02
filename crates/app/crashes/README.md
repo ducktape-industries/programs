@@ -113,7 +113,7 @@ of. The folder holds what was told, since a run may see the chain a few blocks l
 again: the program at the role `halo` tells of a computer that stopped running this one (the `placed` trait), and the
 mark goes with it.
 
-A `read` waits as any work for a computer does (`crates/lib/halo-queue`). What is unread is the door's to say: its folder
+A `read` waits as any work for a computer does (`crates/lib/computers/halo-queue`). What is unread is the door's to say: its folder
 holds the number of the first one, each answer carries it, and the mark goes by that word alone. The door writes it down
 and answers in one run, which no other run of that placement comes between.
 

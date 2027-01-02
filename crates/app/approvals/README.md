@@ -378,7 +378,7 @@ which knows only the op's bytes. The description of an answer and of a decline t
 request, and a one-question decision's yes or no, as things kept here: the card shows their link
 labels (`LinkPreviews`), the question and the words on the pressed button.
 
-`crates/app/approvals-view` lists the requests that wait for the reader
+`crates/app/approvals/view` lists the requests that wait for the reader
 (`WaitingFor`) and the answers the reader gave (`Answers`). Only signature requests may be grouped,
 approved or declined together. A signature request opens in a pane beside those lists,
 or, where a narrow pane or a phone has no room for both, under a title row with Back and the way to

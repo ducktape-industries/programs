@@ -62,7 +62,7 @@ impl Program for Identity {
 
     // `programs` calls identity, so whatever identity is held to comes along with the first change that puts a
     // newer `programs` on, and one from before role names had a namespace refuses the profile for its
-    // `crosspond/profile` (crates/sdk/founding/tests/updating.rs).
+    // `crosspond/profile` (crates/founding/tests/updating.rs).
     const ASKS_WHERE_KNOWN: &'static [&'static str] = &[profile_trait::NAME];
 
     fn calls() -> Option<::program::schema::Calls> {

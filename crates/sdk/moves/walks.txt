@@ -1,7 +1,7 @@
 # Every walk a program's upgrade makes over older rows, by program, in the order it runs them.
 # A walk stays until no network needs it: a network that passed over versions meets only the newest
-# code, so a line goes only once crates/sdk/founding/retired-walks.txt says why no network loses rows
-# by it: writing crates/sdk/founding/interfaces again fails until it does.
+# code, so a line goes only once crates/founding/retired-walks.txt says why no network loses rows
+# by it: writing crates/founding/interfaces again fails until it does.
 access: index of programs named let go
 access: walk of that index let go
 acp: talks and open turns by command

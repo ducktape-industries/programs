@@ -607,7 +607,7 @@ fn what_the_list_of_roads_says_the_person_is_asked_about_warns_whoevers_page_sen
         let is_asked = warning(&attempt.op()) != Description::default();
         assert_eq!(
             is_asked, road.asked,
-            "{}: crates/sdk/hostile/roads.toml is to say what this warning does",
+            "{}: crates/testing/hostile/roads.toml is to say what this warning does",
             road.name
         );
     }

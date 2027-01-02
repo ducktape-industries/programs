@@ -1,0 +1,25 @@
+[package]
+name = "schedule-view"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+doctest = false
+
+[dependencies]
+# `abi::encode` wraps the programs op a vote carries; `abi::BlobId` is a code.
+abi.workspace = true
+view = { path = "../../../sdk/view" }
+vote-view = { path = "../vote-view" }
+identity-role = { path = "../../../roles/identity" }
+ownership-role = { path = "../../../roles/ownership" }
+programs-role = { path = "../../../roles/programs" }
+validators-role = { path = "../../../roles/validators" }
+# the node's catalog, as it tells it
+node-wire.workspace = true
+serde.workspace = true
+
+[build-dependencies]
+sentences = { path = "../../../sdk/sentences" }

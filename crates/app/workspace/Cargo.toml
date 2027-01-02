@@ -1,0 +1,35 @@
+[package]
+name = "workspace"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# The workspace program: harness's tool calls for an agent, each handed to the one
+# placed node that takes it or queued for the first of several to claim.
+
+[dependencies]
+identity-role = { path = "../../roles/identity" }
+abi = { workspace = true }
+borsh = { workspace = true }
+contract = { package = "workspace-contract", path = "contract" }
+describe = { path = "../../sdk/describe" }
+halo-queue = { path = "../../lib/computers/halo-queue" }
+# an upgrade brings the rows earlier builds kept to what this one reads
+moves = { path = "../../sdk/moves" }
+pending-trait = { path = "../../traits/pending" }
+placed-trait = { path = "../../traits/placed" }
+program = { path = "../../sdk/program" }
+# moves asks it for each page of an upgrade's walk
+scheduler-role = { path = "../../roles/scheduler" }
+serde_json = { workspace = true }
+store = { path = "../../sdk/store" }
+workspace-trait = { path = "../../traits/workspace" }
+
+[dev-dependencies]
+access = { path = "../../system/access" }
+awaits = { path = "../../system/awaits" }
+blob = { workspace = true }
+halo = { path = "../../system/halo" }
+identity = { path = "../../system/identity" }
+programs-role = { path = "../../roles/programs" }
+scheduler = { path = "../../system/scheduler" }

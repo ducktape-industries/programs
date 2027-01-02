@@ -1,0 +1,23 @@
+[package]
+name = "forge-sync-halo"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# forge-sync's placed code: builds each pack a linked network asked of this forge from forge's
+# Closure, Reaches and Entries and the node's blobs, lands it part by part and tells it Built.
+
+[lib]
+doctest = false
+
+[dependencies]
+abi = { workspace = true }
+blob = { workspace = true }
+borsh = { workspace = true }
+forge-contract = { path = "../../forge/contract" }
+forge-sync = { path = ".." }
+gitcore = { workspace = true }
+followed-trait = { path = "../../../traits/followed" }
+halo-queue = { path = "../../../lib/computers/halo-queue" }
+halo-role = { path = "../../../roles/halo" }
+program = { path = "../../../sdk/program" }

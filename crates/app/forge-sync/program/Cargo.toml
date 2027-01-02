@@ -10,5 +10,5 @@ test = false
 
 [dependencies]
 forge-sync = { path = ".." }
-halo-extension-forge-sync-halo = { path = "../../../halo-extension-forge-sync/halo" }
+forge-sync-halo = { path = "../halo" }
 program = { path = "../../../sdk/program" }

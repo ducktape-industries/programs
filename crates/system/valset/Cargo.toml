@@ -46,7 +46,7 @@ subscriptions-trait = { path = "../../traits/subscriptions" }
 sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
-conformance = { path = "../../sdk/conformance" }
+conformance = { path = "../../testing/conformance" }
 # what identity's ops are let through by
 access = { path = "../access" }
 # the programs a Role motion sends to, run beside it

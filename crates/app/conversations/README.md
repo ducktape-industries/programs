@@ -377,7 +377,7 @@ written as it will be sent.
 
 A message may be edited from two devices at once, or by its author and an account they list. The chain
 puts the two in order, and `EditOver` puts them together: conversations alone holds what stands, so it joins
-the author's words, the message as they read it and that in the op (`src/joined.rs`, over `crates/lib/both-edits`) and refuses
+the author's words, the message as they read it and that in the op (`src/joined.rs`, over `crates/lib/text/both-edits`) and refuses
 nobody for coming second. Where both changed the same words both
 stand, the earlier edit's first; a text one of them cleared keeps what the other put in. The texts are
 compared as a person types them (`typed_text`, which `parse_message` reads back). A file either took
@@ -534,7 +534,7 @@ its title or what is said there.
 
 `ThreadLinks` reads `thread-link/` (`src/thread_links.rs`), which every write of a message keeps: a post adds its links, an edit
 swaps them, a delete takes them out. A link is a paragraph's link mark whose address parses as a duck:// link.
-`parse_message` writes a typed address into its mark as ducklink spells it (`crates/lib/typed-link`), so a link typed as
+`parse_message` writes a typed address into its mark as ducklink spells it (`crates/lib/text/typed-link`), so a link typed as
 `chat/pond@3` is one too. An email address is written into its mark as `mailto:` and itself, and is none of these. A
 sealed message's links are never seen here, so none is noted.
 
@@ -689,7 +689,7 @@ Yi, Thai, Lao, Khmer, Myanmar, Tai Tham, Javanese, Balinese and the rest), and t
 marks (CM, VI, VF of a script whose letters are mostly in those classes). A shared mark (a joiner,
 U+0345) is a letter or not as it is anywhere else. No character's class depends on its neighbours,
 so a term cuts the same way as the same text inside a message. The words library
-(`crates/lib/words`, which pages' search cuts by too) holds this rule: its `crates/lib/words/src/unspaced.rs` holds
+(`crates/lib/text/words`, which pages' search cuts by too) holds this rule: its `crates/lib/text/words/src/unspaced.rs` holds
 those letters as LineBreak-17.0.0.txt and Scripts-17.0.0.txt give them, and its
 `tables/unspaced.py` makes that file from later ones. A term with no word in it (`->`) is refused. `LinksFound` (the contract `store::found`, `src/finding.rs`) answers what `TextSearch` finds as links, for the
 app's search window.
@@ -742,7 +742,7 @@ that share a common word would also share its pack, whatever their rooms. So no 
 for whatever resource its tool file names. The tool files come with the program whose things people talk about there, as
 the chat_* ones come with chat: conversations names none of those programs, and a program that wants the same tools over
 its own kind of thing needs only tool files. Each row is read as the query it stands for reads it, for the same reader,
-and its words are `crates/lib/heard-text`'s, as a message an agent hears is worded. Messages come with the newest reply of
+and its words are `crates/lib/agents/heard-text`'s, as a message an agent hears is worded. Messages come with the newest reply of
 each thread beside its count, since a count alone hides that somebody asked something there, and with the first ten who
 gave each reaction.
 
@@ -922,7 +922,7 @@ attribution's `THREAD`), while the line itself is told only to `concerns`, which
 acted. It reaches no one a mention in a reply could not, so it is allowed wherever `Notify` is.
 
 conversations tells whichever program fills the `notifications` role (attribution, where a
-founding seats it; `notifications_contract::seated`) whom each message and reaction concerns and
+founding seats it; `attribution_contract::seated`) whom each message and reaction concerns and
 how strongly: alert where an account's message addresses them (a mention, a direct message, a call
 to the room, a notice's concerns), present-only for a `here` call, quiet for every other relation (a thread, a listen, a
 watch, `@agents`), for whatever the chain posted and for a reaction, so unless its
@@ -989,13 +989,13 @@ A direct room between two people, or a members-only room of people, can be seale
 ciphertext on chain and in every block: its posts are MLS (RFC 9420) application messages to the room's group.
 This is all a client needs to read and write a sealed room, whoever wrote it: every step is a frame or
 a query of a program, and what stays on the device is the keys. The app's views and the command
-`ducktape-sealed` (`crates/sdk/ducktape-sealed`) are such clients, over the same libraries
-(`crates/lib/mls-member`, `crates/sdk/mls-view`, `crates/sdk/devices-sealed`,
-`crates/sdk/conversations-sealed`, `crates/sdk/chat-sealed`, and `crates/sdk/email-sealed` for a mailbox's), and neither has a way in that
+`ducktape-sealed` (`crates/lib/encryption/ducktape-sealed`) are such clients, over the same libraries
+(`crates/lib/encryption/mls-member`, `crates/lib/encryption/mls-view`, `crates/lib/encryption/devices-sealed`,
+`crates/app/conversations/sealed`, `crates/app/chat/sealed`, and `crates/app/email/sealed` for a mailbox's), and neither has a way in that
 another lacks.
 
 conversations is the Delivery Service: it keeps the group's commits, Welcomes, KeyPackages and posts,
-and checks their framing and the leaf table (`crates/lib/mls-check`), decrypting nothing. chat, whose room it is, says who reads it and what its
+and checks their framing and the leaf table (`crates/lib/encryption/mls-check`), decrypting nothing. chat, whose room it is, says who reads it and what its
 group is called. identity is the Authentication Service: it holds each device's key-signed entry.
 Every device does its own crypto; the clients named here do it with openmls 0.9.2
 (`crates/vendor/openmls`).
@@ -1291,7 +1291,7 @@ same readers in `MlsSealed`. The device opens it:
   after in that epoch, one the client itself heard first included, for a push may be worded after the
   client read its post. A device that takes no reader still reads its rooms, and is asked again as it next reads
   one. It lends rooms alone, never a device group.
-- `crates/sdk/sealed-notice` answers the words of a sealed notice from a lent reader. It takes them only
+- `crates/lib/encryption/sealed-notice` answers the words of a sealed notice from a lent reader. It takes them only
   if the message opens to a post by the notice's author with the notice's message id, as a row is opened.
   It reads each program's form, by name: a mailbox's keys go round in a conversation and open its mails
   with no message of the group at hand, so email lends those (`LendKeys`) beside the reader.
@@ -1505,12 +1505,12 @@ the conversation (its guide: A text). That program says which devices open it, a
 opens all of it. The agent has no key, and no computer of the network is ever given one: the person's app opens what
 the agent's model is to read and tells it to the computer that asks the model, which has it for as long as something goes
 on there and encrypts what it answers by the public half of that key, which opens nothing
-(`crates/halo-extension-model/chain/README.md`, Words that stay the person's).
+(`crates/app/model/README.md`, Words that stay the person's).
 
 - **The person posts with `PostSealed`.** A client that knows the program only by its role (`messaging`)
   sends the trait `sealed-posts`' `Post` there. It is the same op at the resource itself, outside the timeline,
   with the same author and file checks. `words` is parts and nothing beside them but space, each
-  `[[sealed:<item>:<check>:<sealed>]]` (`crates/lib/sealed-words`). `<item>` is the name the text is encrypted by,
+  `[[sealed:<item>:<check>:<sealed>]]` (`crates/lib/encryption/sealed-words`). `<item>` is the name the text is encrypted by,
   `<person's number>/<message_id>` for what is said, so the message id is letters, digits and hyphens: every name
   begins with the number of whoever says it.
 - **The agent answers by the same `Post`**, which whatever runs it sends as the agent, once something was said there
@@ -1545,11 +1545,11 @@ join another, whose uploads and device groups are counted from their own start, 
 apart. No two processes may use one such state at once: an MLS state used twice seals two
 messages with one key. And whatever a device sends that moves a group goes one at a time for all of its
 windows, from the read of the group it is made of until the device has read it on (`turn` in
-`crates/sdk/conversations-sealed/src/room.rs`): a second commit takes the first one's place in the state,
+`crates/app/conversations/sealed/src/room.rs`): a second commit takes the first one's place in the state,
 and when the first lands the device can't follow its own commit. A window that only reads waits for no
 such turn, so it may read the group on past what another's commit is made of. Make a commit only while
 the state is still at the epoch you planned it for, and otherwise plan it anew. `keep_account`,
-`room_plan` and `post` in `crates/sdk/conversations-sealed` are these steps in code.
+`room_plan` and `post` in `crates/app/conversations/sealed` are these steps in code.
 
 The devices of everybody else move the same groups and wait for no turn of yours. So one of their ops may
 land between your read of a group and the op you made of it, which the network then refuses: the group is
@@ -1692,7 +1692,7 @@ epoch:
   oldest form, which is version 1 without the lead. Of a version it does not know a client says that a
   newer one is needed. The state, the signing key and the KeyPackages in them are the ones openmls 0.9.2
   keeps, in its own JSON, so a client on another library reads what is posted from the epoch it joins at, and
-  opens the account's archive once it reads those. `crates/lib/mls-member/src/kept` holds one of each form
+  opens the account's archive once it reads those. `crates/lib/encryption/mls-member/src/kept` holds one of each form
   ever written.
 - An upload is written without the lead, since clients from before uploads were read versioned open no
   other. Its `KeyPackageInfo` is `opaque key_package_ref<V>`, `uint16 cipher_suite` and
@@ -1762,9 +1762,9 @@ before the same path (`chat/at/...` and `chat/embed/...`, always with a seq): `l
 
 ## The view and its frame
 
-conversations-view (`crates/app/conversations-view`) draws one conversation, opened by its link,
+conversations-view (`crates/app/conversations/view`) draws one conversation, opened by its link,
 and a view that owns a place embeds it there. What the two hand each other is `frame` of
-`crates/lib/conversation`, which every such view links and none of them this program, in borsh:
+`crates/lib/screens/conversation`, which every such view links and none of them this program, in borsh:
 `Given { entry }` is how far the reader had read on entry, and the unread line stands over the first
 message after it that they did not write; `THREAD_OPEN` asks the embedder to
 open a thread, on the reply `seq` names where one was pressed or linked

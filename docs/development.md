@@ -8,8 +8,8 @@ names it. The program's own view and node code speak by it. Everybody else asks 
 program fills a role, by the role's crate (`crates/roles`) or a trait (`crates/traits`), and links
 another program's contract only as one of the pairs that founding's `tests/named.rs`
 lists ([docs/roles.md](roles.md), "Who may know a program by name").
-A program's own code is linked by its wasm crates, by an
-extension's own node code, by founding and `rig`, which seat real programs,
+A program's own code is linked by its wasm crates, by its
+own code on a node (`halo`), by founding and `rig`, which seat real programs,
 and by tests' `[dev-dependencies]`. founding's build script refuses any other
 link, and a program with no contract. A wasm crate exports its program and
 nothing else, so its manifest says `test = false`: a crate without that line
@@ -17,7 +17,7 @@ links a test program on every landing, with or without a test in it, and a
 crate with it runs none of its own tests. A library whose source holds no
 test says it too, as most contracts do. A library that has tests in its
 source and still says `test = false` has them built by another crate, as
-`crates/sdk/view-unit-tests` does for `view` to compile them unoptimized.
+`crates/testing/view-unit-tests` does for `view` to compile them unoptimized.
 founding's `tests/test_files.rs` names a library that breaks either rule. A program is a cdylib
 for wasm32 the host loads by blob id; a view is a cdylib for wasm32 the
 desktop loads from a file. Both run with a `usize` of 32 bits while every test
@@ -28,11 +28,11 @@ the daemon and the CLI) lives in core; tests link it at the revision
 What is not wasm lives elsewhere, except four crates. `crates/sdk/pack` packs
 one program from the files its crate wrote, and a founding from packed
 programs, and links no program, so a program built in another repository packs
-with it as one built here does (`tools/pack.sh`). `crates/sdk/founding` links
+with it as one built here does (`tools/pack.sh`). `crates/founding` links
 every program here, writes what each one's code carries, and says which of them
-a founding seats and offers. `crates/sdk/program-parts` links the one program its
+a founding seats and offers. `crates/founding/program-parts` links the one program its
 feature names and writes what that one's code carries, for a deploy.
-`crates/sdk/ducktape-sealed` is a command of a person's own computer: it opens
+`crates/lib/encryption/ducktape-sealed` is a command of a person's own computer: it opens
 their encrypted rooms, folders and mail by the libraries the views open them by, so it
 stands beside those, and core's release ships it beside `ducktape`, which links
 no crate of this repository.
@@ -154,7 +154,7 @@ in [the view SDK's README](../crates/sdk/view/README.md), "What a person wrote".
 3. **Text someone writes at length** (a description, a prompt, a message being
    edited): the op carries the text and, in a field `over`, the whole text it
    was written over, and the program puts what its sender changed into what
-   stands by then (`crates/lib/both-edits`, as `pages` does with the edits of
+   stands by then (`crates/lib/text/both-edits`, as `pages` does with the edits of
    one block). The chain has put the two writers in order already, so neither
    is refused and nobody is asked to choose. What one of them changed is as they
    left it; where both changed the same words, both are there, the first to land
@@ -204,7 +204,7 @@ library built a second time beside the one its own tests are in. A crate that is
 `tests/main.rs`, and there one `mod` a file, which shares helpers by `use crate::common;`. A file is a
 `[[test]]` of its own only where it needs a process of its own, as one that counts allocations, or where a
 tool runs it by name. Each program is compiled and linked with everything the crate stands on, on every
-merge that touches any of it. `crates/sdk/founding/tests/test_files.rs` names a file left out.
+merge that touches any of it. `crates/founding/tests/test_files.rs` names a file left out.
 
 An example a person runs by hand, as a view's `<name>-live`, asks for its crate's feature `examples`
 (`required-features` in its `[[example]]`): otherwise every merge that touches the view builds it, and the
@@ -275,9 +275,9 @@ The tree vocabulary, manifests, and five-function Wasm ABI are unchanged.
    `deploy-check.py` against every program and view that asks it or that it asks, by
    `runs-together` here (`crates/sdk/pack/src/together.rs`).
 6. A new program: `make new-program NAME=x`, then `make new-view NAME=x-view`;
-   each prints what to do next, down to its place in `crates/sdk/founding`
+   each prints what to do next, down to its place in `crates/founding`
    ([`crates/system/programs/README.md`](../crates/system/programs/README.md) walks it).
-   Both are `examples/tally` and `examples/tally-view` under another name
+   Both are `examples/tally` and `examples/tally/view` under another name
    (`tools/scaffold.py`, which writes a repository of its own the same way), so the
    examples are the one place to change what a new program starts from.
 
@@ -288,7 +288,7 @@ rots unrun:
 
 | Workflow | When | What |
 |---|---|---|
-| `lint` | each head of a change, whose word stands for its squash, a push to main, and the merge line where that head has none | rustfmt, the license every crate states (`tools/check-licenses.py`), a name of its own for every binary and example (`tools/check-target-names.py`), the release's packing script with and without a web app (`tools/check-release-pack.py`), the same languages in every pack and none named in view or program code (`tools/check-sentences.py`), no program, view or guide that writes itself where people get Ducktape (`tools/check-publisher.py`), what tells whether a crate is made of the same in two checkouts (`tools/made-of-test.py`), that the fast view gate drops only the `name` section of a view with no private exports (`tools/view-gate-test.py`), no test that names a hosted network's node, Grida's files as Grida published them (`tools/check-grida.py`), the `Cargo.lock` of `examples` and `fuzz` up to date, and clippy over every crate, as its tests build it and as it ships, and over the examples; and one view (`example-view`) compiled for wasm32, with the crates every view stands on; and, but for what `deny.toml` carries with its reason, no library the change adds to a lock has a known hole and none a crate here newly takes is unmaintained (tools `known-holes.py --since`) |
+| `lint` | each head of a change, whose word stands for its squash, a push to main, and the merge line where that head has none | rustfmt, the license every crate states (`tools/check-licenses.py`), a name of its own for every binary and example (`tools/check-target-names.py`), the release's packing script with and without a web app (`tools/check-release-pack.py`), the same languages in every pack and none named in view or program code (`tools/check-sentences.py`), each crate where README's "Crates" has one look for it (`tools/check-layout.py`), no program, view or guide that writes itself where people get Ducktape (`tools/check-publisher.py`), what tells whether a crate is made of the same in two checkouts (`tools/made-of-test.py`), that the fast view gate drops only the `name` section of a view with no private exports (`tools/view-gate-test.py`), no test that names a hosted network's node, Grida's files as Grida published them (`tools/check-grida.py`), the `Cargo.lock` of `examples` and `fuzz` up to date, and clippy over every crate, as its tests build it and as it ships, and over the examples; and one view (`example-view`) compiled for wasm32, with the crates every view stands on; and, but for what `deny.toml` carries with its reason, no library the change adds to a lock has a known hole and none a crate here newly takes is unmaintained (tools `known-holes.py --since`) |
 | `gates` | the merge line, once on each change's squash | every crate's tests, each test program as soon as it is built, eight at once, until one fails, but for one that passed before with all it looks at as it is now (the rust toolchain's `beside`, core's `ops/README.md`), every program's interface as committed and view-wire's samples among them, one for each variant and method and each read as the commit it stands on wrote it |
 | `vendored` | a publish to other networks (a `stable` dispatch), one run at a time, then the newest that waited | the fuzz corpora (`tools/fuzz-corpus.sh`); the vendored openmls against the published crate (`tools/vendor-openmls.sh check`) |
 | `reproducible` | a publish to other networks (a `stable` dispatch), one run at a time, then the newest that waited | every program and view built, gated and packed as a founding (`make wasm-founding`, `make view-wasm-check`), then every artifact built a second time to the same bytes (`make wasm-reproducible`) |
@@ -355,7 +355,7 @@ at once, has for the same commit. Under either profile a program is built for sp
 Makefile's `FOR_SPEED`) and what views share for size: every member runs a program's code in every
 block, while a view's bytes are what a client fetches. A view's own crate is built for speed too, since it
 draws again at every event and a person waits for each: every crate named `-view` has a line of its own in
-`Cargo.toml` (`crates/sdk/founding/tests/views.rs`), which `make new-view` writes. In the release profile a view
+`Cargo.toml` (`crates/founding/tests/views.rs`), which `make new-view` writes. In the release profile a view
 links with thin LTO over sixteen codegen units, since a screen's deploy waits on its view's build and fat LTO does
 a view's crate on one core; a program takes fat LTO in one unit (`FOR_SPEED` again). A hosted network's compute machines build a commit on
 its forge's `main`, and the builder puts it as a blob.
@@ -378,7 +378,7 @@ rest), its warning module (`warning`) where it ships one and any view embedded (
 role's `Sources` reads back), as each view listed with no program behind it is, `forge.params`, a
 `founding.toml` that `ducktape init` reads once its network, time, key and
 address are filled, and `catalog.toml`: every program and view the pack offers, founded with it
-or added later from the app (`crates/sdk/founding/catalog.toml`, each with its title and line and,
+or added later from the app (`crates/founding/catalog.toml`, each with its title and line and,
 written in, its code file, params and the roles and needs its own code states), every one it offers
 packed beside the founded ones.
 A pack always names the commit it was built from: once everything is built,
@@ -392,7 +392,7 @@ offered with `only_where_it_runs`, for the networks that run it: one that follow
 the pack alone, and there every app that calls that one waits for it. Software offers it nowhere else. The
 build refuses such a name under `[[left_out]]`, and refuses the mark on a name that has an owner.
 Any other offer a new network starts with, but for those held until they are reviewed, which the founding tests
-name (`HELD_UNTIL_REVIEWED`, `crates/sdk/founding/tests/catalog.rs`) and a network adds from Software.
+name (`HELD_UNTIL_REVIEWED`, `crates/founding/tests/catalog.rs`) and a network adds from Software.
 A standalone view marked `ships` can be packed on its own, but goes into the founding pack only if the
 catalog offers it. For example, the app carries its own
 Spotlight. We still build the standalone view for the app and for networks that already run it.
@@ -409,7 +409,7 @@ founding without the file votes none, and its nodes serve the page of the pack t
 holds that is no program's code it names in its `catalog.toml`, under `[[blobs]]` (`name`, `kind`,
 `file`): the node lists each by its kind (`/v1/pack`) and puts it as that kind, so a new kind needs no
 node and no app release.
-It also carries `founding.wasm` (`crates/sdk/founding-procedure`): the founding procedure
+It also carries `founding.wasm` (`crates/founding/procedure`): the founding procedure
 itself, built from this pack's own contract crates with the onboarding and catalog baked in.
 The node runs it off chain with no host imports, answering its requests (`abi::founding` in
 core). The app and CLI collect only the network's name and the founder's name (`Named`) and give
@@ -423,7 +423,7 @@ which the founder's vote then sends the network's work (`SendWork`), workspace, 
 founder alone. It asks the founder nothing: who makes a network wants it to work, and each app has a switch in
 Computers. What the team may do on that computer stands on the question of a provider, and once the team is made
 workspace answers its members too, by name (`procedure/folder.rs`). A power stands beside an app in that list only
-once a person has said yes to that app and that power, both by name, as in `crates/sdk/founding/powers.toml`;
+once a person has said yes to that app and that power, both by name, as in `crates/founding/powers.toml`;
 `Place` brings along what it has no name for, writing to the network as the computer above all.
 Whatever else an app's code asks for waits for the computer's owner, and a test holds the list to what each of them
 needs and names.
@@ -449,7 +449,7 @@ whether it asks is read from whether an account answers, never from whether the 
 `Choose`s offer `later` (`abi::founding::LATER`), the providers as their first row so it is in sight
 however many follow: the procedure then opens the first rooms, filed in the folder in Folders `onboarding.toml` names, and ends, with no team and no message of its lead;
 the model stays placed, so an account can be added at any time, and Agents then sets up the same team
-in one press (`crates/sdk/starting-team`, which the procedure and that page both send). Beside it, while
+in one press (`crates/founding/starting-team`, which the procedure and that page both send). Beside it, while
 the pool holds an account, `again` reads the held accounts anew. And a page or a key answered with `Chosen` moves to the
 provider or the way it names, or with none back to the providers.
 The team starts on the newest model of the first provider, in the order model's `Status` lists them, that
@@ -473,8 +473,8 @@ beforehand (`starting_team::first_words`) and posted as the lead (harness's `Spe
 model, and they stand there also while the founder's AI account can't answer: what stands in the way then
 shows in that room once the founder writes, as in every room. The team and its message land together, so a
 founding taken up again leaves one. The sidebar opens that room on the founder's first Desk
-(`crates/app/sidebar-view/src/begins.rs`), and whoever sees it for the first time sees the words come as
-if they were being written (`crates/app/conversations-view/README.md`).
+(`crates/app/sidebar/view/src/begins.rs`), and whoever sees it for the first time sees the words come as
+if they were being written (`crates/app/conversations/view/README.md`).
 Between the rooms and the team it leaves the founder a first day (`procedure/first_day.rs`), made by
 frames they sign themselves, so all of it is theirs to delete: a shared page, first in Folders, that lists what is
 left to set up; a folder of tutorials, each a page that works on that network; and, where the pack recommends
@@ -587,7 +587,7 @@ describe module (`describe/`), its warning module (`warning/`) where its folder 
 view (with its notifier, when the view crate exports one), all at once and each crate in a target
 folder of its own, runs the crate's `interface` example,
 whose whole text is `parts::interface!(poll::Poll);` and which writes every part its code
-carries (for a program of this repository `crates/sdk/program-parts`, built with that program's feature and no other), packs them all with `crates/sdk/pack`, stamps the checkout's HEAD as built from the forge repository `REPO`
+carries (for a program of this repository `crates/founding/program-parts`, built with that program's feature and no other), packs them all with `crates/sdk/pack`, stamps the checkout's HEAD as built from the forge repository `REPO`
 names when git sees no change there, and prints its code id
 (the id the blobs contract gives the code framed as a
 `program` blob, never the file's own sha256). `parts` (`crates/sdk/parts`) is a
@@ -598,7 +598,7 @@ it stands in: cargo tells a checkout's crates apart by their path within it, so 
 of the SDK pinned before would stand for this one's.
 What the view asks of other programs is written into the packed code (`ducktape.asks`), each with the part of
 that program's interface it asks. Those of this repository's programs, and what each role is asked by its
-own crate (`validators-role.schema`), are read from `crates/sdk/founding/interfaces` of this checkout. For a view that asks a program of another repository,
+own crate (`validators-role.schema`), are read from `crates/founding/interfaces` of this checkout. For a view that asks a program of another repository,
 `--interfaces NAMESPACE=FOLDER` names the folder that holds the interfaces of that namespace's programs, each
 as `<its crate>.schema`; a pack that finds none is refused naming the program.
 `tools/pack.sh [--fast] [--interfaces NAMESPACE=FOLDER].. --alone VIEW_CRATE OUT` packs a view with no program

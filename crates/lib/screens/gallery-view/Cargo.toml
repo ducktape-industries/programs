@@ -1,0 +1,18 @@
+[package]
+name = "gallery-view"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+doctest = false
+
+# Pictures seen whole over the view they stand in, alike in every view that opens one.
+[dependencies]
+# a picture's chunks, as the files program names them
+abi.workspace = true
+view = { path = "../../../sdk/view" }
+
+[build-dependencies]
+sentences = { path = "../../../sdk/sentences" }

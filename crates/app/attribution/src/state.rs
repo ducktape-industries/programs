@@ -7,7 +7,7 @@ use abi::open::Later;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::{Item, Map, Set, Shrunk};
 
-use notifications_contract::{KeptRead, PanelsAsk, WordsAsk};
+use attribution_contract::{KeptRead, PanelsAsk, WordsAsk};
 
 use crate::{AccountNumber, Change, ProgramId, Reason, Relations, Strength};
 

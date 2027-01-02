@@ -1,0 +1,32 @@
+[package]
+name = "feeds-view"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+# A Rust-authored view, exported as a dynamically loaded wasm module by
+# `export_view!`; `unsafe_code` is not forbidden only because the module
+# exports need `#[unsafe(export_name)]`.
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+abi.workspace = true
+view = { path = "../../../sdk/view" }
+feeds-contract = { path = "../contract" }
+# who owns this network, and so may change or end any feed
+ownership-role = { path = "../../../roles/ownership" }
+ducklink = { workspace = true }
+serde.workspace = true
+
+[build-dependencies]
+sentences = { path = "../../../sdk/sentences" }
+
+[dev-dependencies]
+identity-role = { path = "../../../roles/identity" }
+
+[package.metadata.ducktape]
+ships = true
+rides = "feeds"

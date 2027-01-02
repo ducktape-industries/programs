@@ -16,7 +16,7 @@ borsh = { workspace = true }
 gitcore = { workspace = true }
 ducklink = { workspace = true }
 store = { path = "../../../sdk/store" }
-text-reads = { path = "../../../lib/text-reads" }
+text-reads = { path = "../../../lib/agents/text-reads" }
 
 [dev-dependencies]
 describe = { path = "../../../sdk/describe" }

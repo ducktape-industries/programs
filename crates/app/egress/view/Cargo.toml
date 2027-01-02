@@ -1,0 +1,43 @@
+[package]
+name = "egress-view"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+abi.workspace = true
+futures.workspace = true
+serde.workspace = true
+egress-contract = { path = "../contract" }
+# what egress's code asks of a node before the web can be on
+computers-view = { path = "../../../lib/screens/computers-view" }
+halo-role = { path = "../../../roles/halo" }
+programs-role = { path = "../../../roles/programs" }
+schedule-view = { path = "../../../lib/screens/schedule-view" }
+setting-view = { path = "../../../lib/screens/setting-view" }
+# several changes as the one motion they are voted on
+updating = { path = "../../../lib/screens/updating" }
+validators-role = { path = "../../../roles/validators" }
+view = { path = "../../../sdk/view" }
+vote-view = { path = "../../../lib/screens/vote-view" }
+
+[build-dependencies]
+sentences = { path = "../../../sdk/sentences" }
+
+[package.metadata.ducktape]
+ships = true
+rides = "egress"
+
+[dev-dependencies]
+egress = { path = ".." }
+# the section a program's code states what it needs in
+program = { path = "../../../sdk/program" }
+# a network of votes
+setting-view = { path = "../../../lib/screens/setting-view", features = ["testing"] }
+# where what is too old is updated
+software-trait = { path = "../../../traits/software" }

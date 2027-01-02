@@ -11,6 +11,6 @@ publish = false
 doctest = false
 
 [dependencies]
-language = { path = "../../lib/language", features = ["known"] }
+language = { path = "../../lib/text/language", features = ["known"] }
 serde.workspace = true
 serde_json.workspace = true

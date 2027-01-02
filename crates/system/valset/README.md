@@ -753,7 +753,7 @@ serve it in place of the page they had.
 The page runs with the authority of whoever opens it, their keys included, so only this vote puts
 one up. A followed network's web app arrives through release (`crates/app/release`), which fetches
 the archive, and release's ring account asks the validators for the vote; a network that runs no
-release asks for its node's pack's on the Software page (`crates/app/software-view`). `web::FILE`
+release asks for its node's pack's on the Software page (`crates/app/updates/software-view`). `web::FILE`
 names the archive in a pack, whose founding procedure casts this vote on a new network. `Motions`
 omits it, as it omits protocol votes; `Ballots` lists it.
 

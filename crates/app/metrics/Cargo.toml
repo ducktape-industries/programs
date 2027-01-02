@@ -18,7 +18,7 @@ ducklink = { workspace = true }
 figures-trait = { path = "../../traits/figures" }
 # which computers metrics is placed on, and that one of them sends an op
 halo-role = { path = "../../roles/halo" }
-halo-queue = { path = "../../lib/halo-queue" }
+halo-queue = { path = "../../lib/computers/halo-queue" }
 # the network's owners, who may change any figure
 ownership-role = { path = "../../roles/ownership" }
 program = { path = "../../sdk/program" }

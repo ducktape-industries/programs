@@ -1,0 +1,43 @@
+[package]
+name = "promises-view"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+# A Rust-authored view, exported as a dynamically loaded wasm module by
+# `export_view!`; `unsafe_code` is not forbidden only because the module
+# exports need `#[unsafe(export_name)]`.
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+futures.workspace = true
+view = { path = "../../../sdk/view" }
+promises-contract = { path = "../contract" }
+# the conversation about one of its own, drawn in its screen
+messaging-trait = { path = "../../../traits/messaging" }
+conversation = { path = "../../../lib/screens/conversation" }
+# an agent asked to propose a promise
+agents-trait = { path = "../../../traits/agents" }
+question-view = { path = "../../../lib/screens/question-view" }
+questions-trait = { path = "../../../traits/questions" }
+# who owns this network, and so agrees
+ownership-role = { path = "../../../roles/ownership" }
+# the task a broken promise opened, at the program that keeps it, and who has it
+tasks-trait = { path = "../../../traits/tasks" }
+ducklink = { workspace = true }
+error = { path = "../../../sdk/error" }
+serde.workspace = true
+
+[build-dependencies]
+sentences = { path = "../../../sdk/sentences" }
+
+[dev-dependencies]
+abi = { workspace = true }
+identity-role = { path = "../../../roles/identity" }
+
+[package.metadata.ducktape]
+ships = true
+rides = "promises"

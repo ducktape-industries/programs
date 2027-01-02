@@ -1,6 +1,6 @@
 //! The `connect` program: an outside agent product that speaks remote MCP and OAuth acts as an agent
 //! account its user approved once. The chain keeps requests and token hashes (`rules.rs`) and what the
-//! ops sent through it came to (`calls.rs`); its node serves the door (`halo-extension-connect`).
+//! ops sent through it came to (`calls.rs`); its node serves the door (`connect-halo`).
 mod calls;
 mod program;
 mod retired;

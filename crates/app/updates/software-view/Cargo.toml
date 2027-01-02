@@ -1,0 +1,66 @@
+[package]
+name = "software-view"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+# A Rust-authored view, exported as a dynamically loaded wasm module by
+# `export_view!`; `unsafe_code` is not forbidden only because the module
+# exports need `#[unsafe(export_name)]`.
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+# `abi::encode` and `abi::decode` for the programs op a vote carries; `abi::BlobId` is an app's code.
+abi.workspace = true
+# what a node offers: its catalog, its pack and the core of its release channel
+node-wire.workspace = true
+view = { path = "../../../sdk/view" }
+# whose a name is to change, and sending what its holder changes
+schedule-view = { path = "../../../lib/screens/schedule-view" }
+# an update as the one motion the validators vote on, as release writes it too
+updating = { path = "../../../lib/screens/updating" }
+# the votes that are open, and who each computer is
+vote-view = { path = "../../../lib/screens/vote-view" }
+# the program that fills release's role, asked and told by it
+releaser = { path = "../../../lib/screens/releaser" }
+# whether new code may replace live code (schema::judge), as release judges its arrivals
+program = { path = "../../../sdk/program" }
+# the part of an app that runs on a node: what its code asks for there that the network does not allow it
+# yet, and the vote that does
+computers-view = { path = "../../../lib/screens/computers-view" }
+# mints the links to an open vote and to About this network
+ducklink = { workspace = true }
+futures.workspace = true
+# whoever says what runs, takes the votes, places apps on computers and lets linked networks in
+programs-role = { path = "../../../roles/programs" }
+validators-role = { path = "../../../roles/validators" }
+halo-role = { path = "../../../roles/halo" }
+crosspond-role = { path = "../../../roles/crosspond" }
+# by the role it fills, which of the apps offered is the next version of this page
+software-trait = { path = "../../../traits/software" }
+# the name each linked network goes by
+crosspond-trait = { path = "../../../traits/crosspond" }
+release-contract = { path = "../../release/contract" }
+serde.workspace = true
+
+[build-dependencies]
+sentences = { path = "../../../sdk/sentences" }
+
+[dev-dependencies]
+# a code's rows laid out as the app lays them
+view = { path = "../../../sdk/view", features = ["laid"] }
+# where the reader is asked for their vote
+approvals-trait = { path = "../../../traits/approvals" }
+# how a test network names whoever keeps a computer or votes for one
+identity-role = { path = "../../../roles/identity" }
+release = { path = "../../release" }
+# the interfaces and calls a fake host answers as code sections
+borsh.workspace = true
+
+[package.metadata.ducktape]
+ships = true
+rides = "updates"
+asks_first = ["release"]

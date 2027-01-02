@@ -112,7 +112,7 @@ Every message between two forges is taken only from the forge-sync of the networ
 
 `Pack` names a repository forge holds, at most 64 wants and 64 haves. forge keeps the objects of every repository in one store, so an object's id doesn't say whose it is: `Pack` is taken only from a network that may copy all of them. Any other asks by `PackRefs`, names of refs of the repository, whose targets this end reads itself. Both are refused while forge-sync is placed on no node, since nothing would build a pack. Each link has one live pack per repository. A new ask takes the last one's place, whose asker is told `Unpackable`. So a linked network cannot grow this forge's state or its halo's work by asking more, and every ask it was answered `Packing` gets an end.
 
-A pack's `state` is `Open`, then `Begun { node, parts }`, then `Built { parts }`. forge-sync's halo code (`crates/halo-extension-forge-sync/halo`) moves it, on a node forge-sync is placed on:
+A pack's `state` is `Open`, then `Begun { node, parts }`, then `Built { parts }`. forge-sync's halo code (`crates/app/forge-sync/halo`) moves it, on a node forge-sync is placed on:
 
 - `Begin { n }` takes an open pack for the node that sends it. A pack begun by a node forge-sync is placed on no more may be begun again, which releases the parts it held.
 - `Part { n, part }` adds one part, a blob of kind `pack` the node has put. forge-sync holds it on a line of its own, `pack/<n>/<i>`, so the node ends its own custody of the bundle at once.

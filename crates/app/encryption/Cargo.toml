@@ -27,10 +27,10 @@ subscriber-trait = { path = "../../traits/subscriber" }
 subscriptions-trait = { path = "../../traits/subscriptions" }
 
 [dev-dependencies]
-conformance = { path = "../../sdk/conformance" }
+conformance = { path = "../../testing/conformance" }
 # the address mls announces at
 ducklink = { workspace = true }
 # the program at the role `mls` that the tests run beside
-other-mls = { path = "../../lib/other-mls" }
+other-mls = { path = "../../testing/other/mls" }
 # books and runs the pages the tests follow
 scheduler = { path = "../../system/scheduler" }

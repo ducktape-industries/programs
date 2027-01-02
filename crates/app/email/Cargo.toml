@@ -54,9 +54,9 @@ awaits = { path = "../../system/awaits" }
 # what the network is called from outside, which a request's link begins with
 crosspond-trait = { path = "../../traits/crosspond" }
 # the program at the role `encryption` that the tests run beside
-other-encryption = { path = "../../lib/other-encryption" }
+other-encryption = { path = "../../testing/other/encryption" }
 # another program in the role that keeps the conversations
-other-messaging = { path = "../../lib/other-messaging" }
+other-messaging = { path = "../../testing/other/messaging" }
 # who decides about an address, judged as it is on a network
 ownership = { path = "../../system/ownership" }
 scheduler = { path = "../../system/scheduler" }

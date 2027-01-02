@@ -104,11 +104,11 @@ mls keeps the public half of every version of each account's key, the MLS group 
 share the secret half, and that secret as those devices sealed it for each other. A client owes it three things: its place
 in that group, the secrets carried on to every place a later device looks, and a copy for the account's recovery words.
 
-Two clients are here, and neither needs the other: the page and its notifier (`crates/app/mls-devices-view`) and
-`ducktape-sealed key` (`crates/sdk/ducktape-sealed`), over one library, `crates/sdk/mls-client`. The notifier runs with the app,
+Two clients are here, and neither needs the other: the page and its notifier (`crates/app/mls/devices-view`) and
+`ducktape-sealed key` (`crates/lib/encryption/ducktape-sealed`), over one library, `crates/app/mls/client`. The notifier runs with the app,
 page open or not, and the app signs what it sends with nobody looking (`device.sign`), since mls fills the role `mls`. An app
 older than that signs for the page alone, so there a device does its part while the page is open on it. Every program that seals does so
-by `crates/lib/seal`'s `account`.
+by `crates/lib/encryption/seal`'s `account`.
 
 A program with another way to share a secret among devices can take this one's place in the role `mls`. It has to answer `keys`
 and `stand`, announce `account-key`, count its versions on from the last one here, and answer `Ask` on a device
@@ -240,7 +240,7 @@ it no longer needs. The code reads the device's secrets again each time the noti
 
 The app hands the ask over and says which program it is from (`device.ask`, view-wire's README). mls asks `programs` who fills
 the role `encryption` each time, and refuses any other program `unauthorized`. That code
-(`crates/app/mls-devices-view/src/answers.rs`) runs whether or not the page is open.
+(`crates/app/mls/devices-view/src/answers.rs`) runs whether or not the page is open.
 
 ## What it rests on
 
@@ -270,7 +270,7 @@ answer wrong. It only leaves whoever waited for it asleep.
 - `at-epoch/` (account, generation and epoch, version, device), `under-later/` (account, version, later version, device) and
   `words/` (account, the words' signing key, version, device) → a sealed secret. One device's second row at the same place
   changes nothing.
-- The groups, their commits, Welcomes and packages are the tables of `crates/lib/mls-groups`, which judges every commit as it
+- The groups, their commits, Welcomes and packages are the tables of `crates/lib/encryption/mls-groups`, which judges every commit as it
   does for identity, chat and files. Who is a member of a group here is `src/registry.rs`: every device that offered itself and is
   the account's.
 - `moves`' tables say whether this program hears identity yet.

@@ -60,7 +60,7 @@ def drawn(view):
     subprocess.run(["cargo", "test", "--quiet", "-p", view, "screens"], env=os.environ | {"SHOTS": str(out)}, check=True)
     kept = sorted(manifest.parent for manifest in out.glob("**/manifest.json"))
     if not kept:
-        sys.exit(f"no test of {view} keeps its screens: write one as examples/tally-view/src/tests/screens.rs does")
+        sys.exit(f"no test of {view} keeps its screens: write one as examples/tally/view/src/tests/screens.rs does")
     said = [subprocess.run([drawer, str(screens)], check=True, stdout=subprocess.PIPE, text=True).stdout for screens in kept]
     named = [line.split(": ", 1) for lines in said for line in lines.splitlines()]
     sheets = [(pathlib.Path(sheet), shows) for sheet, shows in named]

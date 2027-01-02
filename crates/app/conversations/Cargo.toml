@@ -5,7 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [features]
-# `document`: the blocks read into the document every view draws (`crates/lib/prose`), which the
+# `document`: the blocks read into the document every view draws (`crates/lib/text/prose`), which the
 # program itself has no use for.
 document = ["conversations-contract/document"]
 
@@ -26,7 +26,6 @@ identity-role = { path = "../../roles/identity" }
 ownership-role = { path = "../../roles/ownership" }
 scheduler-role = { path = "../../roles/scheduler" }
 abi = { workspace = true }
-design = { path = "../../sdk/design" }
 # where a bare link typed in prose ends (`ducklink::bare_end`)
 ducklink = { workspace = true }
 # the subscriptions role's interface: each post and cleared place announced at its own path
@@ -37,13 +36,13 @@ files-trait = { path = "../../traits/files" }
 transcripts-trait = { path = "../../traits/transcripts" }
 describe = { path = "../../sdk/describe" }
 # one message out of two edits of it
-both-edits = { path = "../../lib/both-edits" }
+both-edits = { path = "../../lib/text/both-edits" }
 # the key of a conversation with an agent, whose words are parts of text under it
 encryption-role = { path = "../../roles/encryption" }
 sealed-posts-trait = { path = "../../traits/sealed-posts" }
-sealed-words = { path = "../../lib/sealed-words" }
-mls-check = { path = "../../lib/mls-check" }
-mls-groups = { path = "../../lib/mls-groups" }
+sealed-words = { path = "../../lib/encryption/sealed-words" }
+mls-check = { path = "../../lib/encryption/mls-check" }
+mls-groups = { path = "../../lib/encryption/mls-groups" }
 borsh = { workspace = true }
 # an upgrade brings the rows earlier builds kept to what this one reads
 moves = { path = "../../sdk/moves" }
@@ -51,11 +50,11 @@ program = { path = "../../sdk/program", features = ["serde"] }
 sentence = { path = "../../sdk/sentence" }
 store = { path = "../../sdk/store" }
 # what an agent's tools that read a conversation answer
-heard-text = { path = "../../lib/heard-text" }
-tool-answers = { path = "../../lib/tool-answers" }
+heard-text = { path = "../../lib/agents/heard-text" }
+tool-answers = { path = "../../lib/agents/tool-answers" }
 serde_json = { workspace = true }
 # how search cuts a message's text and a search's terms into words, shared with pages
-words = { path = "../../lib/words" }
+words = { path = "../../lib/text/words" }
 
 [build-dependencies]
 sentences = { path = "../../sdk/sentences" }
@@ -66,8 +65,8 @@ programs = { path = "../../system/programs" }
 files = { path = "../files" }
 identity = { path = "../../system/identity" }
 # `conformance::labels`: link_previews read as a view reads it
-conformance = { path = "../../sdk/conformance" }
-mls-groups = { path = "../../lib/mls-groups", features = ["testing"] }
+conformance = { path = "../../testing/conformance" }
+mls-groups = { path = "../../lib/encryption/mls-groups", features = ["testing"] }
 access = { path = "../../system/access" }
 # seated at the notifications role in the tests of what conversations reports
 attribution = { path = "../attribution" }

@@ -610,7 +610,7 @@ fn the_guides_have_each_heading_the_manual_sends_an_agent_to() {
     let told = manual(&world.chain);
     let own = include_str!("../../README.md");
     let halo = include_str!("../../../../system/halo/README.md");
-    let workspace = include_str!("../../../../halo-extension-workspace/chain/README.md");
+    let workspace = include_str!("../../../workspace/README.md");
     for (guide, heading) in [
         (own, "## What an agent is told, and what it remembers"),
         (own, "## An agent that does not answer"),

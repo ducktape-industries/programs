@@ -142,7 +142,7 @@ about.
 
 What only somebody who changes this program, or writes another reader of it, needs. A program that reports speaks
 the trait of the `notifications` role, whatever program the role names, and names attribution nowhere. A reader
-that follows an account's notices speaks this program's own interface, the `notifications-contract` crate
+that follows an account's notices speaks this program's own interface, the `attribution-contract` crate
 (`crates/app/attribution/contract`), which also holds the ops a program built before the trait reports by. What an
 installed app asks here is the `notifications-role` crate (`crates/roles/notifications`), which any program in the
 role answers.
@@ -251,7 +251,7 @@ A program whose notices tell what someone said answers, beside the words, what t
 the recipient alone, the text by itself, its picture as the blobs that hold it in order, and `answer`, an op of
 that program whole but for its last field, a text. Where what was said is sealed to its readers, `text` says why
 the notice came, and `sealed` carries what the network holds of it and the name of its form, for a reader that
-opens it on the device (`crates/sdk/sealed-notice`). `by` is null where somebody wrote it whom no account is, and a
+opens it on the device (`crates/lib/encryption/sealed-notice`). `by` is null where somebody wrote it whom no account is, and a
 form that names its writer, such as a mail's, says who it was once it is opened. `Told` hands `Said` on as it came, with the program
 that gave it by the name it runs under now. A reader that takes an answer on the notice puts the borsh of what the
 person typed after those bytes and sends the op to that program as the person, so it needs to know no program's ops

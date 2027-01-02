@@ -1,0 +1,56 @@
+[package]
+name = "settings-view"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[features]
+# Builds the examples, which a person runs by hand: a test run builds none of them.
+examples = []
+
+[[example]]
+name = "settings-live"
+path = "examples/settings-live.rs"
+required-features = ["examples"]
+
+[dependencies]
+abi.workspace = true
+view = { path = "../../../sdk/view" }
+ownership-role = { path = "../../../roles/ownership" }
+identity-role = { path = "../../../roles/identity" }
+programs-contract = { path = "../contract" }
+# the way to what was reported, for whoever runs the network
+messaging-trait = { path = "../../../traits/messaging" }
+# whose screen says what rings the account
+notifications-trait = { path = "../../../traits/notifications" }
+# where links to My agents now open
+agents-trait = { path = "../../../traits/agents" }
+# the dialogs, and unblocking someone
+trust-view = { path = "../../../lib/screens/trust-view" }
+# whether a key of the account validates here
+validators-role = { path = "../../../roles/validators" }
+store = { path = "../../../sdk/store" }
+# the ways to reports and notifications
+ducklink = { workspace = true }
+serde.workspace = true
+futures.workspace = true
+# the picked picture decoded, cut and saved as the avatar's JPEG: the one
+# view-gpui (RenderImage) already links into every view
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp", "bmp"] }
+
+[build-dependencies]
+sentences = { path = "../../../sdk/sentences" }
+
+[dev-dependencies]
+identity = { path = "../../identity" }
+# `examples/settings-live.rs`: the view in the real app over the fake node
+rig = { path = "../../../testing/rig" }
+
+[package.metadata.ducktape]
+ships = true
+rides = "programs"

@@ -33,10 +33,10 @@ files-trait = { path = "../../traits/files" }
 encryption-role = { path = "../../roles/encryption" }
 describe = { path = "../../sdk/describe" }
 # what the chat_* tools answer
-tool-answers = { path = "../../lib/tool-answers" }
+tool-answers = { path = "../../lib/agents/tool-answers" }
 serde_json = { workspace = true }
 # a room text two people write at once, put into one
-both-edits = { path = "../../lib/both-edits" }
+both-edits = { path = "../../lib/text/both-edits" }
 # the crosspond/messaging wire chat speaks to linked networks, and the entry it takes it by
 messaging-protocol = { path = "../../protocols/messaging" }
 protocol = { path = "../../sdk/protocol" }
@@ -57,18 +57,18 @@ programs = { path = "../../system/programs" }
 attribution = { path = "../attribution" }
 conversations = { path = "../conversations" }
 # another program that keeps the conversations of its rooms
-other-messaging = { path = "../../lib/other-messaging" }
+other-messaging = { path = "../../testing/other/messaging" }
 files = { path = "../files" }
 hierarchy = { path = "../hierarchy" }
 identity = { path = "../../system/identity" }
 # `conformance::labels`: link_previews read as a view reads it
-conformance = { path = "../../sdk/conformance" }
-mls-groups = { path = "../../lib/mls-groups", features = ["testing"] }
+conformance = { path = "../../testing/conformance" }
+mls-groups = { path = "../../lib/encryption/mls-groups", features = ["testing"] }
 access = { path = "../../system/access" }
 awaits = { path = "../../system/awaits" }
 crosspond = { path = "../../system/crosspond" }
 # another network's log, for the packets a linked room's peer proves
-crosspond-rig = { path = "../../lib/crosspond-rig" }
+crosspond-rig = { path = "../../testing/crosspond-rig" }
 keyscheme = { workspace = true }
 scheduler = { path = "../../system/scheduler" }
 subscriptions = { path = "../subscriptions" }

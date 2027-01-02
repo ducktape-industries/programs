@@ -4,7 +4,7 @@ A view is a wasm32 cdylib on `view`. It builds a widget tree the host
 lays out and draws, hears meaning-level events back, and asks the host for
 data through a fixed table of methods. This page is the whole surface.
 
-Read `crates/app/example-view/src/lib.rs` first: one file, the smallest view
+Read `crates/sdk/example-view/src/lib.rs` first: one file, the smallest view
 that uses every core feature once (a stream followed, a listing read, a
 bound field, a write, a refusal shown, a restore), with a comment on every
 piece and its tests under it. It is built and tested with the workspace and
@@ -1259,7 +1259,7 @@ the same `key` capability: `key.mls` carries one `mls_keys::Call` for a program 
 call's answer, and `key.mls_turn` is a turn on that member, exclusive across every view and process
 of the device. The host holds one member per program for that program's own view and refuses any other
 view, a view it embeds included: an embedded view that needs sealed text asks its embedder
-(`host.frame_ask`). `mls_keys::Asked` is the view's side of it (crates/sdk/mls-keys).
+(`host.frame_ask`). `mls_keys::Asked` is the view's side of it (crates/lib/encryption/mls-keys).
 
 A value is the view's own borsh bytes (`view::store` has the same calls
 over a `Host`). Ordinary `store.set` writes stay on this device,
@@ -1437,7 +1437,7 @@ view a person can pick to lay that window out. Such a view follows
 headings and words of its own around them. To lay out asking an agent too, it
 asks `Host::hosted` in its `attach`, follows `WatchSpotlightAsk` where that
 lists it, and draws that while it holds an item. It declares `Capability::Spotlight` alone and `DOORLESS`, or it does not
-build. `crates/app/spotlight-view` is the one the app itself carries.
+build. `crates/app/spotlight/view` is the one the app itself carries.
 
 A voice the view keeps is a take. A `microphone(id).track(&mic)` with
 `Capability::Recording` beside `Capability::Microphone` records from
@@ -1957,7 +1957,7 @@ them may drop the words or the reason they were refused.
   person's own press.
 - An edit is sent only while the account that wrote it is seated.
 - A save carries only what its writer changed and names the text it was written over, and two people's
-  words go into one text (`crates/lib/both-edits`) where the chain orders them: in the program that
+  words go into one text (`crates/lib/text/both-edits`) where the chain orders them: in the program that
   keeps the text, as its op lands. No view asks a person to choose between two texts, or says that
   something moved and leaves them to begin again. Only a text no op can read, a file's contents, is put
   together by its view: refused as stale (`Ended::is_stale`), it reads the file again, puts both in and
@@ -2007,11 +2007,11 @@ A view uses one of the two, since both keep their records under `unsent/<account
 outlives the code that wrote it, so its shape changes as the snapshot's does, only by what an older
 one still reads as. One the view cannot read is left where it lies.
 
-`pages-view` (`crates/app/pages-view/src/records.rs`) and `sketch-view`
-(`crates/app/sketch-view/src/records.rs`) keep pages and boards in `Slots`; `forge-view`
-(`crates/app/forge-view/src/drafts.rs`), `harness-view` and `chat-view` keep their forms and prompts in `Records`,
-`quickchat-view` its older unsent questions there, and `email-view` (`crates/app/email-view/src/letters.rs`)
-its letters, sealed; `conversations-view` (`crates/app/conversations-view/src/kept_drafts.rs`) keeps
+`pages-view` (`crates/app/pages/view/src/records.rs`) and `sketch-view`
+(`crates/app/sketch/view/src/records.rs`) keep pages and boards in `Slots`; `forge-view`
+(`crates/app/forge/view/src/drafts.rs`), `harness-view` and `chat-view` keep their forms and prompts in `Records`,
+`quickchat-view` its older unsent questions there, and `email-view` (`crates/app/email/view/src/letters.rs`)
+its letters, sealed; `conversations-view` (`crates/app/conversations/view/src/kept_drafts.rs`) keeps
 each draft of a message in a record of its own making, since a post under way goes on in the pane that
 sends it while the others show it. A test for it types, sends, types again, leaves,
 and only then lets the host answer; another opens the view anew over the same store
@@ -2044,7 +2044,7 @@ English word is fine, but a whole sentence left in English is a translation gap.
 
 A line is ICU MessageFormat: `{name}` for a value, `{count, plural, one {# room} other {# rooms}}` for a count, whose forms
 are the language's own by Unicode's CLDR, `{count, number}` for one grouped by thousands, `{name, particle, 이/가}` for
-the particle a Korean word takes, and `{name, lower}` for a label an English sentence writes small (`crates/lib/language`).
+the particle a Korean word takes, and `{name, lower}` for a label an English sentence writes small (`crates/lib/text/language`).
 A value takes one of these at a time. A sentence that takes no value stands as it is read, with no sign quoted. None begins
 or ends with a space, which a translation loses: a space between two sentences stands in the code.
 
@@ -2142,8 +2142,8 @@ warning. Where a name is held rather than said, as in a constant or a shortcut, 
   name. `OTHER_MEANINGS` lists exceptions by file: `"MO"` means Monday in iCalendar, `"id"` a field on the wire, and a
   mail from outside has its code under a word of its own language.
   Under the views three crates know a script or a language, and rightly: the Hangul
-  faces of `design` follow the letters drawn, the particles of `crates/lib/language` are grammar, and EUC-KR in
-  `crates/lib/table-files` is how old files are written.
+  faces of `design` follow the letters drawn, the particles of `crates/lib/text/language` are grammar, and EUC-KR in
+  `crates/lib/text/table-files` is how old files are written.
 - **A test reads what a reader does.** `cx.simulate_locale(&["ko-KR"])` before the view opens has it speak Korean, and
   `cx.left_in_english(&[..])` is every text and name the frame still says in Latin letters beside those given. A network that
   puts lines is a handler for `Query<profile_trait::Asked>` (`src/tests/speech.rs`); with none, no line is put.
@@ -2395,7 +2395,7 @@ eased curve would paint the pane at the display's rate until the ground is gone,
 A turn stays with its row until more rows come, because a frame without it would cut the entrance
 short. A row that keeps itself with `cx.memo` holds its turn in its `deps`. Only a node with an `id`
 is followed from frame to frame, and it is followed within its row of a `list`: the rows themselves
-do not slide. A page's to-dos do by being set back within their rows first (`crates/app/pages-view/README.md`,
+do not slide. A page's to-dos do by being set back within their rows first (`crates/app/pages/view/README.md`,
 "What a tick does"). A sensor stands around a sliding row and not in it: it is told the row's new
 place once instead of every frame on the way. A row scrolled out of view is told nothing more, so of
 two rows last told one place, `CarriedRows` takes the one told later to be there.
@@ -2418,7 +2418,7 @@ or typed in, and what says it is off, are silent.
 | What they drag passes one step of many | `Tick` for each new place it would land; before one row and after the row above are one place, and where it already stands is none | `design::CarriedRows`, or the view that follows the drag |
 | What they drag comes to where letting go does something | `Catch`, each time it comes there | `design::slide_to`, or the view that follows the drag |
 | Something of theirs is finished, or what they approved went through | `Done`, once for a batch, and `Failed` in its place if any of the batch did not go | The view: a to-do ticked, an approval, a vote, a change merged. Any other save that landed is silent, so that this stays news |
-| An answer is being written | `Murmur` as each part comes | The view. It is off until a person turns it on, so a view that would read only for this follows `host.felt` first (`crates/app/conversations-view/src/working.rs`) |
+| An answer is being written | `Murmur` as each part comes | The view. It is off until a person turns it on, so a view that would read only for this follows `host.felt` first (`crates/app/conversations/view/src/working.rs`) |
 
 `cx.haptic(Haptic::..)` says one, named by how it feels and never by what it is for; the host plays it,
 or nothing at all, by the device, its settings and whether the view is on screen, so a view sends it
@@ -2455,12 +2455,12 @@ go in the `then` of the last (shareable-view's `lands`). And what a person decli
 them: `Ended::is_declined` tells it apart, and a view that says how an op ended in a notice of its own
 says nothing then and leaves what they were doing as it stood. `design::ended` and `design::failure`
 have words for it, for a line that stands by the button and has to say why nothing came
-(`crates/app/harness-view/src/sends.rs` does both).
+(`crates/app/harness/view/src/sends.rs` does both).
 
 A press lets one op ask the person, and only for a few seconds; after that the host refuses the op with
 `needs_gesture`. So a view that reads, checks or puts something before it sends may have no press left,
 and that is no failure (`host::needs_press`): it keeps what it has ready and asks for another press in
-words of its own (`crates/app/software-view`). A test spends one with `spends_the_press()`.
+words of its own (`crates/app/updates/software-view`). A test spends one with `spends_the_press()`.
 
 A haptic is a request of the `host` family: a view that says one, or whose rows `design::CarriedRows`
 carries, declares `Capability::Host`, and the kit says its own only where the view does. A haptic goes
@@ -2730,7 +2730,7 @@ part is `view::Visits`, one field of its state:
   last, so that Back never shows one twice (app ARCHITECTURE.md, "Back"), and it can only do so by
   the page's name. `Stands::visit(depth, page, visit)` names both: `page` is the page alone, `visit`
   the page with what the link led to or with the visit's number, and the SDK takes the one that fits
-  the pointer. Under a finger `visit` is then how the page stands, as a tab is. `sdk/conformance`
+  the pointer. Under a finger `visit` is then how the page stands, as a tab is. `testing/conformance`
   holds that every view that numbers its visits says so.
 - **A tab is no step.** One Back always leads to another page than the one on the screen, from
   whichever of its tabs. So the tab a page is on, the range it is read over, the branch or the folders
@@ -2740,7 +2740,7 @@ part is `view::Visits`, one field of its state:
   view's code: a page returned to after new code came opens as its name alone says. What is only the
   keyboard's or a side panel's stays out of both. What a reader opens from a row and leaves by Back is
   a page: Files' history is one under a finger and a tab under a pointer. `cx.simulate_turn(tab)`
-  presses a tab in a view's test and fails where the press was named to the host, and `sdk/conformance`
+  presses a tab in a view's test and fails where the press was named to the host, and `testing/conformance`
   holds that every view with tabs has one.
 - **Say where it opens.** `attach` makes the field: `self.visits = Visits::follow(cx, opens_on, ..)`,
   where `opens_on` is the `Stands` of the page the view opens on, from the one function every
@@ -2766,7 +2766,7 @@ part is `view::Visits`, one field of its state:
   names the first page and says nothing. A view that knows only once it has read that a link names
   nothing calls `visits.leads_nowhere(route, cx)` then, and one that keeps no `Visits` draws
   `design::opens_nothing` from a field of its own. A thing that was there and is gone is not this:
-  its page says so itself. Its test is `cx.simulate_link_to_nothing(route)`, and `sdk/conformance`
+  its page says so itself. Its test is `cx.simulate_link_to_nothing(route)`, and `testing/conformance`
   holds that every view that opens links has one.
 - **One press on a link is one visit.** A view that must read to know which page a link leads to
   names the place at once, marked `routed()`, and marks `replaces()` when the read shows a page
@@ -2851,7 +2851,7 @@ back from the place the host returned; `reader_moved_on()` says the reader opene
 themselves. What stood at a visit is kept under its number and stood at again on a return: a view
 that frames a conversation hands it the number (`conversation::frame::Given::visit`), as
 chat and tasks do, and draws that frame from one place to the next, also while the page around it is
-still read: a frame left out of one draw is let go, and what it kept of each visit with it. Pages keeps the line at the page's top (`crates/app/pages-view/src/visited.rs`).
+still read: a frame left out of one draw is let go, and what it kept of each visit with it. Pages keeps the line at the page's top (`crates/app/pages/view/src/visited.rs`).
 
 ## Its cards on the lock screen
 

@@ -33,7 +33,7 @@ sentence = { path = "../../sdk/sentence" }
 store = { path = "../../sdk/store" }
 subscriber-trait = { path = "../../traits/subscriber" }
 subscriptions-trait = { path = "../../traits/subscriptions" }
-updating = { path = "../../sdk/updating" }
+updating = { path = "../../lib/screens/updating" }
 validators-role = { path = "../../roles/validators" }
 
 [build-dependencies]
@@ -43,6 +43,6 @@ sentences = { path = "../../sdk/sentences" }
 programs = { path = "../../system/programs" }
 awaits = { path = "../../system/awaits" }
 crosspond = { path = "../../system/crosspond" }
-crosspond-rig = { path = "../../lib/crosspond-rig" }
+crosspond-rig = { path = "../../testing/crosspond-rig" }
 scheduler = { path = "../../system/scheduler" }
 subscriptions = { path = "../subscriptions" }

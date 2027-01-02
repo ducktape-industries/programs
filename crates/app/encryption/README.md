@@ -137,9 +137,9 @@ encryption works that out as it is asked, from its own rows and from what `mls` 
 no moment in which a text goes under a key that somebody gone could have, and no message whose loss would hide it. What
 `mls` announces only wakes the devices that have something to do.
 
-Two clients are here, and neither needs the other: the screen's own parts (`crates/app/encryption-view`), which the app
-runs whether or not that screen is open, and `ducktape-sealed` (`crates/sdk/ducktape-sealed`). Both go over one library,
-`crates/sdk/encryption-client`. In the app one part does what is owed (`notifier.rs`), and one answers other programs' code
+Two clients are here, and neither needs the other: the screen's own parts (`crates/app/encryption/view`), which the app
+runs whether or not that screen is open, and `ducktape-sealed` (`crates/lib/encryption/ducktape-sealed`). Both go over one library,
+`crates/app/encryption/client`. In the app one part does what is owed (`notifier.rs`), and one answers other programs' code
 (`answers.rs`, the role's `Ask`).
 
 ## A client of your own
@@ -188,7 +188,7 @@ written down: what is owed stays owed. Every op a device sends is signed with it
 Every value is borsh: integers are little-endian, and a text or a list of bytes is a u32 length and then the bytes. `net` is
 the network's name, the part of the chain id before the salt: `pond` of `pond-1a2b3c4d`. `<at>` says which version of which
 thing: `bytes net, text bound_to, text kind, text id, u32 version`, with `bound_to` as `Key` answers it, which is the name the
-program had when encryption first heard of it. All of it is in `crates/lib/thing-keys`.
+program had when encryption first heard of it. All of it is in `crates/lib/encryption/thing-keys`.
 
 **A version's key** is 32 random bytes. Two things are drawn from it, each 32 bytes of HKDF-SHA256 of the key with no salt and
 one of these infos:

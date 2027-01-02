@@ -1,0 +1,23 @@
+[package]
+name = "notices-view"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+doctest = false
+
+[dependencies]
+view = { path = "../../../sdk/view" }
+serde.workspace = true
+
+[dev-dependencies]
+image = { version = "0.25", default-features = false, features = ["webp"] }
+
+[build-dependencies]
+sentences = { path = "../../../sdk/sentences" }
+
+[package.metadata.ducktape]
+ships = true

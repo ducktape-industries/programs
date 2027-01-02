@@ -1,0 +1,120 @@
+[package]
+name = "conversations-view"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+# A Rust-authored view, exported as a dynamically loaded wasm module by
+# `export_view!`; `unsafe_code` is not forbidden only because the module
+# exports need `#[unsafe(export_name)]`.
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+# the @ picker every view shares: its choices, matching, menu and token
+mention-view = { path = "../../../lib/screens/mention-view" }
+# a message's pictures and videos, and a draft's, seen whole
+gallery-view = { path = "../../../lib/screens/gallery-view" }
+vote-view = { path = "../../../lib/screens/vote-view" }
+# what a room with nothing to show draws while its network is away
+hurdle-view = { path = "../hurdle-view" }
+scene-view = { path = "../../../lib/screens/scene-view" }
+view = { path = "../../../sdk/view" }
+futures.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+ducklink = { workspace = true }
+agents-trait = { path = "../../../traits/agents" }
+# where the encrypted answer of an agent is said, how its feed reads and what it says
+sealed-talk-trait = { path = "../../../traits/sealed-talk" }
+sealed-words = { path = "../../../lib/encryption/sealed-words" }
+model-wire = { path = "../../../lib/agents/model-wire" }
+# only the link to the tab in Agents that frames the provider's form
+harness-contract = { path = "../../harness/contract" }
+rooms-trait = { path = "../../../traits/rooms" }
+conversations-contract = { path = "../contract", features = ["document"] }
+# what the network holds of a sealed message, and whose keys are in its conversation
+conversations-sealed = { path = "../sealed", features = ["view"] }
+files-contract = { path = "../../files/contract" }
+files-trait = { path = "../../../traits/files" }
+resource-trait = { path = "../../../traits/resource" }
+file-reads = { path = "../../../lib/screens/file-reads" }
+# the recent reactions and skin tone, sealed in the account's personal Files folder for this program
+files-sealed = { path = "../../files/sealed", features = ["view", "personal"] }
+# a canvas link's card: where the canvas view keeps each frame's picture and their index
+canvas-files = { path = "../../../lib/text/canvas-files" }
+# whether a linked thing's program offers the reader an answer to give on its card
+link-offers = { path = "../../../lib/screens/link-offers" }
+# whether an edit no one answered for is in the message as it stands
+both-edits = { path = "../../../lib/text/both-edits" }
+# how a file's bytes stand sealed: how many segments a size makes, and how much of it each opens to
+seal = { path = "../../../lib/encryption/seal" }
+# the hash its card shows of the bytes the network holds of a sealed message
+sha2.workspace = true
+# the picker's emoji: Unicode's whole set in CLDR order, names, shortcodes, skin tones
+emojis = "0.9"
+identity-role = { path = "../../../roles/identity" }
+# why no AI account answers what an agent asks, and the account a press opens
+harness-provider-trait = { path = "../../../traits/harness-provider" }
+# an agent's writing/thinking mark beside the message it answers, every conversation view's
+working-view = { path = "../../../lib/screens/working-view" }
+# the field a message is written in, its formats and what Enter and a paste make of it
+writing-view = { path = "../../../lib/screens/writing-view" }
+# a found word's ranges in a message, as every view's find marks them
+words = { path = "../../../lib/text/words" }
+program = { path = "../../../sdk/program", features = ["serde"] }
+abi.workspace = true
+# a custom emoji's picture, decoded and shrunk before it is put
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp", "bmp"] }
+# an animated emoji shrunk frame by frame, each frame clearing the one before
+gif = "0.14"
+ownership-role = { path = "../../../roles/ownership" }
+# the record of how far the account read, which this view's notifier keeps with its devices
+notifications-trait = { path = "../../../traits/notifications" }
+policy-view = { path = "../../../lib/screens/policy-view" }
+# what "Encryption details" shows of a sealed message
+proof-view = { path = "../../../lib/screens/proof-view" }
+# the dialogs that report a message and block who wrote it
+trust-view = { path = "../../../lib/screens/trust-view" }
+# code blocks, tables and headings drawn as forge-view draws them, with no parser
+markdown = { path = "../../../lib/text/markdown" }
+# a `mermaid` or `json-render` block drawn as the picture it writes
+fence-view = { path = "../../../lib/screens/fence-view" }
+borsh.workspace = true
+borsh-json = { workspace = true }
+programs-role = { path = "../../../roles/programs" }
+validators-role = { path = "../../../roles/validators" }
+
+[build-dependencies]
+sentences = { path = "../../../sdk/sentences" }
+
+[dev-dependencies]
+access = { path = "../../../system/access" }
+attribution = { path = "../../attribution" }
+awaits = { path = "../../../system/awaits" }
+files = { path = "../../files" }
+identity = { path = "../../../system/identity" }
+ownership = { path = "../../../system/ownership" }
+programs = { path = "../../../system/programs" }
+store = { path = "../../../sdk/store" }
+# the interface a role vote is written by
+valset = { path = "../../../system/valset" }
+scheduler = { path = "../../../system/scheduler" }
+rig = { path = "../../../testing/rig" }
+# a message to an agent as the network holds it, and whose key opens it
+encryption-role = { path = "../../../roles/encryption" }
+mls-role = { path = "../../../roles/mls" }
+chat = { path = "../../chat" }
+# what a program answers of an op held for its reader's yes
+confirming-trait = { path = "../../../traits/confirming" }
+conversations = { path = "..", features = ["document"] }
+messaging-trait = { path = "../../../traits/messaging" }
+# a message laid out as the app lays it
+view = { path = "../../../sdk/view", features = ["laid"] }
+
+[package.metadata.ducktape]
+ships = true
+rides = "conversations"
+host_random = true

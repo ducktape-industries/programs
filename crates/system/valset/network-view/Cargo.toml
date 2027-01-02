@@ -1,0 +1,51 @@
+[package]
+name = "network-view"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+# A Rust-authored view, exported as a dynamically loaded wasm module by
+# `export_view!`; `unsafe_code` is not forbidden only because the module
+# exports need `#[unsafe(export_name)]`.
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+abi.workspace = true
+ducklink.workspace = true
+futures.workspace = true
+serde.workspace = true
+view = { path = "../../../sdk/view" }
+vote-view = { path = "../../../lib/screens/vote-view" }
+schedule-view = { path = "../../../lib/screens/schedule-view" }
+setting-view = { path = "../../../lib/screens/setting-view" }
+# what its own program alone answers: the door, the cap, the bounds of a preparation
+valset-contract = { path = "../contract" }
+validators-role = { path = "../../../roles/validators" }
+programs-role = { path = "../../../roles/programs" }
+# what a vote lets a program do on computers, in words
+halo-role = { path = "../../../roles/halo" }
+# the roles of the programs that keep a setting on a screen of their own
+profile-trait = { path = "../../../traits/profile" }
+identity-role = { path = "../../../roles/identity" }
+protocol = { path = "../../../sdk/protocol" }
+release-protocol = { path = "../../../protocols/release" }
+# the page new versions are put to a vote on
+software-trait = { path = "../../../traits/software" }
+
+[build-dependencies]
+sentences = { path = "../../../sdk/sentences" }
+
+[dev-dependencies]
+# where the reader is asked for their vote
+approvals-trait = { path = "../../../traits/approvals" }
+# its own program, and those whose own words an op is told in
+valset = { path = ".." }
+halo = { path = "../../halo" }
+programs = { path = "../../programs" }
+
+[package.metadata.ducktape]
+ships = true
+rides = "valset"

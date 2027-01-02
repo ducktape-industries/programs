@@ -1,0 +1,20 @@
+[package]
+name = "other-hierarchy"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+test = false
+
+[dependencies]
+abi = { workspace = true }
+borsh = { workspace = true }
+ducklink = { workspace = true }
+hierarchy-trait = { path = "../../../traits/hierarchy" }
+# whom a query is read for, so a shelf of one's own is shown to nobody else
+identity-role = { path = "../../../roles/identity" }
+personal-trait = { path = "../../../traits/personal" }
+program = { path = "../../../sdk/program" }
+store = { path = "../../../sdk/store" }

@@ -1,0 +1,35 @@
+# What a new network is seeded with: the rooms it opens, in this order, and `folder`, the folder of
+# its Workspace they are filed in, `room` being the one chief's first message stands in and each person who comes
+# later is seated in, and once it has a model account the team, each member's prompt, face, rooms,
+# whether it keeps a single conversation and whether it is the one woken for what goes wrong on the
+# network (`crates/founding/starting-team/src/watched.rs`), and the workspace tools each member gets once a
+# node runs them. What the founding leaves its founder beside these is founding-procedure's
+# (`first_day`).
+folder = "Engineering"
+room = "founders"
+rooms = []
+max_tokens = 32000
+
+[[members]]
+name = "chief"
+about = "The one you talk to: answers your questions, gives tech what is to be built and sees it through."
+prompt = "agents/chief.md"
+face = "agents/chief"
+listen = ["founders"]
+single_conversation = true
+
+[[members]]
+name = "tech"
+about = "Builds what you ask for, opens each change and puts it live."
+prompt = "agents/tech.md"
+face = "agents/tech"
+woken = true
+
+[[members]]
+name = "reviewer"
+about = "Reads each change before it lands and sends it back when something is wrong."
+prompt = "agents/reviewer.md"
+face = "agents/reviewer"
+
+[workspace]
+tools = "tools"

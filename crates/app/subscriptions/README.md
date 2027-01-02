@@ -108,4 +108,4 @@ screen and older programs ask of it.
   something was asked for and is not over, and only what happens at those counts in `went/`, since a program
   says `ended` of things nobody asked for, too. How long something waits at its address is the promises
   program's to count.
-- Now is `crates/app/subscriptions-view`.
+- Now is `crates/app/subscriptions/view`.

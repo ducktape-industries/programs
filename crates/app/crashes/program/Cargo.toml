@@ -11,5 +11,5 @@ test = false
 
 [dependencies]
 crashes = { path = ".." }
-halo-extension-crashes-halo = { path = "../../../halo-extension-crashes/halo" }
+crashes-halo = { path = "../halo" }
 program = { path = "../../../sdk/program" }

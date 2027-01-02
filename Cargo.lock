@@ -86,6 +86,7 @@ dependencies = [
  "abi",
  "access",
  "acp-adapter-trait",
+ "acp-contract",
  "acp-trait",
  "adapter-rule",
  "ahead-trait",
@@ -100,7 +101,6 @@ dependencies = [
  "describe",
  "ducklink",
  "halo",
- "halo-extension-acp-contract",
  "halo-queue",
  "halo-role",
  "harness-provider-trait",
@@ -440,6 +440,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "acp-contract"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "halo-role",
+ "harness-provider-trait",
+ "pending-trait",
+ "program",
+ "store",
+]
+
+[[package]]
 name = "acp-describe"
 version = "0.1.0"
 dependencies = [
@@ -448,11 +461,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "acp-halo"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "acp",
+ "acp-adapter-trait",
+ "borsh",
+ "followed-trait",
+ "halo-queue",
+ "halo-role",
+ "identity-role",
+ "model-wire",
+ "pending-trait",
+ "program",
+ "programs-role",
+ "serde",
+ "serde_json",
+ "store",
+]
+
+[[package]]
 name = "acp-program"
 version = "0.1.0"
 dependencies = [
  "acp",
- "halo-extension-acp-halo",
+ "acp-halo",
  "program",
 ]
 
@@ -1259,13 +1293,13 @@ name = "attribution"
 version = "0.1.0"
 dependencies = [
  "abi",
+ "attribution-contract",
  "borsh",
  "conformance",
  "describe",
  "followed-trait",
  "identity-role",
  "moves",
- "notifications-contract",
  "notifications-role",
  "notifications-trait",
  "notifier-trait",
@@ -1273,6 +1307,20 @@ dependencies = [
  "scheduler-role",
  "store",
  "subscriptions-trait",
+]
+
+[[package]]
+name = "attribution-contract"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "describe",
+ "notifications-role",
+ "notifications-trait",
+ "notifier-trait",
+ "program",
+ "store",
 ]
 
 [[package]]
@@ -1295,9 +1343,9 @@ dependencies = [
 name = "attribution-view"
 version = "0.1.0"
 dependencies = [
+ "attribution-contract",
  "futures",
  "messaging-trait",
- "notifications-contract",
  "notifier-trait",
  "sentences",
  "serde",
@@ -2284,7 +2332,6 @@ dependencies = [
  "files-sealed",
  "files-trait",
  "forge",
- "futures",
  "halo-role",
  "harness-provider-trait",
  "hierarchy-trait",
@@ -2312,6 +2359,13 @@ dependencies = [
  "toml 1.1.6+spec-1.1.0",
  "view",
  "words",
+]
+
+[[package]]
+name = "checkout"
+version = "0.1.0"
+dependencies = [
+ "toml 1.1.6+spec-1.1.0",
 ]
 
 [[package]]
@@ -2876,6 +2930,7 @@ dependencies = [
  "awaits",
  "blob",
  "borsh",
+ "compute-contract",
  "describe",
  "ducklink",
  "figures-trait",
@@ -2883,7 +2938,6 @@ dependencies = [
  "files-trait",
  "forge-trait",
  "halo",
- "halo-extension-compute-contract",
  "halo-queue",
  "halo-role",
  "identity",
@@ -2908,6 +2962,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "compute-contract"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "halo-queue",
+ "identity-role",
+ "program",
+ "runner-trait",
+ "serde",
+ "serde_json",
+ "store",
+]
+
+[[package]]
 name = "compute-describe"
 version = "0.1.0"
 dependencies = [
@@ -2916,11 +2985,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "compute-halo"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "blob",
+ "borsh",
+ "compute",
+ "ducklink",
+ "files",
+ "forge-trait",
+ "halo-queue",
+ "halo-role",
+ "program",
+ "serde_json",
+ "store",
+ "tempfile",
+]
+
+[[package]]
 name = "compute-program"
 version = "0.1.0"
 dependencies = [
  "compute",
- "halo-extension-compute-halo",
+ "compute-halo",
  "program",
 ]
 
@@ -2930,11 +3018,11 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "compute",
+ "compute-contract",
  "ducklink",
  "error",
  "files-trait",
  "futures",
- "halo-extension-compute-contract",
  "halo-role",
  "identity-role",
  "metrics-trait",
@@ -2986,6 +3074,7 @@ dependencies = [
  "blobs-role",
  "borsh",
  "borsh-json",
+ "checkout",
  "crosspond",
  "crosspond-rig",
  "crosspond-role",
@@ -3068,11 +3157,34 @@ dependencies = [
 ]
 
 [[package]]
+name = "connect-halo"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "awaits-role",
+ "borsh",
+ "borsh-json",
+ "connect",
+ "design",
+ "halo-http",
+ "halo-role",
+ "identity-role",
+ "program",
+ "programs-role",
+ "sentences",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "workspace-contract",
+ "workspace-trait",
+]
+
+[[package]]
 name = "connect-program"
 version = "0.1.0"
 dependencies = [
  "connect",
- "halo-extension-connect-halo",
+ "connect-halo",
  "program",
 ]
 
@@ -3229,7 +3341,6 @@ dependencies = [
  "crosspond-trait",
  "deeds-trait",
  "describe",
- "design",
  "ducklink",
  "encryption-role",
  "files",
@@ -3275,7 +3386,6 @@ dependencies = [
  "crosspond-trait",
  "describe",
  "design",
- "ducklink",
  "identity-role",
  "messaging-trait",
  "mls-groups",
@@ -3701,11 +3811,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "crashes-halo"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "crashes-contract",
+ "halo-http",
+ "halo-queue",
+ "halo-role",
+ "program",
+ "serde",
+ "serde_json",
+ "store",
+]
+
+[[package]]
 name = "crashes-program"
 version = "0.1.0"
 dependencies = [
  "crashes",
- "halo-extension-crashes-halo",
+ "crashes-halo",
  "program",
 ]
 
@@ -3880,11 +4006,37 @@ dependencies = [
 ]
 
 [[package]]
+name = "crosspond-halo"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "awaits",
+ "blob",
+ "borsh",
+ "crosspond",
+ "crosspond-contract",
+ "crosspond-rig",
+ "followed-trait",
+ "halo-role",
+ "identity",
+ "identity-role",
+ "keyscheme",
+ "pack",
+ "program",
+ "programs-role",
+ "protocol",
+ "scheduler",
+ "store",
+ "validators-role",
+ "valset",
+]
+
+[[package]]
 name = "crosspond-program"
 version = "0.1.0"
 dependencies = [
  "crosspond",
- "halo-extension-crosspond-halo",
+ "crosspond-halo",
  "program",
 ]
 
@@ -4607,11 +4759,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "egress-halo"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "egress",
+ "egress-contract",
+ "halo-queue",
+ "program",
+ "serde",
+ "serde_json",
+ "store",
+]
+
+[[package]]
 name = "egress-program"
 version = "0.1.0"
 dependencies = [
  "egress",
- "halo-extension-egress-halo",
+ "egress-halo",
  "program",
 ]
 
@@ -4779,11 +4945,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "email-halo"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "blob",
+ "borsh",
+ "email",
+ "encryption-role",
+ "halo-http",
+ "halo-role",
+ "program",
+]
+
+[[package]]
 name = "email-program"
 version = "0.1.0"
 dependencies = [
  "email",
- "halo-extension-email-halo",
+ "email-halo",
  "program",
 ]
 
@@ -5362,11 +5542,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "files-halo"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "error",
+ "files",
+ "files-contract",
+ "files-sealed",
+ "halo-queue",
+ "halo-role",
+ "identity",
+ "identity-contract",
+ "mls-groups",
+ "mls-view",
+ "program",
+ "sha2 0.10.9",
+]
+
+[[package]]
 name = "files-program"
 version = "0.1.0"
 dependencies = [
  "files",
- "halo-extension-files-halo",
+ "files-halo",
  "program",
 ]
 
@@ -5775,11 +5975,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "forge-sync-halo"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "blob",
+ "borsh",
+ "followed-trait",
+ "forge-contract",
+ "forge-sync",
+ "gitcore",
+ "halo-queue",
+ "halo-role",
+ "program",
+]
+
+[[package]]
 name = "forge-sync-program"
 version = "0.1.0"
 dependencies = [
  "forge-sync",
- "halo-extension-forge-sync-halo",
+ "forge-sync-halo",
  "program",
 ]
 
@@ -5798,7 +6014,6 @@ dependencies = [
 name = "forge-trait"
 version = "0.1.0"
 dependencies = [
- "abi",
  "borsh",
  "describe",
  "pack",
@@ -5882,6 +6097,7 @@ dependencies = [
  "calendar",
  "canvas",
  "chat",
+ "checkout",
  "compute",
  "connect",
  "conversations",
@@ -5975,6 +6191,7 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "approvals-contract",
+ "attribution-contract",
  "awaits-contract",
  "blob",
  "borsh",
@@ -5993,8 +6210,6 @@ dependencies = [
  "files-contract",
  "futures",
  "halo-contract",
- "halo-extension-model-contract",
- "halo-extension-workspace-contract",
  "harness",
  "harness-contract",
  "hierarchy-contract",
@@ -6003,8 +6218,8 @@ dependencies = [
  "metrics",
  "metrics-contract",
  "model",
+ "model-contract",
  "model-wire",
- "notifications-contract",
  "ownership-contract",
  "pages-contract",
  "profile-contract",
@@ -6022,6 +6237,7 @@ dependencies = [
  "valset-contract",
  "view-wire",
  "workspace",
+ "workspace-contract",
 ]
 
 [[package]]
@@ -6472,389 +6688,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "halo-extension-acp-contract"
-version = "0.1.0"
-dependencies = [
- "abi",
- "borsh",
- "halo-role",
- "harness-provider-trait",
- "pending-trait",
- "program",
- "store",
-]
-
-[[package]]
-name = "halo-extension-acp-halo"
-version = "0.1.0"
-dependencies = [
- "abi",
- "acp",
- "acp-adapter-trait",
- "borsh",
- "followed-trait",
- "halo-queue",
- "halo-role",
- "identity-role",
- "model-wire",
- "pending-trait",
- "program",
- "programs-role",
- "serde",
- "serde_json",
- "store",
-]
-
-[[package]]
-name = "halo-extension-compute-contract"
-version = "0.1.0"
-dependencies = [
- "abi",
- "borsh",
- "halo-queue",
- "identity-role",
- "program",
- "runner-trait",
- "serde",
- "serde_json",
- "store",
-]
-
-[[package]]
-name = "halo-extension-compute-halo"
-version = "0.1.0"
-dependencies = [
- "abi",
- "blob",
- "borsh",
- "compute",
- "ducklink",
- "files",
- "forge-trait",
- "halo-queue",
- "halo-role",
- "program",
- "serde_json",
- "store",
- "tempfile",
-]
-
-[[package]]
-name = "halo-extension-connect-halo"
-version = "0.1.0"
-dependencies = [
- "abi",
- "awaits-role",
- "borsh",
- "borsh-json",
- "connect",
- "design",
- "halo-extension-workspace-contract",
- "halo-http",
- "halo-role",
- "identity-role",
- "program",
- "programs-role",
- "sentences",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "workspace-trait",
-]
-
-[[package]]
-name = "halo-extension-crashes-halo"
-version = "0.1.0"
-dependencies = [
- "abi",
- "borsh",
- "crashes-contract",
- "halo-http",
- "halo-queue",
- "halo-role",
- "program",
- "serde",
- "serde_json",
- "store",
-]
-
-[[package]]
-name = "halo-extension-crosspond-halo"
-version = "0.1.0"
-dependencies = [
- "abi",
- "awaits",
- "blob",
- "borsh",
- "crosspond",
- "crosspond-contract",
- "crosspond-rig",
- "followed-trait",
- "halo-role",
- "identity",
- "identity-role",
- "keyscheme",
- "pack",
- "program",
- "programs-role",
- "protocol",
- "scheduler",
- "store",
- "validators-role",
- "valset",
-]
-
-[[package]]
-name = "halo-extension-egress-halo"
-version = "0.1.0"
-dependencies = [
- "abi",
- "egress",
- "egress-contract",
- "halo-queue",
- "program",
- "serde",
- "serde_json",
- "store",
-]
-
-[[package]]
-name = "halo-extension-email-halo"
-version = "0.1.0"
-dependencies = [
- "abi",
- "blob",
- "borsh",
- "email",
- "encryption-role",
- "halo-http",
- "halo-role",
- "program",
-]
-
-[[package]]
-name = "halo-extension-files-halo"
-version = "0.1.0"
-dependencies = [
- "abi",
- "borsh",
- "error",
- "files",
- "files-contract",
- "files-sealed",
- "halo-queue",
- "halo-role",
- "identity",
- "identity-contract",
- "mls-groups",
- "mls-view",
- "program",
- "sha2 0.10.9",
-]
-
-[[package]]
-name = "halo-extension-forge-sync-halo"
-version = "0.1.0"
-dependencies = [
- "abi",
- "blob",
- "borsh",
- "followed-trait",
- "forge-contract",
- "forge-sync",
- "gitcore",
- "halo-queue",
- "halo-role",
- "program",
-]
-
-[[package]]
-name = "halo-extension-model-contract"
-version = "0.1.0"
-dependencies = [
- "abi",
- "base64 0.22.1",
- "borsh",
- "delivery",
- "encryption-role",
- "halo-queue",
- "harness-provider-trait",
- "model-adapter-trait",
- "notifier-trait",
- "program",
- "seal",
- "sealed-asks-trait",
- "sealed-words",
- "sha2 0.10.9",
- "store",
-]
-
-[[package]]
-name = "halo-extension-model-halo"
-version = "0.1.0"
-dependencies = [
- "abi",
- "base64 0.22.1",
- "blob",
- "borsh",
- "delivery",
- "encryption-role",
- "followed-trait",
- "halo",
- "halo-extension-model-contract",
- "halo-queue",
- "halo-role",
- "harness-provider-trait",
- "heard-text",
- "identity-role",
- "model",
- "model-adapter-anthropic",
- "model-adapter-google",
- "model-adapter-hosted",
- "model-adapter-llamacpp",
- "model-adapter-openai",
- "model-adapter-trait",
- "model-wire",
- "picture-fit",
- "program",
- "seal",
- "sealed-asks-trait",
- "sealed-words",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "store",
- "thing-keys",
- "turn-words",
-]
-
-[[package]]
-name = "halo-extension-speech-contract"
-version = "0.1.0"
-dependencies = [
- "borsh",
- "describe",
- "halo-queue",
- "notifier-trait",
- "program",
- "resource-trait",
- "store",
-]
-
-[[package]]
-name = "halo-extension-speech-halo"
-version = "0.1.0"
-dependencies = [
- "abi",
- "borsh",
- "halo-queue",
- "program",
- "serde_json",
- "speech",
-]
-
-[[package]]
-name = "halo-extension-storage-bucket-contract"
-version = "0.1.0"
-dependencies = [
- "program",
- "storage-words",
-]
-
-[[package]]
-name = "halo-extension-storage-bucket-halo"
-version = "0.1.0"
-dependencies = [
- "abi",
- "halo-extension-storage-bucket-contract",
- "program",
- "sha2 0.10.9",
- "storage-kind",
-]
-
-[[package]]
-name = "halo-extension-storage-folder-contract"
-version = "0.1.0"
-dependencies = [
- "program",
- "storage-words",
-]
-
-[[package]]
-name = "halo-extension-storage-folder-halo"
-version = "0.1.0"
-dependencies = [
- "abi",
- "error",
- "halo-extension-storage-folder-contract",
- "program",
- "storage-kind",
-]
-
-[[package]]
-name = "halo-extension-transcripts-contract"
-version = "0.1.0"
-dependencies = [
- "abi",
- "borsh",
- "program",
- "transcripts-trait",
-]
-
-[[package]]
-name = "halo-extension-transcripts-halo"
-version = "0.1.0"
-dependencies = [
- "abi",
- "blob",
- "blobs",
- "borsh",
- "earshot",
- "halo-queue",
- "program",
- "symphonia",
- "symphonia-opus",
- "transcripts",
- "valset",
-]
-
-[[package]]
-name = "halo-extension-workspace-contract"
-version = "0.1.0"
-dependencies = [
- "abi",
- "borsh",
- "halo-queue",
- "identity-role",
- "program",
- "serde",
- "serde_json",
- "store",
- "workspace-trait",
-]
-
-[[package]]
-name = "halo-extension-workspace-halo"
-version = "0.1.0"
-dependencies = [
- "abi",
- "blob",
- "borsh",
- "followed-trait",
- "halo-extension-workspace-contract",
- "halo-queue",
- "halo-role",
- "model-wire",
- "program",
- "regex",
- "serde",
- "serde_json",
- "store",
- "tempfile",
- "workspace",
-]
-
-[[package]]
 name = "halo-http"
 version = "0.1.0"
 dependencies = [
@@ -6937,6 +6770,7 @@ dependencies = [
  "chat",
  "chrono",
  "compute",
+ "compute-contract",
  "conformance",
  "conversations",
  "crosspond-trait",
@@ -6956,8 +6790,6 @@ dependencies = [
  "gemini-generate",
  "gitcore",
  "halo",
- "halo-extension-compute-contract",
- "halo-extension-workspace-contract",
  "halo-queue",
  "halo-role",
  "harness-contract",
@@ -7018,6 +6850,7 @@ dependencies = [
  "validators-role",
  "valset",
  "workspace",
+ "workspace-contract",
  "workspace-trait",
 ]
 
@@ -7090,7 +6923,6 @@ dependencies = [
  "access-role",
  "agents-trait",
  "awaits-role",
- "borsh",
  "both-edits",
  "chat-contract",
  "chrono",
@@ -7279,7 +7111,6 @@ dependencies = [
 name = "hierarchy-contract"
 version = "0.1.0"
 dependencies = [
- "abi",
  "borsh",
  "describe",
  "hierarchy-trait",
@@ -7846,6 +7677,7 @@ dependencies = [
  "awaits-role",
  "borsh",
  "borsh-json",
+ "checkout",
  "confirming-trait",
  "conformance",
  "crosspond-role",
@@ -8967,7 +8799,6 @@ dependencies = [
  "rooms-trait",
  "sentences",
  "serde",
- "serde_json",
  "store",
  "trust-view",
  "validators-role",
@@ -9415,6 +9246,7 @@ dependencies = [
  "approvals-trait",
  "asker-trait",
  "attribution",
+ "attribution-contract",
  "awaits",
  "awaits-role",
  "blob",
@@ -9426,7 +9258,6 @@ dependencies = [
  "encryption-role",
  "figures-trait",
  "halo",
- "halo-extension-model-contract",
  "halo-queue",
  "halo-role",
  "harness-contract",
@@ -9439,10 +9270,10 @@ dependencies = [
  "model-adapter-llamacpp",
  "model-adapter-openai",
  "model-adapter-trait",
+ "model-contract",
  "model-trait",
  "model-wire",
  "moves",
- "notifications-contract",
  "notifications-trait",
  "notifier-trait",
  "ownership",
@@ -9710,6 +9541,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "model-contract"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "base64 0.22.1",
+ "borsh",
+ "delivery",
+ "encryption-role",
+ "halo-queue",
+ "harness-provider-trait",
+ "model-adapter-trait",
+ "notifier-trait",
+ "program",
+ "seal",
+ "sealed-asks-trait",
+ "sealed-words",
+ "sha2 0.10.9",
+ "store",
+]
+
+[[package]]
 name = "model-describe"
 version = "0.1.0"
 dependencies = [
@@ -9718,11 +9570,50 @@ dependencies = [
 ]
 
 [[package]]
+name = "model-halo"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "base64 0.22.1",
+ "blob",
+ "borsh",
+ "delivery",
+ "encryption-role",
+ "followed-trait",
+ "halo",
+ "halo-queue",
+ "halo-role",
+ "harness-provider-trait",
+ "heard-text",
+ "identity-role",
+ "model",
+ "model-adapter-anthropic",
+ "model-adapter-google",
+ "model-adapter-hosted",
+ "model-adapter-llamacpp",
+ "model-adapter-openai",
+ "model-adapter-trait",
+ "model-contract",
+ "model-wire",
+ "picture-fit",
+ "program",
+ "seal",
+ "sealed-asks-trait",
+ "sealed-words",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "store",
+ "thing-keys",
+ "turn-words",
+]
+
+[[package]]
 name = "model-program"
 version = "0.1.0"
 dependencies = [
- "halo-extension-model-halo",
  "model",
+ "model-halo",
  "program",
 ]
 
@@ -9748,17 +9639,16 @@ dependencies = [
  "borsh",
  "computers-view",
  "delivery",
- "ducklink",
  "ed25519-dalek",
  "encryption-role",
  "futures",
- "halo-extension-model-contract",
  "halo-role",
  "harness-contract",
  "harness-provider-trait",
  "identity-role",
  "limits-view",
  "model",
+ "model-contract",
  "ownership-role",
  "program",
  "programs-role",
@@ -10083,20 +9973,6 @@ dependencies = [
  "sentences",
  "serde",
  "view",
-]
-
-[[package]]
-name = "notifications-contract"
-version = "0.1.0"
-dependencies = [
- "abi",
- "borsh",
- "describe",
- "notifications-role",
- "notifications-trait",
- "notifier-trait",
- "program",
- "store",
 ]
 
 [[package]]
@@ -11808,7 +11684,6 @@ dependencies = [
  "chat",
  "confirming-trait",
  "conformance",
- "ducklink",
  "egress",
  "files",
  "followed-trait",
@@ -14443,7 +14318,6 @@ dependencies = [
  "describe",
  "ducklink",
  "halo",
- "halo-extension-speech-contract",
  "halo-queue",
  "identity",
  "identity-role",
@@ -14457,10 +14331,24 @@ dependencies = [
  "scheduler",
  "scheduler-role",
  "serde_json",
+ "speech-contract",
  "store",
  "validators-role",
  "valset",
  "voice-agents-trait",
+]
+
+[[package]]
+name = "speech-contract"
+version = "0.1.0"
+dependencies = [
+ "borsh",
+ "describe",
+ "halo-queue",
+ "notifier-trait",
+ "program",
+ "resource-trait",
+ "store",
 ]
 
 [[package]]
@@ -14472,12 +14360,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "speech-halo"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "halo-queue",
+ "program",
+ "serde_json",
+ "speech",
+]
+
+[[package]]
 name = "speech-program"
 version = "0.1.0"
 dependencies = [
- "halo-extension-speech-halo",
  "program",
  "speech",
+ "speech-halo",
 ]
 
 [[package]]
@@ -14489,7 +14389,6 @@ dependencies = [
  "borsh",
  "calls-trait",
  "ducklink",
- "halo-extension-speech-contract",
  "identity-role",
  "messaging-trait",
  "model-wire",
@@ -14501,6 +14400,7 @@ dependencies = [
  "serde",
  "serde_json",
  "speech",
+ "speech-contract",
  "view",
  "voice-agents-trait",
  "working-view",
@@ -14668,8 +14568,16 @@ version = "0.1.0"
 dependencies = [
  "abi",
  "describe",
- "halo-extension-storage-bucket-contract",
+ "storage-bucket-contract",
  "storage-kind",
+]
+
+[[package]]
+name = "storage-bucket-contract"
+version = "0.1.0"
+dependencies = [
+ "program",
+ "storage-words",
 ]
 
 [[package]]
@@ -14681,12 +14589,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "storage-bucket-halo"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "program",
+ "sha2 0.10.9",
+ "storage-bucket-contract",
+ "storage-kind",
+]
+
+[[package]]
 name = "storage-bucket-program"
 version = "0.1.0"
 dependencies = [
- "halo-extension-storage-bucket-halo",
  "program",
  "storage-bucket",
+ "storage-bucket-halo",
  "storage-kind",
 ]
 
@@ -14700,14 +14619,22 @@ dependencies = [
  "blobs",
  "describe",
  "halo",
- "halo-extension-storage-folder-contract",
  "identity",
  "ownership",
  "placed-trait",
  "program",
  "programs",
  "scheduler",
+ "storage-folder-contract",
  "storage-kind",
+]
+
+[[package]]
+name = "storage-folder-contract"
+version = "0.1.0"
+dependencies = [
+ "program",
+ "storage-words",
 ]
 
 [[package]]
@@ -14719,12 +14646,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "storage-folder-halo"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "error",
+ "program",
+ "storage-folder-contract",
+ "storage-kind",
+]
+
+[[package]]
 name = "storage-folder-program"
 version = "0.1.0"
 dependencies = [
- "halo-extension-storage-folder-halo",
  "program",
  "storage-folder",
+ "storage-folder-halo",
  "storage-kind",
 ]
 
@@ -14894,7 +14832,6 @@ dependencies = [
  "abi",
  "borsh",
  "describe",
- "ducklink",
  "program",
  "store",
  "subscriber-trait",
@@ -15921,7 +15858,6 @@ dependencies = [
  "borsh",
  "describe",
  "halo",
- "halo-extension-transcripts-contract",
  "halo-queue",
  "identity",
  "ownership",
@@ -15931,8 +15867,19 @@ dependencies = [
  "programs-role",
  "scheduler",
  "store",
+ "transcripts-contract",
  "transcripts-trait",
  "validators-role",
+]
+
+[[package]]
+name = "transcripts-contract"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "program",
+ "transcripts-trait",
 ]
 
 [[package]]
@@ -15944,12 +15891,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "transcripts-halo"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "blob",
+ "blobs",
+ "borsh",
+ "earshot",
+ "halo-queue",
+ "program",
+ "symphonia",
+ "symphonia-opus",
+ "transcripts",
+ "valset",
+]
+
+[[package]]
 name = "transcripts-program"
 version = "0.1.0"
 dependencies = [
- "halo-extension-transcripts-halo",
  "program",
  "transcripts",
+ "transcripts-halo",
 ]
 
 [[package]]
@@ -17491,7 +17455,6 @@ dependencies = [
  "borsh",
  "describe",
  "halo",
- "halo-extension-workspace-contract",
  "halo-queue",
  "identity",
  "identity-role",
@@ -17502,6 +17465,22 @@ dependencies = [
  "programs-role",
  "scheduler",
  "scheduler-role",
+ "serde_json",
+ "store",
+ "workspace-contract",
+ "workspace-trait",
+]
+
+[[package]]
+name = "workspace-contract"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "borsh",
+ "halo-queue",
+ "identity-role",
+ "program",
+ "serde",
  "serde_json",
  "store",
  "workspace-trait",
@@ -17516,12 +17495,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "workspace-halo"
+version = "0.1.0"
+dependencies = [
+ "abi",
+ "blob",
+ "borsh",
+ "followed-trait",
+ "halo-queue",
+ "halo-role",
+ "model-wire",
+ "program",
+ "regex",
+ "serde",
+ "serde_json",
+ "store",
+ "tempfile",
+ "workspace",
+ "workspace-contract",
+]
+
+[[package]]
 name = "workspace-program"
 version = "0.1.0"
 dependencies = [
- "halo-extension-workspace-halo",
  "program",
  "workspace",
+ "workspace-halo",
 ]
 
 [[package]]
@@ -17543,10 +17543,10 @@ name = "workspace-warning"
 version = "0.1.0"
 dependencies = [
  "describe",
- "halo-extension-workspace-contract",
  "identity-role",
  "sentence",
  "sentences",
+ "workspace-contract",
 ]
 
 [[package]]

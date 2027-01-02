@@ -75,7 +75,7 @@ when the last person leaves, so it is better opened by whoever hosts it, in the 
 # Inside huddle
 
 What only somebody who changes this program, or writes another view of it, needs. Its contract is
-`crates/app/huddle/contract`, its screens are `crates/app/huddle-view`.
+`crates/app/huddle/contract`, its screens are `crates/app/huddle/view`.
 
 A public call has `public/<id>` beside its row and is a call like any other: a Join writes that one account's grant for
 camera, microphone, screen and pointer, never a seat for everyone, and the last Leave or End removes the row. PublicRooms
@@ -114,7 +114,7 @@ that opens a call there, so no call is held at it (`places::check`).
 A view of any other program asks what is live at the things it shows by the `calls` trait (`crates/traits/calls`,
 `src/by_trait.rs`): `At` answers for each the path its call opens at and who is in it, and none where no call is on
 and whoever asks may start none, so that no screen offers what is then refused. The `call-view` crate
-(`crates/sdk/call-view`) draws the button and the line from it, in any view. A room is answered for from huddle's own
+(`crates/lib/screens/call-view`) draws the button and the line from it, in any view. A room is answered for from huddle's own
 rows alone, and chat, which knows who posts in it, offers no call where they may not. OnAt and HeldOn answer the same with what the thing is called. A program that asks
 another is told whatever it asks, so huddle judges the reader itself (`places::shows`) before it passes on a thing's
 name, a call at it or the words of a ring. InPlace, InChannels and HeldAt read what is live in rooms; LinkPreviews

@@ -46,7 +46,7 @@ awaits-role = { path = "../../roles/awaits" }
 sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
-other-messaging = { path = "../../lib/other-messaging" }
+other-messaging = { path = "../../testing/other/messaging" }
 programs-role = { path = "../../roles/programs" }
 forge = { path = "../forge" }
 gitcore = { workspace = true }

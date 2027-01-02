@@ -1,0 +1,22 @@
+[package]
+name = "computers-view"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+doctest = false
+
+[dependencies]
+abi.workspace = true
+view = { path = "../../../sdk/view" }
+futures.workspace = true
+vote-view = { path = "../vote-view" }
+# the section a program's code states what it needs in
+program = { path = "../../../sdk/program" }
+halo-role = { path = "../../../roles/halo" }
+validators-role = { path = "../../../roles/validators" }
+
+[build-dependencies]
+sentences = { path = "../../../sdk/sentences" }

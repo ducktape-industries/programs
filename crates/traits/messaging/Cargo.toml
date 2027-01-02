@@ -12,13 +12,13 @@ design = { path = "../../sdk/design" }
 ducklink = { workspace = true }
 identity-role = { path = "../../roles/identity" }
 program = { path = "../../sdk/program", features = ["serde"] }
-resource-path = { path = "../../lib/resource-path" }
+resource-path = { path = "../../lib/text/resource-path" }
 resource-trait = { path = "../resource" }
 serde = { workspace = true }
 store = { path = "../../sdk/store" }
-typed-link = { path = "../../lib/typed-link" }
+typed-link = { path = "../../lib/text/typed-link" }
 unicode-normalization = { workspace = true }
-words = { path = "../../lib/words" }
+words = { path = "../../lib/text/words" }
 
 [build-dependencies]
 records = { path = "../../sdk/records" }

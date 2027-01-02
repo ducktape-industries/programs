@@ -25,7 +25,6 @@ ownership-role = { path = "../../roles/ownership" }
 # what the card says of an op of this program before somebody sends it
 confirming-trait = { path = "../../traits/confirming" }
 sentence = { path = "../../sdk/sentence" }
-ducklink = { workspace = true }
 borsh = { workspace = true }
 # what an answer is read from, for code on a computer that follows it
 followed-trait = { path = "../../traits/followed" }
@@ -38,7 +37,7 @@ sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
 # `conformance::labels`: link_previews read as a view reads it, `conformance::answers`: what the role is asked
-conformance = { path = "../../sdk/conformance" }
+conformance = { path = "../../testing/conformance" }
 access-role = { path = "../../roles/access" }
 identity = { path = "../identity" }
 activity = { path = "../../app/activity" }

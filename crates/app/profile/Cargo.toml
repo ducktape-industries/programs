@@ -10,7 +10,7 @@ abi = { workspace = true }
 borsh = { workspace = true }
 crosspond-trait = { path = "../../traits/crosspond" }
 # whether a line fits the English it is put for, and what each language does to a number
-language = { path = "../../lib/language", features = ["known"] }
+language = { path = "../../lib/text/language", features = ["known"] }
 describe = { path = "../../sdk/describe" }
 identity-role = { path = "../../roles/identity" }
 # who writes the profile: the members of the owners group, as ownership lists them
@@ -35,5 +35,5 @@ ownership = { path = "../../system/ownership" }
 awaits = { path = "../../system/awaits" }
 blob = { workspace = true }
 crosspond = { path = "../../system/crosspond" }
-crosspond-rig = { path = "../../lib/crosspond-rig" }
+crosspond-rig = { path = "../../testing/crosspond-rig" }
 scheduler = { path = "../../system/scheduler" }

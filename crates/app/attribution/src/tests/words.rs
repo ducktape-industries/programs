@@ -11,9 +11,9 @@ const THREAD: u64 = 12;
 
 #[derive(Debug, BorshSerialize, BorshDeserialize)]
 enum Act {
-    Tell(Box<::notifications_contract::Report>),
+    Tell(Box<::attribution_contract::Report>),
     Say(String),
-    Draw(Box<::notifications_contract::Report>),
+    Draw(Box<::attribution_contract::Report>),
 }
 
 #[derive(Debug, BorshSerialize, BorshDeserialize)]

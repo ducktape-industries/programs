@@ -11,7 +11,7 @@ identity-role = { path = "../../../roles/identity" }
 abi = { workspace = true }
 conversations-contract = { path = "../../conversations/contract" }
 subscriber-trait = { path = "../../../traits/subscriber" }
-mls-groups = { path = "../../../lib/mls-groups" }
+mls-groups = { path = "../../../lib/encryption/mls-groups" }
 borsh = { workspace = true }
 program = { path = "../../../sdk/program", features = ["serde"] }
 serde = { workspace = true }

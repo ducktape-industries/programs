@@ -33,5 +33,5 @@ sentences = { path = "../../sdk/sentences" }
 
 [dev-dependencies]
 # `answers`: every question of the role is answered
-conformance = { path = "../../sdk/conformance" }
+conformance = { path = "../../testing/conformance" }
 programs-role = { path = "../../roles/programs" }

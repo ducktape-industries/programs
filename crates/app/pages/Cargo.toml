@@ -19,7 +19,7 @@ describe = { path = "../../sdk/describe" }
 # whether a picture's link is of this network
 crosspond-trait = { path = "../../traits/crosspond" }
 # the pictures of a page, for whoever reads it with no account
-file-type = { path = "../../lib/file-type" }
+file-type = { path = "../../lib/text/file-type" }
 files-trait = { path = "../../traits/files" }
 hierarchy-trait = { path = "../../traits/hierarchy" }
 personal-trait = { path = "../../traits/personal" }
@@ -28,7 +28,7 @@ ducklink = { workspace = true }
 # the name a markdown mention shows: the mentioned account's card
 identity-role = { path = "../../roles/identity" }
 # which fence is a screen, whose source no search shows
-json-render-spec = { path = "../../sdk/json-render-spec" }
+json-render-spec = { path = "../../lib/screens/json-render-spec" }
 # an upgrade brings the rows earlier builds kept to what this one reads
 moves = { path = "../../sdk/moves" }
 program = { path = "../../sdk/program" }
@@ -38,16 +38,16 @@ scheduler-role = { path = "../../roles/scheduler" }
 shareable-trait = { path = "../../traits/shareable" }
 store = { path = "../../sdk/store" }
 # how a page's text and a search's terms are cut into words, as chat's search cuts them
-words = { path = "../../lib/words" }
+words = { path = "../../lib/text/words" }
 
 [dev-dependencies]
 conversations = { path = "../conversations" }
 hierarchy = { path = "../hierarchy" }
 # another program in the hierarchy role, which shares nothing with it
-other-hierarchy = { path = "../../lib/other-hierarchy" }
+other-hierarchy = { path = "../../testing/other/hierarchy" }
 # books the next page of an upgrade's walk
 scheduler = { path = "../../system/scheduler" }
 # the program the tests seat at the notifications role
 attribution = { path = "../attribution" }
 # `conformance::labels`: link_previews read as a view reads it
-conformance = { path = "../../sdk/conformance" }
+conformance = { path = "../../testing/conformance" }

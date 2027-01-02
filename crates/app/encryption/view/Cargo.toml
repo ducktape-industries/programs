@@ -1,0 +1,44 @@
+[package]
+name = "encryption-view"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+# A Rust-authored view, exported as a dynamically loaded wasm module by
+# `export_view!`; `unsafe_code` is not forbidden only because the module
+# exports need `#[unsafe(export_name)]`.
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+# this device's part: what the notifier does with nobody looking, and what the code of other programs is answered
+encryption-client = { path = "../client", features = ["view"] }
+encryption-contract = { path = "../contract" }
+encryption-role = { path = "../../../roles/encryption" }
+futures = { workspace = true }
+# the account's own key, which has to be there before a thing's
+mls-role = { path = "../../../roles/mls" }
+# what a thing is called, by the program that keeps it
+resource-trait = { path = "../../../traits/resource" }
+serde.workspace = true
+view = { path = "../../../sdk/view" }
+
+[build-dependencies]
+sentences = { path = "../../../sdk/sentences" }
+
+[package.metadata.ducktape]
+ships = true
+rides = "encryption"
+host_random = true
+
+[dev-dependencies]
+# the notifier and what is answered, over the fake node (`src/tests`)
+encryption = { path = ".." }
+encryption-client = { path = "../client", features = ["testing"] }
+program = { path = "../../../sdk/program" }
+rig = { path = "../../../testing/rig" }
+scheduler = { path = "../../../system/scheduler" }
+subscriptions = { path = "../../subscriptions" }
+thing-keys = { path = "../../../lib/encryption/thing-keys" }

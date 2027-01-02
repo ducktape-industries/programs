@@ -1,0 +1,13 @@
+# The crates of this checkout, each by what its Cargo.toml says of it, for the tests that hold all of them to a rule.
+[package]
+name = "checkout"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+doctest = false
+
+[dependencies]
+toml = { workspace = true }

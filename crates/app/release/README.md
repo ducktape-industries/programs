@@ -633,7 +633,7 @@ stateDiagram-v2
   place where programs ask each other and gives nobody power over a person, and whoever approves the vote
   reads there which role each program fills. Left out, it took with it every program that asks there: on a
   network from before the seats of files, messaging, model and running, eleven of thirty-four.
-- The motion is written by `updating::Update` (`crates/sdk/updating`), which that page uses too, so a vote
+- The motion is written by `updating::Update` (`crates/lib/screens/updating`), which that page uses too, so a vote
   asked for here and one asked for there for the same update are one vote. The judging of the page is its
   own, since it reads through a view and handles adding and undoing as well; both rest on
   `program::schema::judge`.
@@ -777,7 +777,7 @@ the code before it.
 
 `release-view` is release's app, called **Releases** as the catalog offers it. **About this workspace** frames its screen,
 **Updates from**, for whichever program fills release's role.
-It asks and tells release by the name it runs under (crates/sdk/releaser). It has a line for each network release could
+It asks and tells release by the name it runs under (crates/lib/screens/releaser). It has a line for each network release could
 follow (`Followable`), follows, or will follow once there is a link to it (`Wanted`), as a founded network's first one:
 
 - **Follow** takes the channel everybody is meant to follow (`STABLE`), with automatic off. What it sends is then asked for in

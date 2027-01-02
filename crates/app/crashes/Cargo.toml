@@ -14,7 +14,7 @@ figures-trait = { path = "../../traits/figures" }
 # whether the app and the program of a report were built from commits here
 forge-trait = { path = "../../traits/forge" }
 # a read, which waits for the computer that keeps the crashes
-halo-queue = { path = "../../lib/halo-queue" }
+halo-queue = { path = "../../lib/computers/halo-queue" }
 # its lane
 halo-role = { path = "../../roles/halo" }
 # a read an agent waits for, which harness sends on under a name

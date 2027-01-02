@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes crates/lib/language/known.tsv, what every language does to a number, out of Unicode's CLDR.
+"""Writes crates/lib/text/language/known.tsv, what every language does to a number, out of Unicode's CLDR.
 
     known-languages.py CORE NUMBERS
 
@@ -13,7 +13,7 @@ import pathlib
 import re
 import sys
 
-HOME = pathlib.Path(__file__).resolve().parent.parent / "crates/lib/language"
+HOME = pathlib.Path(__file__).resolve().parent.parent / "crates/lib/text/language"
 FORMS = ["zero", "one", "two", "few", "many"]
 
 

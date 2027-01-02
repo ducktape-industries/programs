@@ -1,0 +1,48 @@
+[package]
+name = "working-view"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+doctest = false
+
+[dependencies]
+abi = { workspace = true }
+view = { path = "../../../sdk/view" }
+# who is at work, on what, and what each did
+agents-trait = { path = "../../../traits/agents" }
+# why no account of an agent's provider answers it
+harness-provider-trait = { path = "../../../traits/harness-provider" }
+# where work is asked for, and the message that asked
+messaging-trait = { path = "../../../traits/messaging" }
+resource-trait = { path = "../../../traits/resource" }
+# which program keeps the talk, the documents, the files, the code and the tasks a link leads to
+files-trait = { path = "../../../traits/files" }
+forge-trait = { path = "../../../traits/forge" }
+pages-trait = { path = "../../../traits/pages" }
+programs-role = { path = "../../../roles/programs" }
+rooms-trait = { path = "../../../traits/rooms" }
+tasks-trait = { path = "../../../traits/tasks" }
+# how a linked thing's own program says it stands
+store = { path = "../../../sdk/store" }
+# names all that an agent works on at once, and asks of many links at once who is there
+futures = { workspace = true }
+# mints the link of the agent's conversation a mark opens
+ducklink = { workspace = true }
+
+[build-dependencies]
+sentences = { path = "../../../sdk/sentences" }
+
+[dev-dependencies]
+# the words of a reply as its feed says them
+model-wire = { path = "../../agents/model-wire" }
+# the fake node's forge, whose own labels a wait on a change reads as
+forge = { path = "../../../app/forge" }
+# the fake network whose programs say what a link names
+newest-view = { path = "../newest-view", features = ["testing"] }
+program = { path = "../../../sdk/program" }
+serde.workspace = true
+# a line laid out as the app lays it
+view = { path = "../../../sdk/view", features = ["laid"] }

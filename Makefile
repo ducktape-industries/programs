@@ -9,37 +9,39 @@ SHOWN := echo
 endif
 WASM_OPT ?= wasm-opt
 
-crates_with = $(sort $(notdir $(patsubst %/Cargo.toml,%,$(shell grep -l '$1' crates/system/*/Cargo.toml crates/app/*/Cargo.toml))))
-# Every program, system, app and extension: each crate under crates/system or crates/app, and
-# each extension's chain crate (crates/halo-extension-<name>/chain, named <name>), whose folder
-# holds its two wasm crates: program/ (`<name>-program`: the `alloc`/`call` exports, and for an
-# extension with node code (crates/halo-extension-<name>/halo) its `halo_call` too) and describe/
-# (`<name>-describe`: its `ducktape.describe` module). A program whose ops can take something away
-# holds a third, warning/ (`<name>-warning`: its `ducktape.warning` module). The program crate
-# itself builds one shape, a library its wasm crates and founding link. Whatever only speaks to a
-# program links its contract crate, its folder's contract/. founding's build script reads the same
-# list and refuses a program whose wasm crates or contract are missing or misnamed, and any other
-# crate that links its code.
-PROGRAM_ENTRIES := $(wildcard crates/system/*/program/Cargo.toml crates/app/*/program/Cargo.toml crates/halo-extension-*/chain/program/Cargo.toml)
-program_names = $(foreach m,$(patsubst %/,%,$(dir $(patsubst %/Cargo.toml,%,$1))),$(if $(filter crates/halo-extension-%,$m),$(patsubst crates/halo-extension-%/chain,%,$m),$(notdir $m)))
-ALL_PROGRAMS := $(sort $(call program_names,$(PROGRAM_ENTRIES)))
+# Every program and view, as FOLDER=NAME: its folder below crates/system or crates/app, and its package's name.
+# A program's folder holds its two wasm crates: program/ (`<name>-program`: the `alloc`/`call` exports, and for a
+# program with node code, its folder's halo/, its `halo_call` too) and describe/ (`<name>-describe`: its
+# `ducktape.describe` module). A program whose ops can take something away holds a third, warning/
+# (`<name>-warning`: its `ducktape.warning` module). The program crate itself builds one shape, a library its wasm
+# crates and founding link. Whatever only speaks to a program links its contract crate, its folder's contract/.
+# founding's build script reads the same list and refuses a program whose wasm crates or contract are missing or
+# misnamed, and any other crate that links its code.
+crates_named = $(shell grep -m1 '^name = ' $1 /dev/null | sed 's|/Cargo.toml:name = "\(.*\)"$$|=\1|')
+names = $(sort $(foreach c,$1,$(lastword $(subst =, ,$c))))
+folder = $(patsubst %=$1,%,$(filter %=$1,$2))
+PROGRAM_ENTRIES := $(wildcard crates/system/*/program/Cargo.toml crates/app/*/program/Cargo.toml crates/app/*/adapter/*/program/Cargo.toml)
+program_folders = $(patsubst %-program,%,$(subst /program=,=,$(call crates_named,$1)))
+PROGRAM_FOLDERS := $(call program_folders,$(PROGRAM_ENTRIES))
+ALL_PROGRAMS := $(call names,$(PROGRAM_FOLDERS))
 PROGRAMS := $(ALL_PROGRAMS)
-WARNED_PROGRAMS := $(sort $(call program_names,$(wildcard $(PROGRAM_ENTRIES:/program/Cargo.toml=/warning/Cargo.toml))))
+WARNED_PROGRAMS := $(sort $(foreach p,$(ALL_PROGRAMS),$(if $(wildcard $(call folder,$p,$(PROGRAM_FOLDERS))/warning/Cargo.toml),$p)))
 # A program whose wasm supplies getrandom's custom backends says `host_random = true` in its
 # program crate, as a view does in its own.
-HOST_RANDOM_PROGRAMS := $(sort $(call program_names,$(shell grep -l '^host_random = true' $(PROGRAM_ENTRIES))))
+HOST_RANDOM_PROGRAMS := $(call names,$(call program_folders,$(shell grep -l '^host_random = true' $(PROGRAM_ENTRIES))))
 
 # Views are wasm32 cdylibs. A view that ships says so in its Cargo.toml,
 # `ships = true` under `[package.metadata.ducktape]`, and names the program a
-# founding packs it into with `rides` (chat-view rides chat, settings-view the
-# programs role; notices-view ships alone): `wasm-views` builds them all, and
-# gates and places the ones VIEWS names.
+# founding packs it into with `rides` (chat-view rides chat, settings-view
+# programs; notices-view ships alone), in whose folder it stands: `wasm-views`
+# builds them all, and gates and places the ones VIEWS names.
 # `example-view`, the view a new author reads first, is a workspace member
-# (fmt, clippy and its tests are the workspace's) that ships nothing: it would
-# ride identity, which ships members-view. `view-wasm-check` builds it for
-# wasm32 so its `export_view!` cannot rot.
-SHIPPING_VIEWS := $(call crates_with,^ships = true)
+# (fmt, clippy and its tests are the workspace's) that ships nothing.
+# `view-wasm-check` builds it for wasm32 so its `export_view!` cannot rot.
+VIEW_FOLDERS := $(call crates_named,$(shell grep -l '^ships = true' $(wildcard crates/system/*/*/Cargo.toml crates/app/*/*/Cargo.toml)))
+SHIPPING_VIEWS := $(call names,$(VIEW_FOLDERS))
 VIEWS := $(SHIPPING_VIEWS)
+views_with = $(call names,$(call crates_named,$(shell grep -l '$1' $(foreach v,$(VIEW_FOLDERS),$(firstword $(subst =, ,$v))/Cargo.toml))))
 
 # What no view links: the signing/identity graph (blst does not build for wasm32, and a view has no
 # business holding keys) and the JavaScript one (a view's imports are the host's alone).
@@ -84,7 +86,7 @@ WASM_BUILD = $(WASM_CARGO) --profile $(WASM_PROFILE)
 # under `[package.metadata.ducktape]`: every view that links mls-member, as files-sealed does, since
 # mls-member exports those backends. Those views build with getrandom's custom cfg, every other
 # crate with none, so no other artifact's bytes move.
-HOST_RANDOM := $(call crates_with,^host_random = true)
+HOST_RANDOM := $(call views_with,^host_random = true)
 HOST_RANDOM_CFG := --cfg getrandom_backend=\"custom\"
 HOST_RANDOM_CARGO := RUSTFLAGS="$(WASM_RUSTFLAGS) $(HOST_RANDOM_CFG)" $(CARGO) build --locked --target wasm32-unknown-unknown
 HOST_RANDOM_BUILD = $(HOST_RANDOM_CARGO) --profile $(WASM_PROFILE)
@@ -163,7 +165,7 @@ new-program:
 	@test -n "$(NAME)" || { echo "usage: make new-program NAME=<program>"; exit 1; }
 	@tools/scaffold.py program $(NAME)
 
-## writes crates/app/NAME (NAME ends in -view), examples/tally-view over the program it
+## writes crates/app/PROGRAM/view (NAME is PROGRAM-view), examples/tally/view over the program it
 ## names, shipping and riding that program (its Cargo.toml's `[package.metadata.ducktape]`), and
 ## its line in Cargo.toml, which builds it for speed.
 new-view:
@@ -180,7 +182,7 @@ guide-check:
 ## module (the `alloc`, `tell` and `describe` exports over its `describe` fn, no imports) into
 ## $(WASM_OUT)/<name>.describe.wasm, the same module over `warning` for a program that
 ## holds a warning/ crate into $(WASM_OUT)/<name>.warning.wasm, both ABI-checked, and the
-## founding procedure (crates/sdk/founding-procedure) into $(WASM_OUT)/founding_procedure.wasm, which a
+## founding procedure (crates/founding/procedure) into $(WASM_OUT)/founding_procedure.wasm, which a
 ## founding packs as founding.wasm: one cargo invocation, and one more for
 ## HOST_RANDOM_PROGRAMS. qa's pack embeds them as the
 ## `ducktape.describe` and `ducktape.warning` sections of their program.
@@ -256,12 +258,13 @@ wasm-founding: wasm-modules packers-built
 
 # The folder of a program's crate, and the view crate packed into it: V where it is given, else the one its
 # Cargo.toml names (`view` under `[package.metadata.ducktape]`) where several ride it, else the one that
-# does, as a founding packs it (crates/sdk/founding/src/derive.rs).
-program_home = $(patsubst %/program/Cargo.toml,%,$(firstword $(foreach m,$(PROGRAM_ENTRIES),$(if $(filter $1,$(call program_names,$m)),$m))))
-riders = $(call crates_with,^rides = "$1"$$)
+# does, as a founding packs it (crates/founding/src/derive.rs).
+program_home = $(call folder,$1,$(PROGRAM_FOLDERS))
+view_home = $(call folder,$1,$(VIEW_FOLDERS))
+riders = $(call views_with,^rides = "$1"$$)
 named_view = $(shell sed -n 's/^view = "\(.*\)"$$/\1/p' $(call program_home,$1)/Cargo.toml)
 packed_view = $(or $V,$(call named_view,$1),$(call riders,$1))
-VIEWS_ALONE := $(filter-out $(call crates_with,^rides = ),$(SHIPPING_VIEWS))
+VIEWS_ALONE := $(filter-out $(call views_with,^rides = ),$(SHIPPING_VIEWS))
 PACK_ALONE = $(SHOWN) $(call cores_each,$(words $P)) REPO=programs tools/pack.sh $(if $(filter release,$(WASM_PROFILE)),,--fast)
 
 ## packs what a deploy ships into $(WASM_OUT)/program/<P>.wasm: `make wasm-program P=chat`, or several at
@@ -280,8 +283,8 @@ wasm-program/$1:
 	@mkdir -p $(WASM_OUT)/program
 	+@$$(if $$(filter-out $$(call riders,$1),$V),echo "$V is not a view that rides $1"; exit 1,$$(PACK_ALONE) $2 $(WASM_OUT)/program/$1.wasm)
 endef
-$(foreach p,$(filter $(ALL_PROGRAMS),$P),$(eval $(call packed_alone,$p,$$(addprefix --view crates/app/,$$(call packed_view,$p)) $(call program_home,$p))))
-$(foreach v,$(filter $(VIEWS_ALONE),$P),$(eval $(call packed_alone,$v,--alone crates/app/$v)))
+$(foreach p,$(filter $(ALL_PROGRAMS),$P),$(eval $(call packed_alone,$p,$$(addprefix --view ,$$(call view_home,$$(call packed_view,$p))) $(call program_home,$p))))
+$(foreach v,$(filter $(VIEWS_ALONE),$P),$(eval $(call packed_alone,$v,--alone $(call view_home,$v))))
 
 ## builds every program and view twice, the second time into a target
 ## directory of its own, and requires the same sha256 for every artifact and no path of

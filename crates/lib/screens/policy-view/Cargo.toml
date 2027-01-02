@@ -1,0 +1,27 @@
+[package]
+name = "policy-view"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+doctest = false
+
+[dependencies]
+# who may write an item, its owner's policies and the groups they name
+ownership-role = { path = "../../../roles/ownership" }
+# the accounts they name
+identity-role = { path = "../../../roles/identity" }
+# the list beside a policy, where a program fills the access role
+access-role = { path = "../../../roles/access" }
+abi.workspace = true
+program = { path = "../../../sdk/program" }
+ducklink = { workspace = true }
+store = { path = "../../../sdk/store" }
+serde.workspace = true
+futures.workspace = true
+view = { path = "../../../sdk/view" }
+
+[build-dependencies]
+sentences = { path = "../../../sdk/sentences" }

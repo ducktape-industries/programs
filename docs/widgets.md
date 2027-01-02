@@ -64,6 +64,6 @@ Any program. A view names no programs: the app host answers a view's
 what it answers. An older app host, which read a list of programs from the view's manifest, refuses a
 program that list doesn't name, and refuses today's chat-view outright (its manifest lists none).
 
-The code: `crates/app/chat-view/src/widget.rs` (the file, templates, filters),
+The code: `crates/app/chat/view/src/widget.rs` (the file, templates, filters),
 `widget/live.rs` (the data path), `ui/widget.rs` (drawing; `ui/widget/sections.rs`
 a list in parts); the codec is core's `borsh-json`.

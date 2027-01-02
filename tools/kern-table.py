@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Writes what Canvas measures words by, from the app's Instrument Sans and the narrowest cut of it.
 
-    fonts=crates/app/canvas-view/src/drawing/fonts
+    fonts=crates/app/canvas/view/src/drawing/fonts
     for w in Regular=400 Medium=500 SemiBold=600 Bold=700; do
         fonttools varLib.instancer $fonts/InstrumentSans.ttf wdth=75 wght=${w#*=} -o narrow/InstrumentSans-${w%=*}.ttf
     done
-    tools/kern-table.py <app>/assets/fonts narrow crates/lib/canvas-document/src/kern.bin
+    tools/kern-table.py <app>/assets/fonts narrow crates/app/canvas/document/src/kern.bin
 
 For each folder and each weight in it, one row of advances, then a row of `kern` adjustments for each left glyph, all
 in thousandths of the letter size as big-endian i16s. A row has the glyphs from a space to a

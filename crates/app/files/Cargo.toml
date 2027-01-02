@@ -27,7 +27,7 @@ ducklink = { workspace = true }
 # the subscriptions role's interface: each path a commit names announced at its own path
 subscriptions-trait = { path = "../../traits/subscriptions" }
 hierarchy-trait = { path = "../../traits/hierarchy" }
-mls-groups = { path = "../../lib/mls-groups" }
+mls-groups = { path = "../../lib/encryption/mls-groups" }
 ownership-role = { path = "../../roles/ownership" }
 # an upgrade brings the rows earlier builds kept to what this one reads
 moves = { path = "../../sdk/moves" }
@@ -35,16 +35,16 @@ program = { path = "../../sdk/program" }
 store = { path = "../../sdk/store" }
 # which files hold text, by their names, for what looks through them all, and the media type a reader
 # with no account opens one as
-file-type = { path = "../../lib/file-type" }
+file-type = { path = "../../lib/text/file-type" }
 # a name cut into words, as every search of the network cuts its texts
-words = { path = "../../lib/words" }
+words = { path = "../../lib/text/words" }
 unicode-normalization = { workspace = true }
 # what the files_* tools read of a text and answer
-text-reads = { path = "../../lib/text-reads" }
-tool-answers = { path = "../../lib/tool-answers" }
+text-reads = { path = "../../lib/agents/text-reads" }
+tool-answers = { path = "../../lib/agents/tool-answers" }
 gitcore = { workspace = true }
 # which files a model is shown as pictures
-model-wire = { path = "../../lib/model-wire" }
+model-wire = { path = "../../lib/agents/model-wire" }
 serde_json = { workspace = true }
 
 [build-dependencies]
@@ -56,5 +56,5 @@ ownership = { path = "../../system/ownership" }
 programs = { path = "../../system/programs" }
 access-role = { path = "../../roles/access" }
 # `conformance::labels`: link_previews read as a view reads it
-conformance = { path = "../../sdk/conformance" }
-mls-groups = { path = "../../lib/mls-groups", features = ["testing"] }
+conformance = { path = "../../testing/conformance" }
+mls-groups = { path = "../../lib/encryption/mls-groups", features = ["testing"] }

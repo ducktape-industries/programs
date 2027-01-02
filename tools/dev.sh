@@ -35,14 +35,6 @@ done
 rebuilt() {
     grep -Eq '"reason":"compiler-artifact","package_id":"path\+file://[^"]*(/'"$1"'#|#'"$1"'@)[^"]*".*"fresh":false' "$log"
 }
-# <program>: the package of its contract crate, beside its own folder or, for an extension, in the extension's.
-contract() {
-    for folder in "$here/../crates/app/$1" "$here/../crates/system/$1" "$here/../crates/halo-extension-$1"; do
-        [ ! -f "$folder/contract/Cargo.toml" ] || { sed -n 's/^name = "\(.*\)"$/\1/p' "$folder/contract/Cargo.toml"; return; }
-    done
-    echo "$1 has no contract crate" >&2
-    exit 1
-}
 artifact() { echo "$WASM_OUT/$(echo "$1" | tr - _).wasm"; }
 fast=
 [ "$WASM_PROFILE" = release ] || fast=yes
@@ -55,7 +47,7 @@ commas() {
 # sees. They need nothing past cargo, so they run before the view gate,
 # which needs wasm-tools and python3 (and, for release bytes, Binaryen
 # wasm-opt 132).
-contracts=$(for p in $programs; do contract "$p"; done)
+contracts=$(for p in $programs; do echo "$p-contract"; done)
 crates="$programs $contracts $views"
 packages=$(for c in $crates; do printf -- ' -p %s' "$c"; done)
 # shellcheck disable=SC2086

@@ -8,7 +8,8 @@ import json
 import re
 import sys
 from collections import namedtuple
-from pathlib import Path
+
+from crates_here import CRATES, ROOT, crates
 
 TOKEN = re.compile(
     r"""(?P<skip>\s+|//[^\n]*|/\*.*?\*/)
@@ -362,7 +363,7 @@ def is_a_test(within):
 
 def written_in(crate):
     """What `crate` is written in, by path, without its tests."""
-    source = crate / "src"
+    source = crate.folder / "src"
     return {
         path: path.read_text() for path in sorted(source.rglob("*.rs"))
         if not is_a_test(str(path.relative_to(source)))
@@ -372,41 +373,40 @@ def written_in(crate):
 def is_shown(crate):
     """Whether whoever reads the screen reads each word the crate says. A program refuses in English, and an agent is
     told in it, so a bare string in one that draws nothing need not be a sentence."""
-    return crate.name in ALL_SHOWN or bool(DRAWS.search((crate / "Cargo.toml").read_text()))
+    return crate.name in ALL_SHOWN or bool(DRAWS.search((crate.folder / "Cargo.toml").read_text()))
 
 
 def is_program(crate):
-    group = crate.parent.name
-    return group in ("app", "system") or (group.startswith("halo-extension-") and crate.name == "chain")
+    return (crate.folder / "program/Cargo.toml").is_file()
 
 
 def languages(crate):
-    return {path.stem for path in (crate / "pack").glob("*.json")}
+    return {path.stem for path in (crate.folder / "pack").glob("*.json")}
 
 
 OTHER_MEANINGS = {
-    "app/acp-adapter-aside/src/command.rs": {"id": "a JSON-RPC field"},
-    "app/acp-adapter-cursor/src/adapter.rs": {"id": "a sign-in method"},
+    "app/acp/adapter/aside/src/command.rs": {"id": "a JSON-RPC field"},
+    "app/acp/adapter/cursor/src/adapter.rs": {"id": "a sign-in method"},
     "app/approvals/src/lib.rs": {"to": "who is asked", "no": "not yes"},
     "app/approvals/src/rules.rs": {"no": "not yes"},
-    "app/calendar-view/src/words.rs": dict.fromkeys(("MO", "TH", "FR", "SA", "SU"), "a weekday in iCalendar"),
+    "app/calendar/view/src/words.rs": dict.fromkeys(("MO", "TH", "FR", "SA", "SU"), "a weekday in iCalendar"),
     "app/calendar/src/queries.rs": {"No": "an answer to an invitation"},
     "app/calendar/src/telling.rs": {"No": "an answer to an invitation"},
     "app/chat/src/tool_answer.rs": {"id": "a room's id"},
     "app/conversations/src/description.rs": {"id": "a field"},
-    "app/email-view/src/codes.rs": dict.fromkeys(
+    "app/email/view/src/codes.rs": dict.fromkeys(
         ("인증", "코드", "コード", "認証", "验证码", "驗證碼"), "what a mail from outside calls the code in it, whoever reads it"
     ),
     "app/email/src/description.rs": {"to": "the recipient"},
     "app/feeds/src/reading.rs": {"id": "a field of an entry"},
     "app/feeds/src/reading/list.rs": {"id": "a field of an entry"},
     "app/feeds/src/text.rs": dict.fromkeys(("br", "hr", "kbd", "th", "tr", "tt"), "an HTML tag"),
-    "app/files-view/src/lists.rs": {"lt": "an HTML entity"},
+    "app/files/view/src/lists.rs": {"lt": "an HTML entity"},
     "app/files/src/commit.rs": {"it": "a pronoun in a refusal"},
     "app/files/src/title.rs": {"lt": "an HTML entity"},
     "app/files/src/tool_answer/diff.rs": {"to": "the later file"},
     "app/forge-ci/src/jobs.rs": {"sh": "the shell"},
-    "app/forge-view/src/resolve.rs": {"as": "a word of Rust"},
+    "app/forge/view/src/resolve.rs": {"as": "a word of Rust"},
     "app/forge/src/tool/mod.rs": {"id": "an object's id"},
     "app/harness/src/conversations.rs": {"to": "the receiving conversation", "id": "a place's id"},
     "app/harness/src/gists.rs": {"id": "a field on the wire"},
@@ -421,8 +421,8 @@ OTHER_MEANINGS = {
         r"""Give several short texts, one or two words each, since a text is found only where all its words stand: what the thing would be called, in the person's language and in English, and another word for the same thing, such as [\"사물함\", \"locker\", \"storage box\"]. """: "what to search for in the network's own words",
     },
     "app/harness/src/tools/thread.rs": {"id": "a place's id"},
-    "app/model-adapter-hosted/src/services.rs": {"id": "a field on the wire"},
-    "app/model-adapter-vllm/src/server.rs": {"id": "a field on the wire"},
+    "app/model/adapter/hosted/src/services.rs": {"id": "a field on the wire"},
+    "app/model/adapter/vllm/src/server.rs": {"id": "a field on the wire"},
     "app/profile/src/lib.rs": {
         "{english} → {line}": "the original field beside the new line",
         "{english}, as the screen itself says it": "the original field",
@@ -431,19 +431,19 @@ OTHER_MEANINGS = {
         "a line names its crate, its sentence and the English it is put for": "a required field of a wording",
     },
     "app/promises/src/telling.rs": dict.fromkeys(("nd", "st", "th"), "an ordinal suffix"),
-    "app/tables-view/src/at.rs": {"no": "not yes"},
-    "app/tables-view/src/file.rs": {"no": "not yes"},
-    "app/tables-view/src/form.rs": {"no": "not yes"},
+    "app/tables/view/src/at.rs": {"no": "not yes"},
+    "app/tables/view/src/file.rs": {"no": "not yes"},
+    "app/tables/view/src/form.rs": {"no": "not yes"},
     "app/triggers/src/saying.rs": {"ms": "milliseconds"},
-    "halo-extension-connect/halo/src/mcp.rs": {"id": "a JSON-RPC field"},
-    "halo-extension-speech/chain/src/lib.rs": {"id": "a session id", "to": "a field"},
-    "sdk/founding-procedure/src/procedure/first_day/pages.rs": {"id": "a field"},
-    "sdk/founding-procedure/src/procedure/first_day/screen.rs": {"lg": "large"},
-    "sdk/founding-procedure/src/procedure/first_day/tutorials.rs": {"id": "a field"},
-    "sdk/hurdle-view/src/shapes.rs": {"cy": "the centre of an SVG circle"},
-    "sdk/json-render/src/draw.rs": {"lg": "large"},
-    "sdk/json-render/src/expr.rs": {"lt": "less than"},
-    "sdk/json-render/src/url.rs": {"lt": "an HTML entity"},
+    "app/connect/halo/src/mcp.rs": {"id": "a JSON-RPC field"},
+    "app/speech/src/lib.rs": {"id": "a session id", "to": "a field"},
+    "founding/procedure/src/procedure/first_day/pages.rs": {"id": "a field"},
+    "founding/procedure/src/procedure/first_day/screen.rs": {"lg": "large"},
+    "founding/procedure/src/procedure/first_day/tutorials.rs": {"id": "a field"},
+    "app/conversations/hurdle-view/src/shapes.rs": {"cy": "the centre of an SVG circle"},
+    "lib/screens/json-render/src/draw.rs": {"lg": "large"},
+    "lib/screens/json-render/src/expr.rs": {"lt": "less than"},
+    "lib/screens/json-render/src/url.rs": {"lt": "an HTML entity"},
     "sdk/view-wire/src/manifest.rs": {"en": "the original by which a name is found"},
     "sdk/view/src/picture.rs": {"pt": "a point, the unit"},
     "sdk/view/src/primitives/img.rs": {"ff": "a farbfeld picture"},
@@ -471,11 +471,11 @@ LATIN_ENDS = "\u036f"
 
 def language_words(crates, every):
     """The tags we know, and what the languages we bring are called by themselves and in English."""
-    known = crates / "lib/language/known.tsv"
+    known = crates / "lib/text/language/known.tsv"
     rows = known.read_text().splitlines() if known.exists() else []
     tags = {tag.split("-")[0] for tag in every.union(row.split("\t")[0] for row in rows)}
     called = set()
-    for path in (crates / "app/speech-view/pack").glob("*.json"):
+    for path in (crates / "app/speech/view/pack").glob("*.json"):
         said = json.loads(path.read_text())
         for name in ("this_language", "model_language"):
             called.add(said["no_network_may_word"][name] if path.stem == "en" else said[name][1])
@@ -503,27 +503,25 @@ def languages_named(held, others, tags, called):
 
 
 def main():
-    root = Path(__file__).resolve().parent.parent
-    with_a_pack = {path.parent.parent for path in root.glob("crates/**/pack/en.json")}
-    crates = sorted(with_a_pack.union(path.parent for path in root.glob("crates/*/*/Cargo.toml")))
-    every = set().union(*map(languages, crates))
-    tags, called = language_words(root / "crates", every)
+    here = crates()
+    every = set().union(*map(languages, here))
+    tags, called = language_words(CRATES, every)
     found, speaking, packs, every_source = [], 0, {}, []
-    for crate in crates:
-        sources, here = written_in(crate), languages(crate)
+    for crate in here:
+        sources, held_in = written_in(crate), languages(crate)
         written = sources
         if crate.name in HOLDS_MORE:
             written = {path: source for path, source in sources.items() if SAYS.search(source)}
-        speaks = here or any(A_VIEW.search(source) for source in written.values())
+        speaks = held_in or any(A_VIEW.search(source) for source in written.values())
         shown = is_shown(crate)
-        if shown or here or is_program(crate):
+        if shown or held_in or is_program(crate):
             for path, source in sources.items():
                 held = list(outside_tests(source))
                 words = bare(held) if shown and speaks and path in written else []
-                others = OTHER_MEANINGS.get(str(path.relative_to(root / "crates")), {})
-                found += [f"{path.relative_to(root)}:{line}: no sentence of the pack: {said!r}" for line, said in words]
+                others = OTHER_MEANINGS.get(str(path.relative_to(CRATES)), {})
+                found += [f"{path.relative_to(ROOT)}:{line}: no sentence of the pack: {said!r}" for line, said in words]
                 found += [
-                    f"{path.relative_to(root)}:{line}: a language in the code, where packs alone name one (in_each), or a "
+                    f"{path.relative_to(ROOT)}:{line}: a language in the code, where packs alone name one (in_each), or a "
                     f"word that OTHER_MEANINGS has to explain: {said!r}"
                     for line, said in languages_named(held, others, tags, called)
                     if (line, said) not in words
@@ -531,18 +529,18 @@ def main():
         if not speaks:
             continue
         speaking += 1
-        if here:
-            found += [f"{crate.relative_to(root)}/pack: no {tag}.json" for tag in sorted(every - here)]
-        packs[crate.name] = json.loads((crate / "pack/en.json").read_text()) if "en" in here else {}
+        if held_in:
+            found += [f"{crate.folder.relative_to(ROOT)}/pack: no {tag}.json" for tag in sorted(every - held_in)]
+        packs[crate.name] = json.loads((crate.folder / "pack/en.json").read_text()) if "en" in held_in else {}
         every_source += [(crate.name, path, before_its_tests(source)) for path, source in written.items()]
         found += [
-            f"{path.relative_to(root)}:{source.count(chr(10), 0, recased.start()) + 1}: a sentence in other letters: "
+            f"{path.relative_to(ROOT)}:{source.count(chr(10), 0, recased.start()) + 1}: a sentence in other letters: "
             "an id is a word of its own beside its label, and a sentence in small letters one of the pack's own"
             for path, source in written.items()
             for recased in RECASED.finditer(source)
         ]
     found += [
-        f"{path.relative_to(root)}:{line}: no network may word {closed}, and may word {name} of {crate}, which it holds"
+        f"{path.relative_to(ROOT)}:{line}: no network may word {closed}, and may word {name} of {crate}, which it holds"
         for path, line, closed, crate, name in held_open(every_source, packs)
     ]
     print("\n".join(found) or f"{speaking} crates say every word by its name")

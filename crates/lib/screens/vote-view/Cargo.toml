@@ -1,0 +1,27 @@
+[package]
+name = "vote-view"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+doctest = false
+
+[dependencies]
+abi.workspace = true
+# mints the links to Approvals
+ducklink.workspace = true
+futures.workspace = true
+serde.workspace = true
+# a vote's own name in a link: the hash of its motion's bytes
+sha2.workspace = true
+# who a validator's key belongs to, and who asked for a vote
+identity-role = { path = "../../../roles/identity" }
+# where a person answers a request to vote
+approvals-trait = { path = "../../../traits/approvals" }
+validators-role = { path = "../../../roles/validators" }
+view = { path = "../../../sdk/view" }
+
+[build-dependencies]
+sentences = { path = "../../../sdk/sentences" }

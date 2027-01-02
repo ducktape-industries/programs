@@ -87,7 +87,7 @@ There is no link to a board as it once was. One to a board or a change that does
 
 # Inside sketch
 
-`Address` (`contract/src/address.rs`) is the one place where links are spelled and read. A page keeps only the link of a board it shows, so removing that block removes no object. How the screen draws, follows and saves is in `crates/app/sketch-view/README.md`.
+`Address` (`contract/src/address.rs`) is the one place where links are spelled and read. A page keeps only the link of a board it shows, so removing that block removes no object. How the screen draws, follows and saves is in `crates/app/sketch/view/README.md`.
 
 A board made is told, for everyone and with who makes it, to the program filling the hierarchy role (`src/workspace.rs`), so it appears last at the top level of Folders and anyone moves it from there (`crates/app/hierarchy/README.md`). The boards made before sketch told it are left as they are: filed where somebody put them, else found in sketch's own list. On a network filling no hierarchy role nobody is told.
 

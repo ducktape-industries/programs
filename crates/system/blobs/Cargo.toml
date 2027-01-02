@@ -22,5 +22,5 @@ store = { path = "../../sdk/store" }
 
 [dev-dependencies]
 # `conformance::answers`: what the role is asked
-conformance = { path = "../../sdk/conformance" }
+conformance = { path = "../../testing/conformance" }
 valset = { path = "../valset" }

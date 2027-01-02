@@ -1,0 +1,32 @@
+[package]
+name = "files-halo"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# The files device a company's node places (as files): its identity entry and KeyPackages, the
+# company folders it holds a leaf in followed and indexed, and the searches readers open on the lane
+# ducktape-industries/files/search answered sealed to them.
+
+[lib]
+doctest = false
+
+[dependencies]
+abi = { workspace = true }
+borsh = { workspace = true }
+error = { path = "../../../sdk/error" }
+files-contract = { path = "../contract" }
+files-sealed = { path = "../sealed" }
+# whether halo lists the search lane, and files' op that opens it
+halo-role = { path = "../../../roles/halo" }
+# its device entry and KeyPackages, as every sealed kit registers them with identity
+identity-contract = { path = "../../../system/identity/contract" }
+halo-queue = { path = "../../../lib/computers/halo-queue" }
+mls-groups = { path = "../../../lib/encryption/mls-groups" }
+mls-view = { path = "../../../lib/encryption/mls-view" }
+program = { path = "../../../sdk/program" }
+sha2 = { workspace = true }
+
+[dev-dependencies]
+files = { path = ".." }
+identity = { path = "../../../system/identity" }

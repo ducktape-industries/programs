@@ -1,0 +1,79 @@
+[package]
+name = "model"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# The model program: the accounts each node holds, harness's calls waiting in the
+# queue until a node takes one under a ready account it holds, and limited accounts passed over.
+
+[dependencies]
+abi = { workspace = true }
+# which program may call a provider
+adapter-rule = { path = "../../lib/agents/adapter-rule" }
+agents-trait = { path = "../../traits/agents" }
+harness-contract = { path = "../harness/contract", features = ["account-tab"] }
+# a computer's owner is asked to let in an agent that no computer answers
+approvals-trait = { path = "../../traits/approvals" }
+asker-trait = { path = "../../traits/asker" }
+awaits-role = { path = "../../roles/awaits" }
+borsh = { workspace = true }
+contract = { package = "model-contract", path = "contract" }
+crosspond-trait = { path = "../../traits/crosspond" }
+design = { path = "../../sdk/design" }
+describe = { path = "../../sdk/describe" }
+ducklink = { workspace = true }
+# the key of what a request's words were said in, which what lands of its answer has to be under
+encryption-role = { path = "../../roles/encryption" }
+figures-trait = { path = "../../traits/figures" }
+halo-queue = { path = "../../lib/computers/halo-queue" }
+harness-provider-trait = { path = "../../traits/harness-provider" }
+# the lanes model opens under its own name on halo
+halo-role = { path = "../../roles/halo" }
+identity-role = { path = "../../roles/identity" }
+# what model asks the program that calls a provider
+model-adapter-trait = { path = "../../traits/model-adapter" }
+model-trait = { path = "../../traits/model" }
+model-wire = { path = "../../lib/agents/model-wire" }
+# an upgrade brings the rows earlier builds kept to what this one reads
+moves = { path = "../../sdk/moves" }
+notifications-trait = { path = "../../traits/notifications" }
+# what a phone's home screen shows of the accounts, and the words of the notice of one out of use
+notifier-trait = { path = "../../traits/notifier" }
+ownership-role = { path = "../../roles/ownership" }
+pending-trait = { path = "../../traits/pending" }
+placed-trait = { path = "../../traits/placed" }
+program = { path = "../../sdk/program" }
+programs-role = { path = "../../roles/programs" }
+scheduler-role = { path = "../../roles/scheduler" }
+sealed-asks-trait = { path = "../../traits/sealed-asks" }
+sealed-words = { path = "../../lib/encryption/sealed-words" }
+store = { path = "../../sdk/store" }
+
+[build-dependencies]
+sentences = { path = "../../sdk/sentences" }
+
+[dev-dependencies]
+view-wire = { path = "../../sdk/view-wire" }
+ownership = { path = "../../system/ownership" }
+blob = { workspace = true }
+access = { path = "../../system/access" }
+approvals = { path = "../approvals" }
+approvals-contract = { path = "../approvals/contract" }
+# the program the tests seat at the notifications role
+attribution = { path = "../attribution" }
+awaits = { path = "../../system/awaits" }
+# the link a notice opens
+ducklink = { workspace = true }
+halo = { path = "../../system/halo" }
+identity = { path = "../../system/identity" }
+# the programs the tests have call each provider
+model-adapter-anthropic = { path = "adapter/anthropic" }
+model-adapter-google = { path = "adapter/google" }
+model-adapter-hosted = { path = "adapter/hosted" }
+model-adapter-llamacpp = { path = "adapter/llamacpp" }
+model-adapter-openai = { path = "adapter/openai" }
+attribution-contract = { path = "../attribution/contract" }
+programs = { path = "../../system/programs" }
+scheduler = { path = "../../system/scheduler" }
+validators-role = { path = "../../roles/validators" }

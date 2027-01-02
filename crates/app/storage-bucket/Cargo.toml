@@ -1,0 +1,17 @@
+[package]
+name = "storage-bucket"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# The storage-bucket program: `storage-kind`'s, with what a person fills in to keep
+# bodies in a bucket that speaks S3.
+
+[lib]
+test = false
+
+[dependencies]
+abi = { workspace = true }
+contract = { package = "storage-bucket-contract", path = "contract" }
+describe = { path = "../../sdk/describe" }
+storage-kind = { path = "../../lib/computers/storage-kind" }

@@ -46,7 +46,7 @@ that would tell it. Where the programs role gives no answer, no change is taken 
   runs, and is safe to send again.
 - What `init` registers at another program, `upgraded` registers too: the build a network runs may be
   older than the registration, and then nobody made it there
-  (`crates/sdk/founding/tests/first_block.rs` compares the two for every program offered).
+  (`crates/founding/tests/first_block.rs` compares the two for every program offered).
 - What it sends a program by name goes out as it lands, outside `land`.
 - An `init` that waits leaves its walks unmarked, and they pass over its empty tables.
 - The roles every network is founded with (scheduler, identity, ownership, halo) go unnamed.
@@ -77,7 +77,7 @@ Every other walk's rows are read right before it ends (rule 2 below).
 
 What `upgraded` sends outside `land` meets the older code all the same. Only what that code knows goes there,
 such as a lane opened at halo, or what this landing itself cut off, as with the links crosspond was opening.
-`crates/sdk/founding/tests/first_block.rs` upgrades every program offered by such rules, and fails where one
+`crates/founding/tests/first_block.rs` upgrades every program offered by such rules, and fails where one
 walks in the block it lands in without being listed there.
 
 **Work that comes with an op** and may wait for a later block, as forge's places for the commits of a push do,
@@ -155,8 +155,8 @@ code that carries the walk goes on from there, and newer code that doesn't leave
 A walk deleted because the networks its builder can see have run it leaves every other network's rows
 where nothing reads them, and nothing says so there. So `walks.txt` lists every walk by program, and
 `walked` fails where a program's `MOVES` are not the ones listed. A walk goes only with a line in
-`crates/sdk/founding/retired-walks.txt` that says why no network loses rows by it, and
-`crates/sdk/founding/retired-tables.txt` says in the same way what became of the rows of each table a
+`crates/founding/retired-walks.txt` that says why no network loses rows by it, and
+`crates/founding/retired-tables.txt` says in the same way what became of the rows of each table a
 program stops declaring. Writing the interfaces again fails until they do, since the ones committed name
 the walks and tables each program had.
 
@@ -183,7 +183,7 @@ page would offer to undo what cannot be.
 Adding a walk:
 
 1. Append a `Move` under a name the program never used (a test refuses one in `retired-walks.txt`), and its
-   line to `walks.txt`, and write `crates/sdk/founding/interfaces` again, which names
+   line to `walks.txt`, and write `crates/founding/interfaces` again, which names
    each walk. The walks run one after the other in the order listed, and one over millions of rows
    takes days. Such a walk, where readers answer without it meanwhile and no other walk reads what it
    fills, is `.behind_the_rest()`: it goes on only while no other walk has rows left, so it holds up
@@ -240,7 +240,7 @@ Adding a walk:
    tested on a chain.
 
 A program links `scheduler-role` beside `moves`, so that its code says it calls the scheduler and an
-update lands after the scheduler that knows `Book`, `InTurn` (`crates/sdk/founding/tests/calls.rs`).
+update lands after the scheduler that knows `Book`, `InTurn` (`crates/founding/tests/calls.rs`).
 
 A program tests its walks with `walked`, which runs every page over the rows a test keeps as an
 earlier build left them, and then every walk once more from its start. It fails on a refusal, on a page

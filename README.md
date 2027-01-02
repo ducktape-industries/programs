@@ -20,7 +20,7 @@ that link core alongside the SDK use that same revision so their ABI types agree
 ## Guides
 
 - [Development and builds](docs/development.md)
-- [The agents a founding starts with](crates/sdk/founding/agents/README.md)
+- [The agents a founding starts with](crates/founding/agents/README.md)
 - [Writing a program](crates/system/programs/README.md)
 - [Roles and accounts](docs/roles.md)
 - [SDK](docs/sdk.md)
@@ -30,16 +30,26 @@ that link core alongside the SDK use that same revision so their ABI types agree
 
 ## Crates
 
-- `crates/sdk`: what a program or a view is written with, and what founds a network
-- `crates/system`: the system programs
-- `crates/app`: the applications and the views
-- `crates/halo-extension-<name>`: the work a program does on nodes, in `halo`; where neither folder
-  above holds the program itself, its chain side in `chain` and its shapes in `contract`
-- `crates/roles`: what whoever fills a role is asked, each role a crate
-- `crates/traits`: what programs ask each other for, by whichever program does it
-- `crates/protocols`: what two linked networks say to each other
-- `crates/lib`: what several programs share
+Where a crate stands says what it is. `tools/check-layout.py` reads this list and refuses one that stands in no place of it.
+
+- `crates/app/<app>`: an application, whole. Beside its rules stand `contract` (the shapes that whoever speaks to it links),
+  `program`, `describe` and `warning` (the code that ships), `halo` (its work on a computer), `view` (its screen),
+  `sealed` or `client` (what a person's device does with it, which other apps' screens link too), and each library that
+  only it is built from
+- `crates/system/<program>`: the same for each system program
+- `crates/sdk/<crate>`: what every program and view is written, described and packed with
+- `crates/lib/<subject>/<crate>`: what several of them are built from besides ([docs/sdk.md](docs/sdk.md))
+- `crates/roles/<role>`: what whoever fills a role is asked
+- `crates/traits/<trait>`: what programs ask each other for, by whichever program does it
+- `crates/protocols/<protocol>`: what two linked networks say to each other
+- `crates/founding`, `crates/founding/<crate>`: what founds a network from all the programs here
+- `crates/testing/<crate>`, `crates/testing/other/<role>`: what tests are written with, and for each role a second program
+  that fills it
 - `crates/vendor`: others' crates kept here with changes, each `README.ducktape.md` saying which
+
+A view stands with the program whose code carries it, the one its `Cargo.toml` says it `rides`. A crate is called after its
+folder: `crates/app/chat/view` is `chat-view`. One whose own name says it all keeps that alone, as `software-view` in
+`crates/app/updates` does.
 
 A crate's contract is the `README.md` beside its `Cargo.toml`; a crate without one says what it is in
 the header of its `src/lib.rs`. A program's README is also its guide: its code carries it, and

@@ -1,0 +1,12 @@
+[package]
+name = "file-reads"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+files-trait = { path = "../../../traits/files" }
+futures.workspace = true
+ownership-role = { path = "../../../roles/ownership" }
+unicode-normalization.workspace = true
+view = { path = "../../../sdk/view" }

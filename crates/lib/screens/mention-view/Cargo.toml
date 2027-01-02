@@ -1,0 +1,21 @@
+[package]
+name = "mention-view"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+doctest = false
+
+[dependencies]
+view = { path = "../../../sdk/view" }
+serde.workspace = true
+identity-role = { path = "../../../roles/identity" }
+
+[build-dependencies]
+sentences = { path = "../../../sdk/sentences" }
+
+[dev-dependencies]
+futures.workspace = true
+rig = { path = "../../../testing/rig" }
