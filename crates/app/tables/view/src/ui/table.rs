@@ -146,19 +146,12 @@ fn unread(view: &Tables, look: Look, cx: &Context<Tables>) -> Option<AnyElement>
 fn head(view: &Tables, look: Look, cx: &Context<Tables>) -> impl IntoElement + use<> {
     let Look { ladder, theme, .. } = look;
     let back = cx.listener(|view: &mut Tables, _: &ClickEvent, _, cx| view.go(Route::List, cx));
-    let glyph = design::icon("chevron-left", ladder.icon);
-    let back = design::icon_button("table-to-list", glyph, say!(tables), ladder, theme, back);
-    let name = design::heading("table-name", name(view), 1, theme);
-    div()
-        .flex_none()
-        .flex()
-        .items_center()
-        .gap(space::XS)
-        .h(ladder.header)
-        .px(space::SM)
-        .child(back)
-        .child(design::beside(div().child(name)).flex_1())
-        .children(actions(view, look, cx))
+    let header = design::page_header("table-page", name(view), ladder, theme).back(back);
+    actions(view, look, cx)
+        .into_iter()
+        .fold(header, |header, action| header.action(action))
+        .into_element()
+        .pl(space::SM)
 }
 
 /// A call at the table and the comments on it, and on a computer everything else done with the whole of it.
@@ -408,7 +401,12 @@ pub(super) fn views(
         .items_center()
         .gap(space::SM)
         .h(high)
-        .px(space::SM)
+        .pl(if look.alone {
+            space::SM
+        } else {
+            design::rem(grid::NUMBER_W)
+        })
+        .pr(space::SM)
         .border_b_1()
         .border_color(theme.border)
         .child(bar)

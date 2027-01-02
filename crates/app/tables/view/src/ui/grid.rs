@@ -21,7 +21,7 @@ const LINE_H: Rems = design::rem(32.);
 /// What the bar that scrolls across lies on, under the last line.
 const BAR_H: Rems = space::SM;
 const FOOT_H: Rems = design::rem(40.);
-const NUMBER_W: f64 = 48.;
+pub(super) const NUMBER_W: f64 = 48.;
 const ADD_W: f64 = 44.;
 const NARROWEST: f32 = 56.;
 const WIDEST: f32 = 640.;

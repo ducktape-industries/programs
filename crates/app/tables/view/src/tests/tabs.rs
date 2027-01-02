@@ -42,6 +42,37 @@ fn even_the_open_tab_gives_way_to_the_button_for_the_others() {
 }
 
 #[test]
+fn the_table_name_has_room_and_lines_up_with_the_tab_and_first_column() {
+    let net = Net::started();
+    let mut cx = opened(&net, "");
+    press(&mut cx, "table-1");
+    cx.simulate_bounds("table-view-all-wide", (0., 0.), (72., 36.));
+    for width in [1440., 560., 1000.] {
+        cx.simulate_resize(width, 900.);
+        cx.run_until_parked();
+        if width == 1000. {
+            press(&mut cx, "table-open-2");
+        }
+        let page = view::testing::laid::laid_within(cx.node("tables"), cx.styles(), (width, 900.));
+        let words = page.said();
+        let left = |text: &str| {
+            words
+                .iter()
+                .find(|part| part.says == text)
+                .unwrap()
+                .drawn
+                .left
+        };
+        assert_eq!(left("Customers"), left(say!(all_rows)));
+        assert_eq!(left("Customers"), left("Name"));
+        let title = page.place("table-page-title").unwrap();
+        let back = page.place("table-page-back").unwrap();
+        assert!(back.top - title.top >= 10.);
+        assert!(title.bottom - back.bottom >= 10.);
+    }
+}
+
+#[test]
 fn the_tools_fit_the_space_left_by_an_open_row() {
     let net = Net::started();
     let mut cx = handled(&net);

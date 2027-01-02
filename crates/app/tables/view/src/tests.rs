@@ -458,7 +458,7 @@ fn a_link_to_a_table_that_is_not_there_says_so_and_leads_to_the_list() {
     let net = Net::started();
     let mut cx = opened(&net, "9");
     says(&cx, say!(no_such_table));
-    press(&mut cx, "table-to-list");
+    press(&mut cx, "table-page-back");
     says(&cx, "Customers");
     cx.simulate_link_to_nothing("nowhere");
     let cx = opened(&net, "9/row/3");
