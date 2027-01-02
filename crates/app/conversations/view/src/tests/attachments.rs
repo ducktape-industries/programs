@@ -1258,17 +1258,261 @@ fn a_phone_that_reads_no_colours_hands_its_pictures_to_the_device_viewer() {
     assert!(cx.find("gallery").is_none());
 }
 
+fn unsupported() -> view::MediaState {
+    view::MediaState {
+        status: view::MediaStatus::Unsupported,
+        ..Default::default()
+    }
+}
+
+fn press(cx: &mut TestAppContext, id: &str) {
+    cx.simulate_click(id);
+    cx.run_until_parked();
+}
+
+fn copies(node: &wire::Node, name: &str) -> usize {
+    let here = usize::from(node.key() == Some(name));
+    here + node
+        .children()
+        .iter()
+        .map(|child| copies(child, name))
+        .sum::<usize>()
+}
+
 #[test]
-fn a_phone_hands_a_tapped_video_to_the_device_viewer_with_the_pictures_beside_it() {
+fn a_phone_plays_in_place_and_takes_the_same_film_to_the_gallery_and_back() {
+    use crate::attach::Place::{Card, Gallery};
+    use view::methods::FilePreview;
+    let tile = "chat-message-m4-gallery/1";
+    for (files, origin, tapped) in [
+        (vec![clip()], CARD, "chat-message-m4-block-0/screen"),
+        (vec![clip(), clip()], tile, tile),
+    ] {
+        let (mut cx, view, _) = opened_carrying(files);
+        go(&mut cx, &view, &Address::of(::chat::room("general")));
+        on_a_phone(&mut cx);
+        cx.host().never::<FilePreview>();
+        let piece = format!("{origin}/video");
+        let full = format!("{origin}/full");
+        assert!(cx.interactivity(tapped).consumes_click);
+        press(&mut cx, tapped);
+        assert!(cx.host().requests::<FilePreview>().is_empty());
+        assert!(cx.find("gallery").is_none());
+        assert_eq!(watched(&view), Some((CLIP.into(), Card, false)));
+        assert_eq!(asked_of(&cx, &piece), (Some(false), vec![]));
+        if origin == tile {
+            let wide = cx.style(tile).size.width;
+            assert_eq!(view::testing::drawn_px(wide), Some(320.));
+            let moved = super::picture_line::lines_moved(&cx);
+            assert!(
+                moved
+                    .iter()
+                    .any(|(id, x)| id == "chat-message-m4-gallery" && *x > 0.)
+            );
+            let other = "chat-message-m4-gallery/0";
+            cx.simulate_focus(tile);
+            for (from, key, to) in [(tile, "left", other), (other, "right", tile)] {
+                cx.simulate_key_down(from, key);
+                cx.run_until_parked();
+                assert_eq!(cx.focused().and_then(wire::Node::key), Some(to));
+            }
+            cx.simulate_media_state("chat-message-m4-gallery/0/poster", unsupported());
+            assert!(cx.find("chat-message-m4-gallery/0/video").is_none());
+        }
+        cx.simulate_media_state(piece.clone(), at_a_second(3));
+        assert!(cx.find(&format!("{origin}/watched/line")).is_some());
+        assert!(cx.interactivity(&full).consumes_click);
+        press(&mut cx, &full);
+        assert_eq!(copies(cx.root(), &piece), 1, "on the first draw too");
+        cx.simulate_bounds("gallery/room", (0., 50.), (390., 400.));
+        cx.run_until_parked();
+        assert_eq!(copies(cx.root(), &piece), 1);
+        assert!(cx.find("chat-gallery/video").is_none());
+        assert_eq!(watched(&view), Some((CLIP.into(), Gallery, false)));
+        assert_eq!(asked_of(&cx, &piece), (Some(false), vec![]));
+        assert!(cx.has_text("0:03") && cx.has_text("0:08"));
+        cx.simulate_media_state(piece.clone(), at_a_second(4));
+        assert!(cx.has_text("0:04"));
+        press(&mut cx, "chat-gallery/play/hold");
+        cx.simulate_back();
+        cx.run_until_parked();
+        assert!(cx.find("gallery").is_none());
+        assert_eq!(watched(&view), Some((CLIP.into(), Card, true)));
+        assert_eq!(asked_of(&cx, &piece), (Some(true), vec![]));
+        press(&mut cx, tapped);
+        press(&mut cx, &full);
+        assert!(cx.has_text("0:04"));
+        press(&mut cx, "gallery/close");
+        assert_eq!(asked_of(&cx, &piece), (Some(false), vec![]));
+        assert_eq!(watched(&view), Some((CLIP.into(), Card, false)));
+        assert!(cx.host().requests::<FilePreview>().is_empty());
+    }
+}
+
+#[test]
+fn returning_to_a_room_does_not_play_its_film_again() {
+    let (mut cx, view, _) = opened_carrying(vec![clip()]);
+    let room = Address::of(::chat::room("general"));
+    go(&mut cx, &view, &room);
+    on_a_phone(&mut cx);
+    press(&mut cx, &format!("{CARD}/screen"));
+    let piece = format!("{CARD}/video");
+    assert_eq!(asked_of(&cx, &piece).0, Some(false));
+    go(&mut cx, &view, &elsewhere());
+    assert_eq!(watched(&view), None);
+    go(&mut cx, &view, &room);
+    assert!(cx.find(&piece).is_none());
+    assert!(cx.find(&format!("{CARD}/poster")).is_some());
+}
+
+#[test]
+fn hiding_replies_ends_only_the_film_playing_in_those_replies() {
+    use conversations::Block::Attachment;
+    let talk = carrying(vec![clip()]);
+    talk.replies.borrow_mut().push(MsgRow {
+        thread: Some(2),
+        blocks: vec![Attachment(tape()), Attachment(clip())],
+        ..row(5, 8, "")
+    });
+    let (mut cx, view) = super::threads::a_whole_page_with(talk, files_host);
+    super::below::framed(&mut cx, true);
+    let replies = "chat-message-m2-replies";
+    press(&mut cx, &format!("{CARD}/screen"));
+    press(&mut cx, replies);
+    press(&mut cx, replies);
+    assert_eq!(asked_of(&cx, &format!("{CARD}/video")).0, Some(false));
+    press(&mut cx, replies);
+    press(&mut cx, "chat-message-m5-gallery/1");
+    let piece = "chat-message-m5-gallery-in-thread/1/video";
+    assert_eq!(asked_of(&cx, piece).0, Some(false));
+    press(&mut cx, replies);
+    assert_eq!(watched(&view), None);
+    press(&mut cx, replies);
+    assert!(cx.find(piece).is_none());
+    assert!(cx.find("chat-message-m5-gallery/1/poster").is_some());
+}
+
+#[test]
+fn leaving_a_thread_shown_on_its_own_ends_its_film_even_in_the_same_room() {
+    let talk = Talk::new();
+    talk.rows.borrow_mut()[0].blocks = vec![conversations::Block::Attachment(clip())];
+    let (mut cx, view, _) = super::back::thread_frame(talk, files_host);
+    on_a_phone(&mut cx);
+    let id = "chat-message-m1-block-0-in-thread";
+    press(&mut cx, &format!("{id}/screen"));
+    assert_eq!(asked_of(&cx, &format!("{id}/video")).0, Some(false));
+    let here = Address::of(a_page());
+    go(&mut cx, &view, &here);
+    assert_eq!(watched(&view), None);
+    let thread = crate::place::in_thread(&here.place_key(), Some(1));
+    let route = conversations::link::path(&thread, None).join("/");
+    cx.host().stream::<HostRoute>().send(route);
+    cx.run_until_parked();
+    assert!(cx.find(&format!("{id}/video")).is_none());
+    assert!(cx.find(&format!("{id}/poster")).is_some());
+}
+
+#[test]
+fn a_video_pressed_in_a_thread_seeks_in_its_tile_and_stops_when_the_gallery_steps_away() {
+    use conversations::Block::Attachment;
+    let talk = Talk::new();
+    talk.rows.borrow_mut()[0].blocks = vec![Attachment(tape()), Attachment(clip())];
+    let (mut cx, view, _) = super::back::thread_frame(talk, files_host);
+    on_a_phone(&mut cx);
+    let id = "chat-message-m1-gallery/1";
+    let piece = "chat-message-m1-gallery-in-thread/1/video";
+    let line = &format!("{id}/watched/line");
+    press(&mut cx, id);
+    assert_eq!(asked_of(&cx, piece), (Some(false), vec![]));
+    cx.simulate_media_state(piece, at_a_second(1));
+    cx.simulate_bounds(&format!("{id}/watched/room"), (20., 300.), (320., 44.));
+    let down = view::MouseDownEvent {
+        button: view::MouseButton::Left,
+        position: view::Point {
+            x: view::px(180.),
+            y: view::px(310.),
+        },
+        click_count: 1,
+        ..Default::default()
+    };
+    cx.simulate_mouse_down(line, down);
+    cx.simulate_drag(line, 80., 0.);
+    let seek = wire::PlayCommand::GoTo { at_ms: 6_000 };
+    assert_eq!(asked_of(&cx, piece), (Some(true), vec![seek]));
+    cx.simulate_release(line);
+    assert_eq!(asked_of(&cx, piece).0, Some(false));
+    press(&mut cx, &format!("{id}/full"));
+    assert!(cx.has_text("0:06"));
+    cx.simulate_focus("gallery");
+    cx.simulate_key_down("gallery", "left");
+    cx.run_until_parked();
+    assert_eq!(watched(&view), None);
+    assert!(cx.find(piece).is_none());
+}
+
+#[test]
+fn a_wide_touch_window_draws_the_film_to_its_edges_and_offers_download_when_held() {
+    use view::methods::FileSave;
+    let (mut cx, view, _) = opened_carrying(vec![clip()]);
+    let task = Address::of_root_key("ducktape-industries/task task 37").expect("a task");
+    go(&mut cx, &view, &task);
+    on_a_phone(&mut cx);
+    let piece = format!("{CARD}/video");
+    press(&mut cx, &format!("{CARD}/screen"));
+    cx.simulate_media_state(piece.clone(), at_a_second(2));
+    press(&mut cx, &format!("{CARD}/full"));
+    cx.simulate_resize(844., 390.);
+    cx.run_until_parked();
+    assert_eq!(
+        cx.interactivity("gallery").full_bleed,
+        Some(wire::FullBleed { dark: true })
+    );
+    assert!(cx.find("gallery/close").is_none());
+    assert!(cx.find("chat-gallery/play/line").is_none());
+    press(&mut cx, "chat-gallery/screen");
+    assert_eq!(asked_of(&cx, &piece), (Some(true), vec![]));
+    assert!(cx.find("chat-gallery/play/line").is_some());
+    cx.host().handle::<FileSave>(|_| Ok(true));
+    press(&mut cx, "gallery/save");
+    assert_eq!(cx.host().requests::<FileSave>().len(), 1);
+    press(&mut cx, "gallery/close");
+    assert_eq!(asked_of(&cx, &piece), (Some(true), vec![]));
+}
+
+#[test]
+fn a_phone_explains_a_refusal_during_play_and_the_next_tap_tries_the_device_viewer() {
+    use view::methods::FilePreview;
+    let (mut cx, view, _) = opened_carrying(vec![clip()]);
+    on_a_phone(&mut cx);
+    cx.host().never::<FilePreview>();
+    press(&mut cx, &format!("{CARD}/screen"));
+    let failed = view::MediaState {
+        status: view::MediaStatus::Failed,
+        detail: "This file is incomplete".into(),
+        ..Default::default()
+    };
+    cx.simulate_media_state(format!("{CARD}/video"), failed);
+    cx.run_until_parked();
+    assert_eq!(watched(&view), None);
+    assert!(cx.has_text("This file is incomplete"));
+    assert!(cx.host().requests::<FilePreview>().is_empty());
+    press(&mut cx, &format!("{CARD}/play"));
+    assert_eq!(cx.host().requests::<FilePreview>().len(), 1);
+}
+
+#[test]
+fn a_phone_hands_a_refused_video_to_the_device_viewer_with_the_pictures_beside_it() {
     use view::methods::FilePreview;
     for (files, tapped, selected) in [
         (vec![tape(), clip()], "chat-message-m4-gallery/1", 1),
-        (vec![clip()], "chat-message-m4-block-0/screen", 0),
+        (vec![clip()], "chat-message-m4-block-0/play", 0),
     ] {
         let named: Vec<String> = files.iter().map(|file| file.name.clone()).collect();
         let (mut cx, view, _) = opened_carrying(files);
         cx.host().never::<FilePreview>();
         on_a_phone(&mut cx);
+        let origin = tapped.strip_suffix("/play").unwrap_or(tapped);
+        cx.simulate_media_state(format!("{origin}/poster"), unsupported());
         let keeps = cx.interactivity(tapped).consumes_click;
         assert!(keeps, "{tapped}: its message hears no press");
         cx.simulate_click(tapped);
@@ -1284,7 +1528,7 @@ fn a_phone_hands_a_tapped_video_to_the_device_viewer_with_the_pictures_beside_it
 }
 
 #[test]
-fn a_phone_opens_a_tapped_video_without_waiting_for_another_beside_it_and_says_so() {
+fn a_phone_opens_a_refused_video_without_waiting_for_another_beside_it_and_says_so() {
     use view::methods::FilePreview;
     let another = conversations::message::Attachment {
         path: "/chat/general/m4/another.mp4".into(),
@@ -1301,13 +1545,15 @@ fn a_phone_opens_a_tapped_video_without_waiting_for_another_beside_it_and_says_s
         ),
         (
             vec![clip()],
-            "chat-message-m4-block-0/screen",
+            "chat-message-m4-block-0/play",
             "chat-message-m4-block-0/opening",
             vec!["clip.mp4"],
         ),
     ] {
         let (mut cx, _view, _) = opened_carrying(files);
         on_a_phone(&mut cx);
+        let origin = tapped.strip_suffix("/play").unwrap_or(tapped);
+        cx.simulate_media_state(format!("{origin}/poster"), unsupported());
         cx.host().handle::<FilePreview>(|_| Ok(true));
         cx.simulate_click(tapped);
         cx.run_until_parked();

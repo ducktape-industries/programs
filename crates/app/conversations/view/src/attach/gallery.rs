@@ -7,6 +7,7 @@ use crate::{
         Enlarged, FileKey, Opening, Picture, Place,
         files::{Files, Landed},
         key_of,
+        line::Strip,
     },
     composer::{
         Target,
@@ -36,7 +37,7 @@ pub struct Attached {
     pub(crate) files: Vec<Attachment>,
     photos: Vec<Option<Arc<Image>>>,
     held: view::Entity<Files>,
-    line: Option<ScrollHandle>,
+    line: Option<Strip>,
     /// The file that was last refused a place on this device, and why.
     pub(crate) unsaved: Option<(FileKey, String)>,
     _landed: Subscription,
@@ -65,7 +66,7 @@ struct Opens {
     files: Vec<Attachment>,
     photos: Vec<Option<Arc<Image>>>,
     selected: usize,
-    line: Option<ScrollHandle>,
+    line: Option<Strip>,
 }
 
 impl Opens {
@@ -139,8 +140,12 @@ impl Conversation {
 
     pub(crate) fn opens(&self, files: &[Attachment], selected: usize, touch: bool) -> bool {
         let is_up = !files.iter().any(is_on_its_way);
-        let hands_on = || self.handed_on(files, selected).is_some();
-        is_up && (self.shows_whole(files, selected, touch) || hands_on())
+        let readable = || {
+            files
+                .get(selected)
+                .is_some_and(|file| self.files().has_chunks(file))
+        };
+        is_up && (self.shows_whole(files, selected, touch) || readable())
     }
 
     /// Whether the device's viewer waits for the whole of `file`.
@@ -153,10 +158,24 @@ impl Conversation {
         (from, holder): (String, Option<Holder>),
         files: Vec<Attachment>,
         selected: usize,
-        line: Option<ScrollHandle>,
+        line: Option<Strip>,
         touch: bool,
         cx: &mut Context<Self>,
     ) {
+        let video = files
+            .get(selected)
+            .filter(|file| touch && self.files().can_watch(file));
+        if let Some((file, strip)) = video.zip(line.as_ref()) {
+            let origin = strip.origin(selected);
+            let starts = self.files().started_here(&key_of(file), &origin).is_none();
+            self.files_held().update(cx, |files, cx| {
+                files.press_video(file, Some((strip.pane, &origin)), cx)
+            });
+            if starts {
+                self.slide_line(strip, &files, selected);
+            }
+            return;
+        }
         match self.shows_whole(&files, selected, touch) {
             true if self.opens_over() => self.open_gallery(from, files, selected, line, cx),
             true => self.open_in_its_room(holder.map(|(_, seq)| seq), cx),
@@ -205,7 +224,7 @@ impl Conversation {
         for (at, file) in files.iter().enumerate() {
             let is_pressed = at == selected;
             let goes = is_pressed || held.picture(file).is_some();
-            let Some(blobs) = held.chunks(file).filter(|_| goes) else {
+            let Some(blobs) = goes.then(|| held.chunks(file)).flatten() else {
                 continue;
             };
             if is_pressed {
@@ -289,12 +308,57 @@ impl Conversation {
         from: String,
         files: Vec<Attachment>,
         selected: usize,
-        line: Option<ScrollHandle>,
+        line: Option<Strip>,
         cx: &mut Context<Self>,
     ) {
         let Some(file) = files.get(selected).cloned() else {
             return;
         };
+        self.show_pages(from, files, selected, line, cx);
+        self.files_held().update(cx, |files, cx| {
+            if files.plays_video(&file) {
+                files.press_video(&file, None, cx);
+            }
+        });
+    }
+
+    pub(crate) fn enlarge_video(
+        &mut self,
+        from: String,
+        files: Vec<Attachment>,
+        selected: usize,
+        line: Option<Strip>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(file) = files.get(selected) else {
+            return;
+        };
+        let origin = line
+            .as_ref()
+            .map(|line| line.origin(selected))
+            .unwrap_or_else(|| from.clone());
+        let held = self.files_held().clone();
+        let here = held.get().started_here(&key_of(file), &origin).is_some();
+        if !here {
+            return;
+        }
+        self.show_pages(from, files, selected, line, cx);
+        held.update(cx, |files, cx| {
+            if let Some(watching) = &mut files.watching {
+                watching.at = Place::Gallery;
+                cx.notify();
+            }
+        });
+    }
+
+    fn show_pages(
+        &mut self,
+        from: String,
+        files: Vec<Attachment>,
+        selected: usize,
+        line: Option<Strip>,
+        cx: &mut Context<Self>,
+    ) {
         let held = self.files_held().clone();
         let opens = Opens {
             from,
@@ -306,11 +370,6 @@ impl Conversation {
         };
         let gallery = cx.new(|cx| opens.gallery(&held, cx));
         self.enlarge(Some(Enlarged::Gallery(gallery)));
-        held.update(cx, |files, cx| {
-            if files.plays_video(&file) {
-                files.watch_video(&file, Place::Gallery, cx);
-            }
-        });
         cx.notify();
     }
 
@@ -320,12 +379,12 @@ impl Conversation {
         };
         let stepped = gallery.update(cx, |gallery, cx| gallery.act(action, cx));
         if stepped {
+            self.leave_gallery_video();
             let gallery = gallery.get();
             if let Some(line) = &gallery.pages.line {
                 self.slide_line(line, &gallery.pages.files, gallery.selected());
             }
-            drop(gallery);
-            self.leave_gallery_video();
+            cx.notify();
         }
         if self.settle_picture_up() {
             cx.notify();

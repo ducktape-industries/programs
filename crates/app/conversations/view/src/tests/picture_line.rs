@@ -99,7 +99,7 @@ fn innermost_moved_from(cx: &TestAppContext, key: &str) -> Vec<Option<String>> {
         .collect()
 }
 
-fn lines_moved(cx: &TestAppContext) -> Vec<(String, f32)> {
+pub(super) fn lines_moved(cx: &TestAppContext) -> Vec<(String, f32)> {
     let sent = cx.host().requests::<HostWidget>();
     (sent.iter())
         .filter_map(|command| match command {

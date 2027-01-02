@@ -234,11 +234,29 @@ pub(crate) struct Opening {
 
 type Spot = Option<String>;
 
+#[derive(Clone, PartialEq)]
+pub(crate) struct Origin {
+    pane: Pane,
+    id: String,
+}
+
 pub(crate) struct Watching {
     pub(crate) key: FileKey,
     pub(crate) file: VideoFile,
     pub(crate) played: design::Played,
     pub(crate) at: Place,
+    pub(crate) origin: Option<Origin>,
+}
+
+impl Watching {
+    pub(crate) fn piece(&self) -> String {
+        format!(
+            "{}/video",
+            self.origin
+                .as_ref()
+                .map_or("chat-gallery", |origin| &origin.id)
+        )
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1157,6 +1175,27 @@ impl Conversation {
         self.opened.file(id).cloned().or_else(drafted)
     }
 
+    pub(crate) fn leave_video(&mut self, pane: Option<Pane>) {
+        let leaves = self
+            .files()
+            .watching
+            .as_ref()
+            .is_some_and(|watching| match pane {
+                None => true,
+                Some(pane) => watching
+                    .origin
+                    .as_ref()
+                    .is_some_and(|from| from.pane == pane),
+            });
+        if !leaves {
+            return;
+        }
+        if self.files().watches_in_the_gallery() {
+            self.enlarged = None;
+        }
+        self.files_mut().watching = None;
+    }
+
     pub(crate) fn leave_gallery_video(&self) {
         if self.files().watches_in_the_gallery() {
             self.files_mut().watching = None;
@@ -1164,7 +1203,17 @@ impl Conversation {
     }
 
     pub(crate) fn enlarge(&mut self, enlarged: Option<Enlarged>) {
-        self.leave_gallery_video();
+        if self.files().watches_in_the_gallery() {
+            let mut files = self.files_mut();
+            let returns = files
+                .watching
+                .as_mut()
+                .filter(|watching| enlarged.is_none() && watching.origin.is_some());
+            match returns {
+                Some(watching) => watching.at = Place::Card,
+                None => files.watching = None,
+            }
+        }
         self.enlarged = enlarged;
     }
 

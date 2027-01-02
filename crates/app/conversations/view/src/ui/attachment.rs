@@ -1,6 +1,7 @@
 //! A file a message carries, as both designs draw it: the picture itself, or a video's first picture
-//! where the host plays it (a press opens either whole, `Conversation::see`), a voice's card, else a
+//! where the host plays it (a tap plays it in place, `Conversation::see`), a voice's card, else a
 //! row with its name, Download (`file.save`) and its size once read. What a voice says stands under it.
+mod film;
 mod gallery;
 pub(crate) mod line;
 
@@ -16,12 +17,11 @@ use crate::attach::gallery::seen;
 use crate::attach::{DrawnFrom, Enlarged, Place, Unread, Watching};
 use crate::composer::attachments::is_on_its_way;
 use crate::pressed_on::{Holder, PressedOn};
-use crate::{Conversation, words};
+use crate::{Conversation, Pane, words};
 
 pub(crate) const FILE_W: Pixels = px(360.);
 pub(crate) const PICTURE_H: Pixels = px(240.);
 const WHOLE: &str = "chat-picture";
-const WATCHED: &str = "video";
 pub(crate) const WHOLE_OVERLAY: &str = "chat-picture-overlay";
 
 fn drawn(
@@ -105,13 +105,13 @@ pub(crate) fn view(
     id: String,
     file: &Attachment,
     holder: Option<Holder>,
-    at: Place,
+    pane: Option<Pane>,
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> AnyElement {
     let words = crate::spoken::under(chat, &id, file, holder, cx, theme, ladder);
-    let file = itself(chat, id, file, holder, at, cx, theme, ladder);
+    let file = itself(chat, id, file, holder, pane, cx, theme, ladder);
     let Some(words) = words else {
         return file;
     };
@@ -131,7 +131,7 @@ fn itself(
     id: String,
     file: &Attachment,
     holder: Option<Holder>,
-    at: Place,
+    pane: Option<Pane>,
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
@@ -251,7 +251,11 @@ fn itself(
         files.shows.unwrap_or_default(),
     );
     let video = files.plays_video(file);
-    let watching = files.watching_at(&key, at);
+    let started = files.started_here(&key, &id);
+    let watching = match pane {
+        Some(_) => started.filter(|watching| watching.at == Place::Card),
+        None => files.watching_at(&key, Place::Gallery),
+    };
     let watched = watching.map(|watching| !watching.played.stands());
     let playing = files.listened(file).is_some() || watched == Some(true);
     let refused = (files.sound_refused(file).map(str::to_owned))
@@ -267,41 +271,53 @@ fn itself(
     };
     let sound = chat.host_plays_voices && preview == view::file_preview::Preview::Sound;
     let lead = match (video, sound) {
-        (true, _) => video_button(&id, file, at, watched, saves, cx, theme, ladder),
+        (true, _) => video_button(
+            &id,
+            file,
+            pane,
+            watched,
+            saves,
+            files.watch_refused.contains_key(&key),
+            cx,
+            theme,
+            ladder,
+        ),
         (false, true) => sound_button(&id, file, playing, saves, cx, theme, ladder),
         (false, false) => design::icon(glyph, ladder.icon)
             .text_color(theme.muted)
             .into_any_element(),
     };
-    let poster = match watching {
-        Some(_) => None,
-        None => files.poster(file, at),
+    let screen = match watching {
+        Some(watching) => Some(film::player(watching, cx)),
+        None if started.is_some() => None,
+        None => files
+            .poster(file)
+            .map(|poster| film::poster(&id, file, poster, cx)),
     };
-    let touch = ladder.touch;
-    let screen = match (watching, poster.as_ref()) {
-        (Some(watching), _) => Some(video_screen(
-            (&id, holder),
+    let screen = match screen {
+        Some(video) => Some(video_screen(
+            chat,
+            (&id, holder, pane),
             file,
+            video,
             watching,
-            true,
-            touch,
             cx,
             theme,
+            ladder,
         )),
-        (None, Some(poster)) => Some(video_screen(
-            (&id, holder),
-            file,
-            poster,
-            false,
-            touch,
-            cx,
-            theme,
-        )),
-        (None, None) => None,
+        None if started.is_some() => Some(
+            div()
+                .w(FILE_W)
+                .max_w_full()
+                .h(PICTURE_H)
+                .bg(theme.surface)
+                .into_any_element(),
+        ),
+        None => None,
     };
     let narrow = chat.layout.narrow();
-    let named = match (shown, at) {
-        (Some(_), Place::Card) => opens(chat, &id, file, &said, cx, theme),
+    let named = match (shown, pane) {
+        (Some(_), Some(_)) => opens(chat, &id, file, &said, cx, theme),
         _ => div().id(ElementId::Name(format!("{id}/named").into())),
     };
     let named = named
@@ -342,20 +358,11 @@ fn itself(
             .child(act),
         false => row.child(lead).child(named.flex_1()).child(act),
     };
-    let line = watching.and_then(|watching| {
-        let does = cx.listener(|chat: &mut Conversation, act: &PlayAct, _, cx| {
-            (chat.files_held()).update(cx, |files, cx| files.play_video(act.clone(), cx))
-        });
-        let piece = format!("{id}/{WATCHED}");
-        let line = play_line(format!("{id}/watched"), piece, &watching.played, does)?;
-        line.under(FILE_W.into(), ladder, theme, cx)
-    });
+    let line = watching
+        .and_then(|watching| film::line_under(&id, watching, FILE_W.into(), cx, theme, ladder));
     let over_the_screen = || div().absolute().top_0().left_0().w_full().h(PICTURE_H);
     let line = line.map(|line| over_the_screen().child(line));
-    let note = chat.is_opening(file).then(|| {
-        let note = opening(&id, theme, ladder);
-        over_the_screen().child(note)
-    });
+    let note = chat.is_opening(file).then(|| opening(&id, theme, ladder));
     match screen {
         Some(screen) => div()
             .id(id)
@@ -366,9 +373,9 @@ fn itself(
             .child(screen)
             .child(row)
             .children(line)
-            .children(note)
+            .children(note.map(|note| over_the_screen().child(note)))
             .into_any_element(),
-        None => row.id(id).into_any_element(),
+        None => row.id(id).relative().children(note).into_any_element(),
     }
 }
 
@@ -444,9 +451,10 @@ pub(crate) fn save(
 fn video_button(
     id: &str,
     file: &Attachment,
-    at: Place,
+    pane: Option<Pane>,
     watched: Option<bool>,
     readable: bool,
+    refused: bool,
     cx: &mut Context<Conversation>,
     theme: &Theme,
     ladder: &Ladder,
@@ -455,14 +463,21 @@ fn video_button(
         Some(true) => ("circle-stop", words::STOP),
         Some(false) | None => ("circle-play", words::PLAY),
     };
-    let name = words::does_to(&does, &file.name);
+    let hand_on = ladder.touch && refused;
+    let name = match hand_on {
+        true => words::open(&file.name),
+        false => words::does_to(&does, &file.name),
+    };
     let press = {
         let file = file.clone();
+        let id = id.to_owned();
         cx.listener(move |chat, _: &ClickEvent, _, cx| {
+            if hand_on {
+                return chat.preview_gallery(vec![file.clone()], 0, cx);
+            }
             chat.files_held().update(cx, |files, cx| match watched {
                 Some(true) => files.stop_video(cx),
-                Some(false) => files.play_video(PlayAct::PlayOrPause, cx),
-                None => files.watch_video(&file, at, cx),
+                _ => files.press_video(&file, pane.map(|pane| (pane, id.as_str())), cx),
             })
         })
     };
@@ -478,67 +493,63 @@ fn video_button(
     .into_any_element()
 }
 
+#[allow(clippy::too_many_arguments)]
 fn video_screen(
-    (id, holder): (&str, Option<Holder>),
+    chat: &Conversation,
+    (id, holder, pane): (&str, Option<Holder>, Option<Pane>),
     file: &Attachment,
-    watching: &Watching,
-    watched: bool,
-    touch: bool,
+    video: view::Video,
+    watching: Option<&Watching>,
     cx: &mut Context<Conversation>,
     theme: &Theme,
+    ladder: &Ladder,
 ) -> AnyElement {
-    let (key, at) = (watching.key.clone(), watching.at);
-    let piece = match watched {
-        true => WATCHED,
-        false => "poster",
-    };
-    let heard = {
-        let key = key.clone();
-        cx.listener(move |chat: &mut Conversation, state: &MediaState, _, cx| {
-            chat.files_held()
-                .update(cx, |files, cx| files.video_state(&key, at, state, cx))
-        })
-    };
+    let opens = !ladder.touch && watching.is_none();
     let press = {
         let (from, file) = ((id.to_owned(), holder), file.clone());
         cx.listener(move |chat, _: &ClickEvent, _, cx| {
-            let watched = chat.files().watching_at(&key, at).is_some();
-            match (watched, at) {
-                (true, _) => chat
-                    .files_held()
-                    .update(cx, |files, cx| files.play_video(PlayAct::PlayOrPause, cx)),
-                (false, Place::Card) => {
-                    chat.see(from.clone(), vec![file.clone()], 0, None, touch, cx)
-                }
-                (false, Place::Gallery) => chat
-                    .files_held()
-                    .update(cx, |files, cx| files.watch_video(&file, at, cx)),
+            if opens {
+                return chat.see(from.clone(), vec![file.clone()], 0, None, false, cx);
             }
+            chat.files_held().update(cx, |files, cx| {
+                files.press_video(&file, pane.map(|pane| (pane, from.0.as_str())), cx)
+            })
         })
     };
-    let said = match (watched, at, watching.played.stands()) {
-        (false, Place::Card, _) => words::open(&file.name),
-        (_, _, true) => words::does_to(&words::PLAY, &file.name),
-        (_, _, false) => words::does_to(&words::PAUSE, &file.name),
+    let said = match opens {
+        true => words::open(&file.name),
+        false => film::label(file, watching),
     };
-    let video = view::video(
-        ElementId::Name(format!("{id}/{piece}").into()),
-        watching.file.clone(),
-    );
-    let video = watching.played.of_a_video(video, heard).size_full();
+    let stands = watching.is_none_or(|watching| watching.played.stands());
+    let enlarge = watching.filter(|_| chat.opens_over()).map(|_| {
+        let (from, file) = (id.to_owned(), file.clone());
+        let press = cx.listener(move |chat, _: &ClickEvent, _, cx| {
+            chat.enlarge_video(from.clone(), vec![file.clone()], 0, None, cx)
+        });
+        film::enlarge(id, theme, ladder, press)
+    });
     let screen = div()
-        .id(ElementId::Name(format!("{id}/screen").into()))
-        .w(FILE_W)
-        .max_w_full()
-        .h(PICTURE_H)
+        .id(format!("{id}/screen"))
+        .relative()
+        .size_full()
         .bg(theme.surface)
         .role(Role::Button)
         .aria_label(said)
         .focusable()
         .on_click(press)
         .consumes_click()
-        .child(video);
-    design::focus_shown(screen, theme, |screen| screen).into_any_element()
+        .child(video)
+        .when(stands, |screen| {
+            screen.child(gallery::played(ladder, theme))
+        });
+    div()
+        .relative()
+        .w(FILE_W)
+        .max_w_full()
+        .h(PICTURE_H)
+        .child(design::focus_shown(screen, theme, |screen| screen))
+        .children(enlarge)
+        .into_any_element()
 }
 
 fn sound_button(
@@ -586,8 +597,10 @@ pub(crate) fn over(
     let (label, around, whole) = match chat.enlarged.as_ref() {
         Some(Enlarged::Gallery(gallery)) => {
             let gallery = gallery.get();
-            let around = Around::a_gallery(gallery.reads_colours());
-            let whole = gallery_view::whole(chat, &gallery, cx, theme, ladder)
+            let wide = gallery::wide_film(chat, &gallery, cx, ladder);
+            let around = Around::a_gallery(wide.is_some() || gallery.reads_colours());
+            let whole = wide
+                .unwrap_or_else(|| gallery_view::whole(chat, &gallery, cx, theme, ladder))
                 .children(crate::heard::told_of_the_files(chat, cx));
             let name = seen(&gallery).name.clone();
             (name, around, Some(whole.into_any_element()))

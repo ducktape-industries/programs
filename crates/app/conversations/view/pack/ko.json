@@ -511,6 +511,10 @@
     "From this device",
     "이 기기에서"
   ],
+  "full_screen": [
+    "Full screen",
+    "전체 화면"
+  ],
   "getting_what_you_picked": [
     "Getting what you picked",
     "고른 파일을 가져오는 중"

@@ -1,9 +1,9 @@
 //! A message's pictures and videos in one line, each in its own shape at one height, so a message
 //! stays low however many it carries: a finger, a wheel or the arrow keys move the line sideways,
-//! and a press opens the one pressed among the rest.
-use super::gallery::played;
-use crate::attach::line::{HIGH, wide};
-use crate::attach::{Drawing, Place, Tile};
+//! and a tap plays a video in its tile.
+use super::{film, gallery::played};
+use crate::attach::line::{FILM, HIGH, Strip, wide};
+use crate::attach::{Drawing, Place, Tile, Watching, key_of};
 use crate::pressed_on::{Holder, PressedOn};
 use crate::ui::message::Whose;
 use crate::{Conversation, words};
@@ -17,9 +17,8 @@ use view::prelude::*;
 #[derive(Clone)]
 struct Line {
     id: String,
-    scroller: String,
+    strip: Strip,
     files: Rc<[Attachment]>,
-    scroll: ScrollHandle,
 }
 
 impl Line {
@@ -47,10 +46,13 @@ pub(crate) fn view(
     ladder: &Ladder,
 ) -> AnyElement {
     let line = Line {
-        scroller: whose.place(&id),
+        strip: Strip {
+            pane: whose.pane,
+            name: whose.place(&id),
+            scroll: ScrollHandle::new(),
+        },
         id,
         files: files.iter().map(|file| (*file).clone()).collect(),
-        scroll: ScrollHandle::new(),
     };
     let tiles: Vec<_> = (0..files.len())
         .map(|at| tile(chat, &line, at, whose.holder, cx, theme, ladder))
@@ -61,11 +63,11 @@ pub(crate) fn view(
         .gap(design::space::XXS)
         .children(tiles);
     div()
-        .id(line.scroller)
+        .id(line.strip.name)
         .max_w_full()
         .flex()
         .overflow_x_scroll()
-        .track_scroll(&line.scroll)
+        .track_scroll(&line.strip.scroll)
         .child(pictures)
         .into_any_element()
 }
@@ -86,7 +88,7 @@ fn tile(
         let line = line.clone();
         cx.listener(move |chat, _: &ClickEvent, _, cx| {
             let (from, files) = ((line.id.clone(), holder), line.files.to_vec());
-            chat.see(from, files, at, Some(line.scroll.clone()), touch, cx)
+            chat.see(from, files, at, Some(line.strip.clone()), touch, cx)
         })
     };
     let steps = {
@@ -95,8 +97,8 @@ fn tile(
             let Some(beside) = line.beside(at, &event.keystroke) else {
                 return;
             };
-            window.focus_path([line.scroller.clone(), line.tile(beside)]);
-            chat.slide_line(&line.scroll, &line.files, beside);
+            window.focus_path([line.strip.name.clone(), line.tile(beside)]);
+            chat.slide_line(&line.strip, &line.files, beside);
             cx.notify();
         })
     };
@@ -104,14 +106,35 @@ fn tile(
     let note = is_opening.then(|| super::opening(&line.tile(at), theme, ladder));
     let drawing = chat.drawing(file);
     let is_picture = drawing.is_some();
-    let wide = wide(drawing.as_ref().map(|drawing| drawing.size));
-    let stands = chat.files().tile(file);
+    let files = chat.files();
+    let started = files.started_here(&key_of(file), &line.strip.origin(at));
+    let wide = wide(
+        drawing.as_ref().map(|drawing| drawing.size),
+        started.is_some(),
+    );
+    let stands = match started {
+        Some(_) => Tile::NoPicture,
+        None => files.tile(file),
+    };
     let state = stands.said().filter(|_| !is_picture);
     let is_coming = !opens && !matches!(stands, Tile::Missing | Tile::Failed);
-    let heard = words::with_state(&words::open(&file.name), state.as_deref());
-    let shown = match drawing {
-        Some(drawing) => pictured(chat, line, at, drawing, theme),
-        None => shown(line, at, stands, cx, theme, ladder),
+    let heard = match touch && files.can_watch(file) {
+        true => film::label(file, started),
+        false => words::with_state(&words::open(&file.name), state.as_deref()),
+    };
+    let playing = started.filter(|watching| watching.at == Place::Card);
+    let shown = match (drawing, playing) {
+        (Some(drawing), _) => pictured(chat, line, at, drawing, theme),
+        (None, Some(watching)) => div()
+            .relative()
+            .size_full()
+            .child(film::player(watching, cx))
+            .when(watching.played.stands(), |screen| {
+                screen.child(played(ladder, theme))
+            })
+            .into_any_element(),
+        (None, None) if started.is_some() => div().size_full().into_any_element(),
+        (None, None) => shown(line, at, stands, cx, theme, ladder),
     };
     let tile = div()
         .id(line.tile(at))
@@ -138,12 +161,16 @@ fn tile(
         .when(opens, |tile| tile.consumes_click().on_click(open))
         .child(shown)
         .children(note);
-    match holder.filter(|_| chat.opens_over()) {
+    let tile = match holder.filter(|_| chat.opens_over()) {
         Some(holder) => {
             let picture = PressedOn::Picture((file.path.clone(), file.snapshot));
             crate::pressed_on::opens_its_menu(tile, picture, holder, touch, cx).into_any_element()
         }
         None => tile.into_any_element(),
+    };
+    match playing {
+        Some(watching) => with_controls(chat, line, (at, tile), watching, cx, theme, ladder),
+        None => tile,
     }
 }
 
@@ -154,7 +181,7 @@ fn pictured(
     drawing: Drawing,
     theme: &Theme,
 ) -> AnyElement {
-    let size = (wide(Some(drawing.size)), HIGH);
+    let size = (wide(Some(drawing.size), false), HIGH);
     let name = line.files[at].name.clone();
     let drawn = super::drawn(drawing.from, size, || ObjectFit::Cover, name, *theme);
     let place = PicturePlace {
@@ -164,6 +191,50 @@ fn pictured(
     let place = place.holds(chat.picture_up().map(|up| up.place()));
     let key = format!("{}/picture", line.tile(at));
     super::standing(key, place, drawn, size, theme).into_any_element()
+}
+
+fn with_controls(
+    chat: &Conversation,
+    line: &Line,
+    (at, tile): (usize, AnyElement),
+    watching: &Watching,
+    cx: &mut Context<Conversation>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> AnyElement {
+    let id = line.tile(at);
+    let enlarge = chat.opens_over().then(|| {
+        let line = line.clone();
+        let press = cx.listener(move |chat, _: &ClickEvent, _, cx| {
+            chat.enlarge_video(
+                line.id.clone(),
+                line.files.to_vec(),
+                at,
+                Some(line.strip.clone()),
+                cx,
+            )
+        });
+        film::enlarge(&id, theme, ladder, press)
+    });
+    let bar = film::line_under(&id, watching, FILM, cx, theme, ladder).map(|bar| {
+        div()
+            .absolute()
+            .left_0()
+            .right_0()
+            .top_0()
+            .bottom(ladder.hit * 0.5)
+            .child(bar)
+    });
+    div()
+        .relative()
+        .flex_none()
+        .w(px(FILM))
+        .h(px(HIGH))
+        .overflow_hidden()
+        .child(tile)
+        .children(bar)
+        .children(enlarge)
+        .into_any_element()
 }
 
 fn shown(
@@ -189,17 +260,7 @@ fn shown(
     };
     match stands {
         Tile::Video(poster) => {
-            let video = (file.path.clone(), file.snapshot);
-            let heard = cx.listener(move |chat: &mut Conversation, state: &MediaState, _, cx| {
-                chat.files_held().update(cx, |files, cx| {
-                    files.video_state(&video, Place::Card, state, cx)
-                })
-            });
-            let still = view::video(ElementId::Name(format!("{key}/poster").into()), poster)
-                .paused(true)
-                .on_state(heard)
-                .size_full()
-                .object_fit(ObjectFit::Cover);
+            let still = film::poster(&key, file, poster, cx).object_fit(ObjectFit::Cover);
             div()
                 .relative()
                 .size_full()

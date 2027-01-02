@@ -808,11 +808,11 @@ a press was once answered (the view crate's `design::Answers`).
 Several pictures of one message stand in one line (`ui::attachment::line`), in a room, a thread, a
 quote and every other place that draws a message. All are one height and each is as wide as its own
 shape is there, within the bounds in `attach::line`; one past them is cut at its sides or its top and
-bottom, never drawn on a ground of its own. A video has one width, since a view is not told a video's
-shape, and so has a file whose picture is not read yet: a picture that comes in moves the ones after
-it and never the message. The line is an ordinary sideways scroller, so the app moves it under a
-finger, a trackpad, Shift and a wheel, or its bar, and keeps where it stood as the message is drawn
-again. At its start a swipe to the right is Back as anywhere, and up and down over it is the room's.
+bottom, never drawn on a ground of its own. A video starts as narrow as a picture that has not arrived
+yet. When it plays in the line, its tile grows to 16:9 and the line slides to it. The film fits inside
+without cropping. Only the tiles beside it move, not the message. The app moves the line under a finger,
+a trackpad, Shift and a wheel, or its bar, and keeps where it stood as the message is drawn again.
+At its start a swipe to the right is Back as anywhere, and up and down over it is the room's.
 On a desktop it is one Tab stop, and the left and right arrows go from a picture to the one beside it
 and bring that one in. A picture turned to in the open modal is brought into the line it was opened
 from, so closing goes back to it (`Conversation::slide_line`). One picture alone keeps its own box and
@@ -821,9 +821,8 @@ stands in no line.
 A single picture and a gallery share the same modal, on a desktop and on a phone:
 [`gallery-view`](../../../lib/screens/gallery-view/README.md) draws it, out of the picture's place and back, and says what a
 person can do in it. The files its pages show are Chat's (`attach::gallery::Attached`), and so is a page with
-no picture (`ui::attachment::gallery`). A press on a video, or on a file that is no picture, goes to a
-phone's device viewer with the pictures beside it, as every sent picture does on a phone that cannot read a
-picture's colours: `Conversation::see` is the one place that says which.
+no picture (`ui::attachment::gallery`). A phone uses its own viewer for a file the view cannot
+show, including a picture when the host cannot read its colours (`Conversation::see`).
 
 A picture staged in a composer opens in the same modal from a press on it there, in a room, a thread
 or a frame, with the composer's other pictures beside it (`Conversation::see_staged`), on every phone
@@ -835,17 +834,36 @@ device, and opens once its locked copy is read back. The press changes nothing i
 × over the picture's corner takes it out of the draft and opens nothing. Each picture keeps room above and to the right for its own × and its press, so
 it stays clear of the next card and of the edge of the scroller even when the pictures wrap.
 
-A video the host plays is treated as a picture is: it joins its message's gallery beside the pictures, drawn as its paused first picture, and a press on that tile or on a lone video's screen opens it in the same modal, where it plays and a press pauses or resumes it. Only pictures zoom. Stepping off the video or closing the modal stops it, and one video plays at a time, so the card under the modal stays still. A lone video's Play button still plays it in its card. A phone hands a video to its device viewer, from its tile, its card or its page of the modal, where it stands as its first picture. That viewer takes whole files, so the video says that it opens until all of it is here, and only the pictures of its message go along (`Conversation::handed_on`): nobody waits for a video they did not press. Which file plays as a video is `attach::plays_video`, the one rule the gallery's grouping (`markup`), its tiles and the card all read; where a video plays (`Place`) is part of the one `watching` state.
+A tap on a video plays it in its message, in a card or in the line. A second tap pauses or resumes it.
+This is the same in a room, a thread and a conversation on a task. `attach::plays_video` says which
+files can play. `Files::press_video` starts one from the names and lengths of its pieces, so it need not
+wait for the whole file. On a computer a click on a still plays the video in the gallery instead. Play
+on a lone card starts it in place on either device. Play, the seek line and Full screen are separate
+controls, so a screen reader reaches each one.
+
+Full screen takes the playing or paused video into the gallery. Back or Close puts it back in the
+message. `Files` keeps one `Watching`: `origin` names its pane and the card or tile it came from, even
+if another shows the same file. Leaving the room or closing that pane ends playback. Folding replies
+leaves a film in the room alone. Only its current `Place` draws the player, with the same name and file in
+both places. The app carries the player across the move, including a seek still on its way. Older apps
+may reopen the video. Stepping to another file stops it, as does closing a video started in the gallery
+itself. In a wide touch window the film fills the screen; pausing shows the controls over it. Download
+opens the phone's sheet for saving or sharing.
+
+A refusal during play says why the video stopped. The next press on a phone opens the device viewer.
+It needs whole files, so `Conversation::handed_on` sends only the selected video and the pictures beside
+it, never a second video. A still cannot report a failure on behalf of the player.
 
 How far a video or a GIF is stands on a line that is dragged to take it elsewhere (`design::play_line`): under a
-video that plays in its card, under a GIF that is alone in its message, and at the foot of the modal with Play and
-the times. Pictures that share a line of a message have none, since the line is as wide as a thumb there; pressed,
-each has it in the modal. Whether a GIF stands is the app's to keep, so one that is held in its message is held as it
+video that plays in its card, inside a playing tile, under a lone GIF, and at the foot of the modal
+with Play and the times. GIFs that share a line have no bar there: the line of each would be as wide
+as a thumb. Each has one in the modal. Whether a GIF stands is the app's to keep, so one that is held in its message is held as it
 opens whole, and the other way round: `Files` and the gallery each keep in a `Played` only what they were told of it.
 Of the one video that plays, `Files` keeps it all. A video that has played to its end stays, full and held, to be
 taken back; an app that tells no length has no line, and there it goes back to its first picture. The button of a
 card's video is Stop while it plays, which puts it away, and Play while it stands, which has it go on.
-A row is drawn again as the line's look changes (`Played::turn`) and never for each second.
+A row is drawn again when the origin or place changes or the line changes its look (`Played::turn`),
+not for each second.
 
 ## A voice
 
@@ -1043,7 +1061,7 @@ as they were:
 - **What a draft tells is drawn with the composer** (`told_of_the_draft`), so a key typed draws the
   composer alone. The field names the list its arrows walk (`mention_view::list`), so the person picked
   after an `@` is heard as they move. What a step or a zoom in the gallery tells is the gallery's own
-  for the same reason: it draws the gallery and no message behind it.
+  for the same reason. A step off a playing video also puts its still back in the message.
 - Nothing live is drawn in a message's row: a row scrolled away and back would be told again.
 
 ## In a narrow pane

@@ -97,7 +97,7 @@ struct FileSeen {
     downloading: bool,
     playing: bool,
     sound_refused: Option<String>,
-    watched: Option<u64>,
+    watched: Option<(crate::attach::Origin, crate::attach::Place, u64)>,
     moved: u64,
     watch_refused: Option<String>,
     host_plays_videos: bool,
@@ -163,8 +163,16 @@ impl Seen {
                     let playing = files.listened(file).is_some();
                     let sound_refused = files.sound_refused(file).map(str::to_owned);
                     let watched = files
-                        .watching_at(&key, crate::attach::Place::Card)
-                        .map(|watching| watching.played.turn());
+                        .watching
+                        .as_ref()
+                        .filter(|watching| watching.key == key)
+                        .and_then(|watching| {
+                            Some((
+                                watching.origin.clone()?,
+                                watching.at,
+                                watching.played.turn(),
+                            ))
+                        });
                     let moved = files.picture_played(&key).turn();
                     let watch_refused = files.watch_refused.get(&key).cloned();
                     FileSeen {
@@ -1072,7 +1080,7 @@ pub(crate) struct Whose<'a> {
     pub(crate) menu_of: Option<Holder>,
     pub(crate) carded: Option<&'a conversations_contract::message::Attachment>,
     pub(crate) arrives: bool,
-    in_thread: bool,
+    pub(crate) pane: Pane,
     /// The newest piece of its last block, while its agent writes it still.
     pub(crate) newest: Option<Newest<'a>>,
     /// How far it is, where the message comes word by word.
@@ -1103,7 +1111,7 @@ impl<'a> Whose<'a> {
             menu_of: menu_of(chat, message, pane),
             carded: chat.drawn_by_card(message),
             arrives: chat.arrives(pane, &message.id),
-            in_thread: matches!(pane, Pane::Thread(_)),
+            pane,
             newest: message.newest(),
             comes: chat.comes_in_turn(pane, message),
             written: message.edited_at.or(message.time),
@@ -1122,7 +1130,7 @@ impl<'a> Whose<'a> {
             menu_of: None,
             carded: None,
             arrives: false,
-            in_thread: false,
+            pane: Pane::Timeline,
             newest: None,
             comes: None,
             written: Some(time),
@@ -1197,7 +1205,7 @@ impl<'a> Whose<'a> {
             menu_of: self.menu_of,
             carded: None,
             arrives: false,
-            in_thread: self.in_thread,
+            pane: self.pane,
             newest: None,
             comes: None,
             written: row.edited_at.or(Some(row.time)),
@@ -1214,9 +1222,9 @@ impl<'a> Whose<'a> {
     }
 
     pub(crate) fn place(&self, id: &str) -> String {
-        match self.in_thread {
-            true => format!("{id}-in-thread"),
-            false => id.to_owned(),
+        match self.pane {
+            Pane::Thread(_) => format!("{id}-in-thread"),
+            Pane::Timeline => id.to_owned(),
         }
     }
 }
@@ -1806,10 +1814,13 @@ fn block_view(
             .into_any_element(),
         Block::Attachment(file) => crate::ui::attachment::view(
             chat,
-            key,
+            match chat.files().plays_video(file) {
+                true => whose.place(&key),
+                false => key,
+            },
             file,
             whose.holder,
-            crate::attach::Place::Card,
+            Some(whose.pane),
             cx,
             theme,
             &chat.layout.ladder,

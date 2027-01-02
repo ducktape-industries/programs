@@ -17,11 +17,11 @@ use view::prelude::*;
 use view::{Entity, EntityMut};
 
 use super::{
-    FileKey, Located, Locked, Picture, Place, Shown, Tile, Unread, Watching, chunks, key_of,
+    FileKey, Located, Locked, Origin, Picture, Place, Shown, Tile, Unread, Watching, chunks, key_of,
 };
 use crate::composer::attachments::{Kept, is_on_its_way};
 use crate::voice::{Heard, Listening};
-use crate::{Conversation, words};
+use crate::{Conversation, Pane, words};
 
 /// A file's read ended with what it holds.
 pub(crate) struct Landed;
@@ -160,6 +160,10 @@ impl Files {
         self.unread.get(&key_of(file)).map(|sought| sought.unread)
     }
 
+    pub(crate) fn has_chunks(&self, file: &Attachment) -> bool {
+        self.shown(file).is_some_and(|shown| shown.chunks.is_some())
+    }
+
     pub(crate) fn chunks(&self, file: &Attachment) -> Option<Vec<[u8; 32]>> {
         self.shown(file)?.chunks.clone()
     }
@@ -224,8 +228,8 @@ impl Files {
     }
 
     pub(crate) fn tile(&self, file: &Attachment) -> Tile {
-        if let Some(poster) = self.poster(file, Place::Card) {
-            return Tile::Video(poster.file);
+        if let Some(poster) = self.poster(file) {
+            return Tile::Video(poster);
         }
         match (self.unread(file), self.shown(file)) {
             (Some(Unread::Absent), _) => Tile::Missing,
@@ -400,20 +404,22 @@ impl Files {
         (self.watching.as_ref()).filter(|watching| watching.key == *key && watching.at == at)
     }
 
-    /// The still of a video that nobody plays there and that was not refused.
-    pub(crate) fn poster(&self, file: &Attachment, at: Place) -> Option<Watching> {
-        let refused = self.watch_refused.contains_key(&key_of(file));
-        let stands = self.plays_video(file) && !refused;
-        stands.then(|| self.unwatched(file, at)).flatten()
+    pub(crate) fn started_here(&self, key: &FileKey, id: &str) -> Option<&Watching> {
+        self.watching.as_ref().filter(|watching| {
+            watching.key == *key
+                && watching
+                    .origin
+                    .as_ref()
+                    .is_some_and(|origin| origin.id == id)
+        })
     }
 
-    fn unwatched(&self, file: &Attachment, at: Place) -> Option<Watching> {
-        Some(Watching {
-            key: key_of(file),
-            file: self.streamed(file)?,
-            played: Played::standing(),
-            at,
-        })
+    pub(crate) fn can_watch(&self, file: &Attachment) -> bool {
+        self.plays_video(file) && !self.watch_refused.contains_key(&key_of(file))
+    }
+
+    pub(crate) fn poster(&self, file: &Attachment) -> Option<VideoFile> {
+        self.can_watch(file).then(|| self.streamed(file)).flatten()
     }
 
     fn streamed(&self, file: &Attachment) -> Option<VideoFile> {
@@ -431,15 +437,40 @@ impl Files {
         })
     }
 
-    pub(crate) fn watch_video(&mut self, file: &Attachment, at: Place, cx: &mut Context<Self>) {
-        let Some(unwatched) = self.unwatched(file, at) else {
+    pub(crate) fn press_video(
+        &mut self,
+        file: &Attachment,
+        origin: Option<(Pane, &str)>,
+        cx: &mut Context<Self>,
+    ) {
+        let key = key_of(file);
+        let here = match origin {
+            Some((_, id)) => self
+                .started_here(&key, id)
+                .filter(|watching| watching.at == Place::Card),
+            None => self.watching_at(&key, Place::Gallery),
+        };
+        if here.is_some() {
+            return self.play_video(PlayAct::PlayOrPause, cx);
+        }
+        let Some(file) = self.streamed(file) else {
             return;
         };
         self.silence();
-        self.watch_refused.remove(&unwatched.key);
+        self.watch_refused.remove(&key);
         self.watching = Some(Watching {
+            key,
+            file,
             played: Played::asked_for(),
-            ..unwatched
+            at: if origin.is_some() {
+                Place::Card
+            } else {
+                Place::Gallery
+            },
+            origin: origin.map(|(pane, id)| Origin {
+                pane,
+                id: id.to_owned(),
+            }),
         });
         cx.notify();
     }
@@ -486,12 +517,22 @@ impl Files {
     pub(crate) fn video_state(
         &mut self,
         key: &FileKey,
-        at: Place,
+        piece: Option<&str>,
         state: &MediaState,
         cx: &mut Context<Self>,
     ) {
-        let watching = self.watching.as_mut();
-        let mut here = watching.filter(|watching| watching.key == *key && watching.at == at);
+        let watching = self
+            .watching
+            .as_mut()
+            .filter(|watching| watching.key == *key);
+        let mut here = match (piece, watching) {
+            (Some(id), Some(watching)) if id == watching.piece() => Some(watching),
+            (None, None) => None,
+            _ => return,
+        };
+        let in_gallery = here
+            .as_ref()
+            .is_some_and(|watching| watching.at == Place::Gallery);
         let told = (here.as_mut()).map(|watching| watching.played.told(state));
         let goes_on = here
             .as_ref()
@@ -499,7 +540,7 @@ impl Files {
         let watched_here = here.is_some();
         let is_drawn = match told {
             Some(PlayTold::Look) => true,
-            Some(PlayTold::Second) => at == Place::Gallery,
+            Some(PlayTold::Second) => in_gallery,
             Some(PlayTold::Nothing) | None => false,
         };
         let refused = match &state.status {

@@ -361,7 +361,11 @@ impl Conversation {
             return;
         }
         self.routed = Some((place.clone(), seq));
+        let before = self.alone();
         self.routed_thread = thread;
+        if before != self.alone() {
+            self.leave_video(None);
+        }
         self.route_landing = names_a_message.then(|| RouteLanding {
             place: place.clone(),
             thread,
@@ -719,6 +723,7 @@ impl Conversation {
         self.close_threads();
         *self.timeline_drawn.borrow_mut() = Drawn::default();
         let room = self.room.take()?;
+        self.leave_video(None);
         let id = room.id.clone();
         self.folds.left(&id);
         let received = room.messages.ready().is_some() || !room.closed.is_empty();
@@ -1614,6 +1619,7 @@ impl Conversation {
             self.timeline_drawn.borrow_mut().aim = Some(crate::Aim::Anchor(row, offset));
         }
         let pane = Pane::Thread(root);
+        self.leave_video(Some(pane));
         if self.menu.as_ref().is_some_and(|menu| menu.pane == pane) {
             self.menu = None;
         }

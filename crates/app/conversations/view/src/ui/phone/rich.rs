@@ -245,10 +245,13 @@ fn block_view(
             .into_any_element(),
         Block::Attachment(file) => crate::ui::attachment::view(
             chat,
-            id,
+            match chat.files().plays_video(file) {
+                true => whose.place(&id),
+                false => id,
+            },
             file,
             whose.holder,
-            crate::attach::Place::Card,
+            Some(whose.pane),
             cx,
             theme,
             ladder,
