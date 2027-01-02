@@ -10,7 +10,8 @@ pub(crate) fn tally(ctx: &QueryCtx, thread: u64) -> Result<Tally, Error> {
         return Ok(tally);
     }
     let mut tally = Tally::default();
-    for read in FRAMES.walk(ctx, FRAMES.prefix_of(&thread))?.frames() {
+    let walk = FRAMES.walk(ctx, FRAMES.prefix_of(&thread))?.noting();
+    for read in walk.frames() {
         tally.count(&read?.body);
     }
     Ok(tally)

@@ -374,7 +374,7 @@ fn answers_whole(chain: &MockChain, thread: u64) -> bool {
     answers[0]
 }
 
-fn unnoted(chain: &MockChain, thread: u64) {
+pub(super) fn unnoted(chain: &MockChain, thread: u64) {
     let exec = chain.host(PROGRAM).exec(chain.env(PROGRAM));
     for row in MOMENTS.scan(&exec, MOMENTS.prefix_of(&thread)).unwrap() {
         MOMENTS.remove(&exec, &row);

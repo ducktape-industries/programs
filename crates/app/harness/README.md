@@ -1073,9 +1073,13 @@ gathered is kept by itself and read in place of the run's. A frame longer than a
 its blob held on the run's line and never read. Any length of a frame may stand there, since an op's answer is
 kept whole, so nothing reads frames by their number alone. A reader goes through them one at a time
 (`Transcript::walk`), with one run or one longer frame open, and keeps of each what it needs; what answers
-or walks many takes a page (`Transcript::page`), which ends at its limit or with the frame that brings it to
+or walks many takes a page (`Walk::page`), which ends at its limit or with the frame that brings it to
 8 MiB. So a run holds as much of a long conversation as of a short one, and `src/tests/holding.rs` fails where
-one holds more than the least memory a network may give a run. A page reads the runs and blobs of the frames
+one holds more than the least memory a network may give a run. One frame may still be longer than that,
+kept before its network gave runs a limit. Whoever asks for it gets it whole, or is refused where no run may hold
+it. A walk that notes something of every old frame would stand there for good, so it takes an answer longer
+than a page with an empty text and leaves the text unread (`Walk::noting`): the call, its tool and whether it
+failed are noted, the links in the text are not. A page reads the runs and blobs of the frames
 it answers and no other. A frame that records what a read tool
 answered names the answer's blob, and holds it on a line of its own (`frame-read/<thread>/<seq>`)
 from the moment it is written, a fork's copy on its own; the call's line holds the answer only until

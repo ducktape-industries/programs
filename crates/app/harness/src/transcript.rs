@@ -1,6 +1,7 @@
 //! A conversation's frames: the newest each kept by itself, since a turn can still rewrite them,
 //! the ones before them gathered into runs, each one blob of whole frames one after another. One may be
-//! of any length, so they are read one at a time (`walk`) or a page bounded in bytes (`page`).
+//! of any length, so they are read one at a time (`walk`) or a page bounded in bytes (`Walk::page`), and
+//! a walk that notes something of each leaves the text of a long answer unread (`Walk::noting`).
 use ::program::{BlobId, Error, ExecCtx, HashKind, Order, QueryCtx, Range, corrupt};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use std::iter::Peekable;
@@ -15,6 +16,7 @@ const GROUP: u64 = 32;
 const RUN: usize = 64 * 1024;
 const PAGE: usize = 8 * 1024 * 1024;
 const HOLDS: u64 = 32;
+const BEFORE_THE_TEXT: u64 = 4096;
 
 pub(crate) const READS_HELD: &str = "reads held by their frames";
 
@@ -58,9 +60,37 @@ pub(crate) struct Walk<'a> {
     ctx: &'a QueryCtx,
     range: Range,
     left: u64,
+    leaves_long_texts: bool,
     alone: Peekable<IntoIter<(At, Unread<Frame>)>>,
     runs: Peekable<IntoIter<(At, Run)>>,
     open: Peekable<IntoIter<(At, Frame)>>,
+}
+
+/// What a frame that keeps a tool's answer begins with: its seq, height and time, the kind of its body,
+/// the call and the tool. Its text comes next, and then the byte that says whether it failed.
+type AnswerBegins = ([u64; 3], u8, String, String);
+
+/// The frame in a blob longer than a page, without its text and read from the blob's two ends, where it
+/// is one answer. None for any other blob, which is to be read whole.
+fn without_its_long_text(ctx: &QueryCtx, blob: BlobId) -> Option<Frame> {
+    let len = ctx.blob_stat(blob)?.len;
+    if len <= PAGE as u64 {
+        return None;
+    }
+    let begins = ctx.blob_read(blob, 0, BEFORE_THE_TEXT)?;
+    let failed = ctx.blob_read(blob, len - 1, 1)?;
+    let mut rest = &begins[..];
+    AnswerBegins::deserialize(&mut rest).ok()?;
+    let before = &begins[..begins.len() - rest.len()];
+    let text = u32::deserialize(&mut rest).ok()?;
+    let no_text = abi::encode(&String::new());
+    let around = before.len() + no_text.len() + failed.len();
+    if around as u64 + u64::from(text) != len {
+        return None;
+    }
+    let frame: Frame = abi::decode(&[before, &no_text, &failed].concat()).ok()?;
+    let is_an_answer = matches!(frame.body, Body::Result { .. } | Body::Arrived { .. });
+    is_an_answer.then_some(frame)
 }
 
 /// The frames of a range up to its limit, or fewer where they fill a page before.
@@ -70,6 +100,24 @@ pub(crate) struct Page {
 }
 
 impl Walk<'_> {
+    /// For a walk that notes something of every old frame: an answer longer than a page comes with its
+    /// text empty. Opened, one kept before its network gave runs a limit would hold more than a run may,
+    /// and the walk would stand there for good. What a walk notes of a text, the links in it and how
+    /// each of the calls gathered in it ended, is not noted of these.
+    pub(crate) fn noting(self) -> Self {
+        Walk {
+            leaves_long_texts: true,
+            ..self
+        }
+    }
+
+    pub(crate) fn page(mut self) -> Result<Page, Error> {
+        Ok(Page {
+            frames: a_page_of(&mut self)?,
+            goes_on: self.goes_on(),
+        })
+    }
+
     pub(crate) fn frames(self) -> impl Iterator<Item = Result<Frame, Error>> {
         self.map(|read| read.map(|(_, frame)| frame))
     }
@@ -78,6 +126,13 @@ impl Walk<'_> {
         let has_rows = self.alone.peek().is_some() || self.runs.peek().is_some();
         let has_frames = has_rows || self.open.peek().is_some();
         has_frames && self.left > 0
+    }
+
+    fn left_unread(&self, blob: BlobId) -> Option<Frame> {
+        let leaves = self.leaves_long_texts;
+        leaves
+            .then(|| without_its_long_text(self.ctx, blob))
+            .flatten()
     }
 
     fn open_the_next_run(&mut self) -> Result<bool, Error> {
@@ -93,8 +148,12 @@ impl Walk<'_> {
         let Some((first, run)) = self.runs.next_if(comes_next) else {
             return Ok(false);
         };
-        let frames = self.transcript.read(self.ctx, &first, &run)?.into_iter();
+        let frames = match self.left_unread(run.frames) {
+            Some(frame) => vec![frame],
+            None => self.transcript.read(self.ctx, &first, &run)?,
+        };
         let mut frames: Vec<(At, Frame)> = frames
+            .into_iter()
             .map(|frame| ((first.0, frame.seq), frame))
             .filter(|(at, _)| self.range.admits(&self.transcript.key(at)))
             .collect();
@@ -122,7 +181,14 @@ impl Walk<'_> {
         let Some((at, payload)) = self.alone.next() else {
             return Ok(None);
         };
-        let frame = self.transcript.alone.whole(self.ctx, &at, payload)?;
+        let unread = match &payload {
+            Unread::Blob(id) => self.left_unread(*id),
+            Unread::Whole(_) => None,
+        };
+        let frame = match unread {
+            Some(frame) => frame,
+            None => self.transcript.alone.whole(self.ctx, &at, payload)?,
+        };
         Ok(Some((at, frame)))
     }
 }
@@ -239,6 +305,7 @@ impl Transcript {
         Ok(frames.find(|frame| frame.seq == at.1))
     }
 
+    /// The next frames of a conversation for a walk that notes something of each (`Walk::noting`).
     pub(crate) fn after(
         &self,
         ctx: &QueryCtx,
@@ -247,7 +314,7 @@ impl Transcript {
         limit: u64,
     ) -> Result<Vec<Frame>, Error> {
         let next = Range::new(self.key(&(thread, seq + 1)), self.prefix_of(&thread).end);
-        let page = self.page(ctx, next.limit(limit))?;
+        let page = self.walk(ctx, next.limit(limit))?.noting().page()?;
         Ok(page.frames.into_iter().map(|(_, frame)| frame).collect())
     }
 
@@ -320,17 +387,10 @@ impl Transcript {
             ctx,
             left: range.limit.unwrap_or(u64::MAX),
             range,
+            leaves_long_texts: false,
             alone: alone.into_iter().peekable(),
             runs: runs.into_iter().peekable(),
             open: Vec::new().into_iter().peekable(),
-        })
-    }
-
-    pub(crate) fn page(&self, ctx: &QueryCtx, range: Range) -> Result<Page, Error> {
-        let mut walk = self.walk(ctx, range)?;
-        Ok(Page {
-            frames: a_page_of(&mut walk)?,
-            goes_on: walk.goes_on(),
         })
     }
 
@@ -354,7 +414,7 @@ impl Transcript {
         let listing = page.listing(ctx, head.clone())?;
         let mut ahead = listing.scan_ahead(&head);
         ahead.start = ahead.start.max(self.key(from));
-        let Page { frames, goes_on } = self.page(ctx, ahead)?;
+        let Page { frames, goes_on } = self.walk(ctx, ahead)?.page()?;
         let last = frames.last().filter(|_| goes_on);
         Ok(match last.map(|(at, _)| self.key(at)) {
             Some(last) => listing.page(frames, Some(last)),
@@ -479,7 +539,7 @@ pub(crate) fn hold_reads_page(
         Some(at) => every.after(FRAMES.key(&at)),
         None => every,
     };
-    let page = FRAMES.page(ctx, next.limit(limit))?;
+    let page = FRAMES.walk(ctx, next.limit(limit))?.noting().page()?;
     let mut held = 0;
     for (at, frame) in &page.frames {
         held += u64::from(FRAMES.hold_read(ctx, at, frame)?);

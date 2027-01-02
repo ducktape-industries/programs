@@ -422,7 +422,7 @@ pub(super) fn one_failure(chain: &MockChain, thread: u64, call: &str, nth: u32, 
     assert_eq!(since.failed + since.refused, 1, "{since:?}");
 }
 
-fn unnoted(chain: &MockChain, thread: u64) {
+pub(super) fn unnoted(chain: &MockChain, thread: u64) {
     let exec = chain.host(PROGRAM).exec(chain.env(PROGRAM));
     for (row, _) in STOOD.scan(&exec, STOOD.prefix_of(&thread)).unwrap() {
         STOOD.remove(&exec, &row);
