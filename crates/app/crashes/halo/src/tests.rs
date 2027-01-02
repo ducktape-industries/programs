@@ -459,6 +459,31 @@ fn one_fault_is_one_crash_that_counts_and_says_nothing_new() {
     assert_eq!(computer.numbers(1).0, [1, 2], "the next build's is its own");
 }
 
+fn again(report: &str) -> String {
+    report.replacen('{', r#"{"again": true,"#, 1)
+}
+
+#[test]
+fn a_report_sent_again_counts_only_where_the_first_cannot_have_come() {
+    let mut computer = computer();
+    let counted = |computer: &mut Computer| {
+        let (crashes, _) = computer.page(1);
+        let each = crashes.iter().map(|crash| (crash.count, crash.on.len()));
+        each.collect::<Vec<_>>()
+    };
+    assert_eq!(computer.is_sent(&again(SENT)), 200, "the first was lost");
+    assert_eq!(counted(&mut computer), [(1, 1)]);
+    computer.time = 2_000;
+    assert_eq!(computer.is_sent(&again(SENT)), 200, "only its answer was");
+    assert_eq!(counted(&mut computer), [(1, 1)]);
+    assert_eq!(computer.page(1).0[0].last, 1_000);
+    let from_a_phone = with("macos", "ios");
+    assert_eq!(computer.is_sent(&again(&from_a_phone)), 200);
+    assert_eq!(counted(&mut computer), [(2, 2)]);
+    assert_eq!(computer.is_sent(SENT), 200, "another Mac's first");
+    assert_eq!(counted(&mut computer), [(3, 2)]);
+}
+
 #[test]
 fn without_a_place_a_crash_is_one_for_each_step_of_a_build() {
     let mut computer = computer();
@@ -540,6 +565,7 @@ fn a_report_holds_no_words_and_nothing_more_than_the_app_shows() {
     for wrong in [
         "hello".to_owned(),
         with("{", r#"{"note": "hello","#),
+        with("{", r#"{"again": "hello","#),
         with(r#""program": "acme/orders","#, ""),
         with(r#""acme/orders""#, "null"),
         with("4f1d0c6b2a9e8d7c5b3a190f8e6d4c2b0a917f35", "main"),

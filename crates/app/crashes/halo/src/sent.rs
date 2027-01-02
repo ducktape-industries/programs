@@ -29,6 +29,14 @@ struct Sent {
     stack: Vec<Step>,
     binary: Option<String>,
     refusal: Option<DrawingRefusal>,
+    #[serde(default)]
+    again: bool,
+}
+
+/// What came over the door: the report, and whether its sender sent it before and was never told that it came.
+pub(crate) struct Sending {
+    pub report: Report,
+    pub again: bool,
 }
 
 #[derive(Deserialize)]
@@ -89,7 +97,7 @@ fn ran(
     }
 }
 
-pub(crate) fn report(body: &[u8]) -> Result<Report, Error> {
+pub(crate) fn sending(body: &[u8]) -> Result<Sending, Error> {
     let sent: Sent = serde_json::from_slice(body)
         .map_err(|error| invalid(format!("the body is no crash report: {error}")))?;
     let is_refused = sent.trap == FRAME_REFUSED;
@@ -141,7 +149,7 @@ pub(crate) fn report(body: &[u8]) -> Result<Report, Error> {
         return Err(invalid(says));
     }
     let step = |Step { function, offset }| Open::from(Frame { function, offset });
-    Ok(Report {
+    let report = Report {
         app: sent.app,
         on: sent.on,
         program: ran(sent.program, sent.commit, sent.code)?,
@@ -150,6 +158,10 @@ pub(crate) fn report(body: &[u8]) -> Result<Report, Error> {
         stack: sent.stack.into_iter().map(step).collect(),
         binary: sent.binary,
         refusal: Later(sent.refusal.map(Open::from)),
+    };
+    Ok(Sending {
+        report,
+        again: sent.again,
     })
 }
 

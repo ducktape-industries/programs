@@ -8,6 +8,7 @@ use crashes_contract::{Crash, FRAME_REFUSED, MOST_KEPT, MOST_READ, Op, Page, Ran
 use program::{Ctx, Error, code, decoded};
 
 use crate::land;
+use crate::sent::Sending;
 
 const STATE: &str = "state";
 
@@ -106,11 +107,16 @@ async fn forget(ctx: &Ctx, number: u64) -> Result<(), Error> {
 }
 
 /// Counts a report, or keeps the crash it opens. The network is told of that one first, unless it was told
-/// already that something is unread: what it wasn't told of is not here, and whoever sent it hears so.
-pub(crate) async fn take(ctx: &Ctx, report: Report) -> Result<(), Error> {
+/// already that something is unread: what it wasn't told of is not here, and whoever sent it hears so. One that is
+/// sent again came the first time where the crash is known from such a device, so it counts no second time.
+pub(crate) async fn take(ctx: &Ctx, Sending { report, again }: Sending) -> Result<(), Error> {
     let now = ctx.env().time;
     let fault = fault_at(ctx, &report);
     if let Some(mut crash) = known(ctx, &fault).await? {
+        let came_before = again && crash.on.contains(&report.on);
+        if came_before {
+            return Ok(());
+        }
         crash.count += 1;
         crash.last = now;
         if !crash.on.contains(&report.on) {

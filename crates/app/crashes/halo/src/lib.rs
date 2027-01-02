@@ -15,6 +15,7 @@ use crashes_contract::{Found, LANE, Op, PROGRAM, Page, Query, Reply, Report, Tak
 use halo_http::Answer;
 use halo_queue::{Call, Come};
 use program::{Awaiting, Ctx, Error, Placed, Program, QueryCtx, decoded, unexpected_reply};
+use sent::Sending;
 
 const MOST_BYTES: usize = 16 * 1024;
 
@@ -110,20 +111,20 @@ async fn answered(ctx: &Ctx, asked: &HttpAsked, body: &[u8]) -> Answer {
             "POST a crash report to this address, with nothing after it",
         );
     }
-    let report = match sent::report(body) {
-        Ok(report) => report,
+    let sending = match sent::sending(body) {
+        Ok(sending) => sending,
         Err(refused) => return plain(400, &refused.message),
     };
-    let taken = taken(ctx, report).await;
+    let taken = taken(ctx, sending).await;
     taken.unwrap_or_else(|_| plain(503, "the report could not be taken now"))
 }
 
-async fn taken(ctx: &Ctx, report: Report) -> Result<Answer, Error> {
-    if let Takes::NotOurs { why } = takes(ctx, &report).await? {
+async fn taken(ctx: &Ctx, sending: Sending) -> Result<Answer, Error> {
+    if let Takes::NotOurs { why } = takes(ctx, &sending.report).await? {
         return Ok(plain(403, &why));
     }
     alone(ctx).await?;
-    kept::take(ctx, report).await?;
+    kept::take(ctx, sending).await?;
     Ok(Answer::empty(200))
 }
 

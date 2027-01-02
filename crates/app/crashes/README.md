@@ -20,8 +20,8 @@ runs well without it.
 
    It answers 10 at most, each with its number. Where `next` isn't null, go on with that number as `from` until it is.
    `unread` in the answer is the first one nobody has read yet, and a read from further on leaves it so. Once it is null
-   all were read, and the next new crash is told of again. `count` says how many times one came: it says how much a crash
-   hurts and not how many people it hit.
+   all were read, and the next new crash is told of again. `count` says how many times one came at least: it says how
+   much a crash hurts and not how many people it hit.
 3. Find the line each one names and what a person was doing there (`## Find the line`).
 4. Look for a task that has it already, and open one where there is none. A crash is of one build, since lines move from
    one commit to the next, so the same fault comes once more for each version that people still run. Look for the file
@@ -102,11 +102,16 @@ since whoever sends it has no account on the network that takes it.
 | `trap` | `panic`, `unreachable`, `memory`, `stack`, `bounds`, `division`, `overflow`, `conversion`, `call`, `fuel`, `runner`, `SIGABRT`, `SIGBUS`, `SIGFPE`, `SIGILL`, `SIGKILL`, `SIGSEGV`, `SIGTRAP`, `unknown` or `frame_refused` |
 | `stack` | the innermost step first, 64 at most, each the number of a function in the code and an offset into it, null where it isn't known; empty where there is none |
 | `binary` | the build id of the app's binary, 32 lowercase hex digits; null for a screen |
+| `again` | true where you sent this very report before and never heard whether it was taken (below); else left out |
 
 For `frame_refused`, send `refusal`, for example `{"reason":"duplicate_id","at":[2,1]}`. The reason must be
 `duplicate_id`, `invalid_drawing`, `unreadable_drawing`, `undeclared_capability` or `spotlight_restriction`.
 `at` is either null or up to 64 unsigned 32-bit child indices; `[]` means the root. A drawing refusal requires
 `program`, `commit` and `code` and has no `place`, no `binary` and an empty `stack`. No other trap takes `refusal`.
+
+Where you sent a report and never heard whether it was taken, as when the connection broke, add `"again": true` as you
+send it once more. The first one may have come all the same, so this one counts only where the crash isn't known yet, or
+not from that kind of device. Leave it out where you know that nothing went.
 
 A field that is null may be left out, and so may an empty `stack`.
 
@@ -134,6 +139,11 @@ code, or of the app where the app itself stopped. For a drawing refusal, its rea
 source line; a missing position is distinct from the root. Other reports without a `place` use their first step and the code it counts in
 instead. The code's id is no part of the rest, since one commit is packed anew for a release, a founding and a deploy,
 each time to another code.
+
+Whoever sends a report may never hear that it came, and sends it `again`. The door keeps nothing by which to know one
+sending from another, and asks for no such number: it would tell two reports of one device from those of two. So it
+leaves out an `again` it may have counted, and a count is never too high by one. It is too low by one where the first
+had not come and somebody else with such a device had sent the same crash.
 
 A field that a report gains later goes at the end of `Report` and is optional in the door's JSON, since apps from before
 it go on sending. The door refuses a field it doesn't know, so the network that takes reports has the new door before an
