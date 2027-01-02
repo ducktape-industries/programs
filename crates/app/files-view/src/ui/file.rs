@@ -110,8 +110,17 @@ fn page_head(view: &Files, file: &Opened, node: &NodeRow, cx: Cx, k: &Kit) -> St
 }
 
 fn facts(view: &Files, file: &Opened, node: &NodeRow) -> String {
-    let kind = words::kind(node, file.holds(view.shows));
-    format!("{kind} · {}", view::design::byte_size(file.size()))
+    let kind = words::opened_kind(node, file.holds(view.shows)).to_owned();
+    let size = match node {
+        NodeRow::Symlink { .. } => None,
+        _ => Some(view::design::byte_size(file.size())),
+    };
+    let changed = file.changed.as_ref().map(|commit| {
+        let author = words::author(&commit.author, view.accounts.names());
+        words::changed(&author, commit.time)
+    });
+    let facts: Vec<String> = [Some(kind), size, changed].into_iter().flatten().collect();
+    facts.join(" · ")
 }
 
 fn read_again(view: &Files, cx: Cx, k: &Kit) -> Option<AnyElement> {
@@ -227,7 +236,12 @@ pub(crate) fn held(
     k: &Kit,
 ) -> Vec<AnyElement> {
     if let NodeRow::Symlink { target } = node {
-        return vec![line(say!(points_to), data(target.clone()), k).into_any_element()];
+        let points_to = line(say!(points_to), data(target.clone()), k);
+        let why = div()
+            .pt(design::space::SM)
+            .text_color(k.theme.muted)
+            .child(say!(nothing_is_there));
+        return vec![points_to.into_any_element(), why.into_any_element()];
     }
     if let Some(link) = view.page_link(file) {
         let page = artifact("files-html", link).open().w_full();

@@ -7,7 +7,7 @@ use view::Paged;
 use view::design::{Pages, Stand};
 use view::prelude::*;
 
-use crate::queries::sealed_among;
+use crate::queries::marks_of;
 use crate::state::{ROOT, Route, Seen};
 use crate::{Files, words};
 
@@ -102,12 +102,9 @@ async fn found(
         let page = host.query(query).await?;
         let is_shown = !page.items.is_empty() | page.next.is_none();
         if is_shown {
-            let sealed = sealed_among(&host, &page.items).await?;
+            let marks = marks_of(&host, &page.items).await?;
             let hits = page.items.into_iter().map(|entry| {
-                let seen = match sealed.contains(&entry.path) {
-                    true => Seen::Sealed,
-                    false => Seen::InTheOpen,
-                };
+                let seen = marks.seen(&entry.path);
                 Hit { entry, seen }
             });
             return Ok((hits.collect(), page.next));

@@ -14,6 +14,7 @@ mod finding;
 mod found;
 mod keys;
 mod labels;
+mod links_and_copies;
 mod lists;
 mod load;
 mod menu;

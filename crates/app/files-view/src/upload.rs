@@ -145,8 +145,9 @@ impl Files {
         let paths = picked
             .iter()
             .filter_map(|file| path_in(&folder, &file.name).ok());
-        let paths = paths.collect();
-        let ask = cx.host().query(files_contract::ask::Entries { paths });
+        let paths: Vec<_> = paths.collect();
+        let host = cx.host();
+        let ask = async move { crate::standing::in_the_open(&host, &paths).await };
         cx.land(ask, move |view, stand, cx| {
             view.picking = false;
             let why = match stand {

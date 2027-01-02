@@ -38,11 +38,12 @@ pub const SNAPSHOT_GLYPH: &str = "git-commit-horizontal";
 
 /// The glyph an entry's row leads with: a folder's, a link's, else what
 /// its name says the file holds.
-pub fn entry_glyph(entry: &EntryRow) -> &'static str {
-    match entry.node {
-        NodeRow::Dir { .. } => "folder",
-        NodeRow::Symlink { .. } => "link",
-        NodeRow::File { .. } => file_glyph(name_of(&entry.path)),
+pub fn entry_glyph(entry: &EntryRow, seen: Seen) -> &'static str {
+    match (&entry.node, seen) {
+        (NodeRow::Dir { .. }, _) => "folder",
+        (NodeRow::Symlink { .. }, Seen::LeadsNowhere) => "unlink",
+        (NodeRow::Symlink { .. }, _) => "link",
+        (NodeRow::File { .. }, _) => file_glyph(name_of(&entry.path)),
     }
 }
 
@@ -314,7 +315,7 @@ pub struct Folder {
     /// who writes the folder itself; `None` for `/`, which no change names
     pub guard: Option<Guard>,
     pub sealed: Option<crate::sealing::Seal>,
-    pub sealed_folders_in_it: Arc<BTreeSet<String>>,
+    pub marks: Arc<Marks>,
 }
 
 /// What a row can say of its entry: a folder's count is known where names lie in the open.
@@ -323,17 +324,33 @@ pub enum Seen {
     InTheOpen,
     BelowASeal,
     Sealed,
+    /// A link whose path holds nothing.
+    LeadsNowhere,
+}
+
+/// What the rows of a listing in the open do not say themselves: which of its folders are sealed, and
+/// which of its links lead nowhere.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Marks {
+    pub sealed: BTreeSet<String>,
+    pub lead_nowhere: BTreeSet<String>,
+}
+
+impl Marks {
+    pub fn seen(&self, path: &str) -> Seen {
+        match (self.sealed.contains(path), self.lead_nowhere.contains(path)) {
+            (true, _) => Seen::Sealed,
+            (false, true) => Seen::LeadsNowhere,
+            (false, false) => Seen::InTheOpen,
+        }
+    }
 }
 
 impl Folder {
     pub fn seen(&self, entry: &EntryRow) -> Seen {
-        match (
-            &self.sealed,
-            self.sealed_folders_in_it.contains(&entry.path),
-        ) {
-            (Some(_), _) => Seen::BelowASeal,
-            (None, true) => Seen::Sealed,
-            (None, false) => Seen::InTheOpen,
+        match self.sealed {
+            Some(_) => Seen::BelowASeal,
+            None => self.marks.seen(&entry.path),
         }
     }
 
@@ -360,11 +377,12 @@ impl Folder {
 /// for its text to be edited here: an edit writes the whole file back.
 pub const PREVIEW: u64 = 64 * 1024;
 
-/// One file as `files` answers it, and the commit it has stood so since: the base of a write here.
+/// One file as `files` answers it, and the commit it has stood so since, which the page tells and a
+/// write here is based on.
 #[derive(Clone, PartialEq)]
 pub struct Opened {
     pub path: String,
-    pub base: Option<BlobId>,
+    pub changed: Option<SnapshotRow>,
     pub entry: Option<EntryRow>,
     /// its first [`PREVIEW`] bytes (its object's chunks); a link's are its target
     pub bytes: Vec<u8>,
@@ -427,6 +445,10 @@ impl Drawn {
 }
 
 impl Opened {
+    pub fn base(&self) -> Option<BlobId> {
+        self.changed.as_ref().map(|commit| commit.id)
+    }
+
     pub fn read_doc(&mut self) {
         self.doc = self.parsed();
     }
@@ -549,8 +571,7 @@ pub enum Sheet {
     /// the page's Download and writes as a list: a phone has no room for their
     /// buttons (a desktop draws them on the page and never opens this)
     Actions,
-    /// a menu at the pointer, on a row or a folder's empty room: a
-    /// desktop's right press (a phone never opens this)
+    /// a right press on a row or the room around it, or a finger held on a row
     Menu(Menu),
     /// one write being filled in
     Write(Entity<Form>),

@@ -6,7 +6,7 @@
 //!
 //! The stack is the model's: the places are the root ([`places`]); a
 //! folder, a file, the history or a snapshot goes over it with Back, and
-//! a sheet over that (the page's writes, or one write's form). Reads the
+//! a sheet over that (the page's writes, what a held row offers, or one write's form). Reads the
 //! route and the open sheet; writes Back. The desktop's pages (`ui/*.rs`)
 //! are the other design: the reads, routes, writes and words both draw
 //! from live outside `ui/`.
@@ -42,7 +42,8 @@ pub(crate) fn render(view: &Files, cx: Cx, k: &Kit) -> AnyElement {
     let sheet = match view.sheet_shown() {
         Some(Sheet::Actions) => sheets::actions(view, cx, k),
         Some(Sheet::Write(form)) => Some(sheets::form(&form.get(), cx, k)),
-        Some(Sheet::Menu(_)) | None => None,
+        Some(Sheet::Menu(menu)) => Some(sheets::menu(view, menu, cx, k)),
+        None => None,
     };
     let seal = crate::sealing::sheet(view, cx, &k.ladder, &k.theme);
     let links = crate::outside::sheet(view, cx, k);

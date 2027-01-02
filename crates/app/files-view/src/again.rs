@@ -44,7 +44,7 @@ impl Form {
         };
         let why = design::ended(ended).unwrap_or_default();
         cx.see_out(read, move |form, read, cx| match read {
-            Ok((head, stands)) if stands.base != form.base => {
+            Ok((head, stands)) if stands.base() != form.base => {
                 form.goes_over(head, &stands, why, cx)
             }
             _ => form.gives_up(why, cx),
@@ -82,7 +82,7 @@ impl Form {
             *exec = *runs;
             *meta = entry.meta.clone();
         }
-        self.base = stands.base;
+        self.base = stands.base();
         self.contents.clear();
         self.text.reset(both);
         self.send(cx);

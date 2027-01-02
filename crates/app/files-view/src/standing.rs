@@ -6,11 +6,11 @@ use files_sealed::split;
 use view::Ended;
 use view::prelude::*;
 
-use crate::sealed::Writing;
-use crate::state::parent_of;
+use crate::sealed::{Protection, Writing};
+use crate::state::{ROOT, parent_of};
 use crate::upload::Upload;
 use crate::words;
-use crate::write::{Form, Write, Wrote};
+use crate::write::{Form, Naming, Write, Wrote};
 
 /// How a press ended: as files say, or kept from landing by what stands where it writes.
 pub(crate) enum Went {
@@ -37,21 +37,42 @@ pub(crate) enum Held {
     },
 }
 
-/// Under which names what stands is read: as files hold them, or by the clear names of the sealed
-/// `folder`.
+/// Under which names what stands is read: as files hold them for `reader`, or by the clear names of
+/// the sealed `folder`.
 pub(crate) enum Names<'n, 'w> {
-    Open,
+    Open {
+        reader: Option<u64>,
+    },
     Sealed {
         folder: &'n str,
         writing: &'n Writing<'w>,
     },
 }
 
+/// Find lists the last part as it stands, before anything else with the same prefix.
+async fn entry_itself(host: &Host, path: &str) -> Result<Option<EntryRow>, Error> {
+    let asked = files_contract::ask::Find {
+        prefix: path.to_owned(),
+        at: None,
+        page: PageRequest::first(1),
+    };
+    let (_, found) = host.query(asked).await?;
+    let first = found.items.into_iter().next();
+    Ok(first.filter(|entry| entry.path == path).map(EntryRow::from))
+}
+
+pub(crate) async fn in_the_open(
+    host: &Host,
+    paths: &[String],
+) -> Result<Vec<Option<EntryRow>>, Error> {
+    let entries = paths.iter().map(|path| entry_itself(host, path));
+    futures::future::try_join_all(entries).await
+}
+
 impl Names<'_, '_> {
     async fn all(&self, host: &Host, paths: &[String]) -> Result<Vec<Option<EntryRow>>, Error> {
         let Names::Sealed { folder, writing } = self else {
-            let paths = paths.to_vec();
-            return host.query(files_contract::ask::Entries { paths }).await;
+            return in_the_open(host, paths).await;
         };
         let asked: Vec<_> = (paths.iter())
             .map(|path| split(folder, path))
@@ -68,13 +89,30 @@ impl Names<'_, '_> {
 
     async fn holds_folder(&self, host: &Host, path: &str) -> Result<bool, Error> {
         match self {
-            Names::Open => lists(host, path).await,
+            Names::Open { .. } => lists(host, path).await,
             Names::Sealed { folder, .. } if *folder == path => Ok(true),
             Names::Sealed { .. } => {
                 let entry = self.at(host, path).await?;
                 Ok(entry.is_some_and(|entry| matches!(entry.node, NodeRow::Dir { .. })))
             }
         }
+    }
+
+    /// What keeps a path typed in the open from leading into a sealed folder, found out before any of
+    /// its names below the seal is asked for.
+    async fn leads_below_a_seal(
+        &self,
+        host: &Host,
+        write: &Write,
+        to: &str,
+    ) -> Result<Option<Held>, Error> {
+        let is_typed = !matches!(write.naming(), None | Some(Naming::Name));
+        let (Names::Open { reader }, true) = (self, is_typed) else {
+            return Ok(None);
+        };
+        let over = Protection::at(host, *reader, to, ROOT).await?;
+        let over = over.filter(|over| split(over.folder(), to).is_some());
+        Ok(over.map(|over| Held::Name(words::takes_nothing(over.folder()))))
     }
 
     fn out_of_reach(&self, changes: &[Change]) -> Option<Held> {
@@ -145,7 +183,11 @@ pub(crate) async fn pressed(
 fn makes_or_moves(write: &Write) -> bool {
     matches!(
         write,
-        Write::NewFolder { .. } | Write::NewFile { .. } | Write::Rename { .. }
+        Write::NewFolder { .. }
+            | Write::NewFile { .. }
+            | Write::Link { .. }
+            | Write::Copy { .. }
+            | Write::Rename { .. }
     )
 }
 
@@ -170,29 +212,43 @@ async fn before(
     }
     let head = head(host).await?;
     for change in changes {
-        if let Some(held) = in_the_way(host, names, change).await? {
+        if let Some(held) = in_the_way(host, names, write, change).await? {
             return Ok(Err(held));
         }
     }
     Ok(Ok(head))
 }
 
+/// In the open files make the folders a typed path names.
 async fn in_the_way(
     host: &Host,
     names: &Names<'_, '_>,
+    write: &Write,
     change: &Change,
 ) -> Result<Option<Held>, Error> {
-    let (to, needs_its_folder) = match change {
+    let to = match change {
         Change::Move { from, to } => {
             if names.at(host, from).await?.is_none() {
                 return Ok(Some(Held::Place(words::not_there(from))));
             }
-            (to, matches!(names, Names::Sealed { .. }))
+            to
         }
-        Change::Put { path, .. } | Change::Mkdir { path } => (path, true),
+        Change::Symlink { path, target } => {
+            let reaches = crate::queries::open_entry(host, target.clone()).await?;
+            if reaches.is_none_or(|entry| matches!(entry.node, NodeRow::Symlink { .. })) {
+                return Ok(Some(Held::Place(words::not_there(target))));
+            }
+            path
+        }
+        Change::Put { path, .. } | Change::Mkdir { path } => path,
         _ => return Ok(None),
     };
+    if let Some(held) = names.leads_below_a_seal(host, write, to).await? {
+        return Ok(Some(held));
+    }
     let folder = parent_of(to);
+    let is_named_in_it = matches!(write.naming(), Some(Naming::Name));
+    let needs_its_folder = is_named_in_it || matches!(names, Names::Sealed { .. });
     if needs_its_folder && !names.holds_folder(host, folder).await? {
         return Ok(Some(Held::Place(words::not_there(folder))));
     }
@@ -241,7 +297,7 @@ async fn moved(
         }
         _ => {
             for change in changes {
-                if let Some(held) = in_the_way(host, names, change).await? {
+                if let Some(held) = in_the_way(host, names, write, change).await? {
                     return Ok(held);
                 }
             }

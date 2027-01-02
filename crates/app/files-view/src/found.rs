@@ -202,7 +202,8 @@ fn hit_row(id: ElementId, hit: &Hit, terms: &[String], k: &Kit) -> Stateful<Div>
         .min_h(k.ladder.row_tall)
         .aria_label(said)
         .child(design::lead(
-            design::icon(entry_glyph(&hit.entry), k.ladder.icon_row).text_color(k.theme.muted),
+            design::icon(entry_glyph(&hit.entry, hit.seen), k.ladder.icon_row)
+                .text_color(k.theme.muted),
         ))
         .child(design::row_words(title).child(design::row_caption(caption, &k.ladder, &k.theme)));
     match k.ladder.touch {

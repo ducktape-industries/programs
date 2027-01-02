@@ -437,7 +437,7 @@ fn named(id: &str, text: &str, under: Option<String>, k: &Kit) -> Div {
 fn row_look(
     id: impl Into<ElementId>,
     glyph: &'static str,
-    label: String,
+    label: impl IntoElement,
     aside: impl IntoElement,
     k: &Kit,
 ) -> Stateful<Div> {

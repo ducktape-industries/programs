@@ -6,7 +6,7 @@ use view::accounts::Names;
 use view::design::{byte_size, date};
 
 use crate::state::{NoHome, Note, PREVIEW, Place, ROOT, Seen, name_of, parent_of};
-use crate::write::{ListChoice, Naming, Write};
+use crate::write::{ListChoice, Naming, Thing, Write};
 use view::file_preview::Preview;
 
 /// What a folder's list of entries is called to assistive tech.
@@ -113,12 +113,12 @@ pub fn empty_folder(writable: bool) -> &'static str {
 }
 
 /// What a folder's row says under its name: how many entries, how big,
-/// or where a link points.
+/// or where a link leads.
 pub fn entry_caption(node: &NodeRow) -> String {
     match node {
         NodeRow::Dir { entries, .. } => say!(items, entries = *entries),
         NodeRow::File { size: bytes, .. } => byte_size(*bytes),
-        NodeRow::Symlink { target } => format!("→ {target}"),
+        NodeRow::Symlink { target } => say!(link_to_target, target),
     }
 }
 
@@ -151,6 +151,7 @@ pub fn kind(node: &NodeRow, preview: Preview) -> &'static str {
 pub fn entry_kind(entry: &EntryRow, seen: Seen) -> &'static str {
     match seen {
         Seen::Sealed => say!(sealed),
+        Seen::LeadsNowhere => say!(broken_link),
         Seen::InTheOpen | Seen::BelowASeal => kind(
             &entry.node,
             view::file_preview::of_name(name_of(&entry.path)),
@@ -186,6 +187,8 @@ pub fn verb(write: &Write) -> &'static str {
         Write::NewFile { .. } => say!(new_text_file),
         Write::Upload { .. } => say!(upload_files),
         Write::Edit { .. } => say!(edit_text),
+        Write::Link { .. } => say!(make_link),
+        Write::Copy { .. } => say!(make_copy),
         Write::Rename { .. } => say!(rename_or_move),
         Write::Remove { .. } => say!(delete),
     }
@@ -194,7 +197,9 @@ pub fn verb(write: &Write) -> &'static str {
 /// What a write's button is called aloud: a folder's own stand beside those of the file open from it.
 pub fn called_aloud(write: &Write) -> String {
     match write {
-        Write::Rename { .. } | Write::Remove { .. } => form_title(write),
+        Write::Link { .. } | Write::Copy { .. } | Write::Rename { .. } | Write::Remove { .. } => {
+            form_title(write)
+        }
         Write::NewFolder { .. }
         | Write::NewFile { .. }
         | Write::Upload { .. }
@@ -205,6 +210,10 @@ pub fn called_aloud(write: &Write) -> String {
 /// What the button that puts a guard on a path is called aloud, for the same reason.
 pub fn guard_aloud(path: &str) -> String {
     say!(limit_who_can_edit_name, name = name_of(path))
+}
+
+pub fn unguard_aloud(path: &str) -> String {
+    say!(remove_limit_on_name, name = name_of(path))
 }
 
 /// What the button that copies a path is called aloud, for the same reason.
@@ -223,6 +232,8 @@ pub fn form_title(write: &Write) -> String {
             )
         }
         Write::Upload { folder } => say!(upload_to_folder, folder = name_of(folder)),
+        Write::Link { path } => say!(make_link_to_name, name = name_of(path)),
+        Write::Copy { path, .. } => say!(make_copy_of_name, name = name_of(path)),
         Write::Edit { path, .. } | Write::Rename { path } | Write::Remove { path, .. } => {
             format!("{} {}", verb(write), name_of(path))
         }
@@ -231,7 +242,10 @@ pub fn form_title(write: &Write) -> String {
 
 pub fn turns(write: &Write) -> [&'static str; 2] {
     match write {
-        Write::NewFolder { .. } | Write::NewFile { .. } => [say!(create), say!(creating)],
+        Write::NewFolder { .. }
+        | Write::NewFile { .. }
+        | Write::Link { .. }
+        | Write::Copy { .. } => [say!(create), say!(creating)],
         Write::Upload { .. } => [say!(upload), say!(uploading)],
         Write::Edit { .. } | Write::Rename { .. } => [say!(save), say!(saving)],
         Write::Remove { .. } => [say!(delete), say!(deleting)],
@@ -255,6 +269,24 @@ pub fn uploads(names: &[&str]) -> String {
         [name] => say!(upload_name, name),
         names => say!(upload_count_of_files, names = names.len()),
     }
+}
+
+/// What a link to `stem`, or a copy of it, is called beside it.
+pub fn beside(write: &Write, stem: &str) -> String {
+    match write {
+        Write::Link { .. } => say!(name_link, name = stem),
+        _ => say!(name_copy, name = stem),
+    }
+}
+
+/// A copy's commit message, which files cannot tell from a new file.
+pub fn copies(path: &str, to: &str) -> String {
+    say!(copy_path_to_to, path, to)
+}
+
+/// Why a path typed below a seal is not written from outside it.
+pub fn takes_nothing(folder: &str) -> String {
+    say!(folder_takes_nothing_from_outside, folder = name_of(folder))
 }
 
 /// What holds a name something is to go by.
@@ -287,15 +319,18 @@ pub fn changed_under(who: &str, path: &str) -> String {
 pub fn naming(naming: Naming) -> &'static str {
     match naming {
         Naming::Name => say!(name),
-        Naming::Path => say!(new_path),
+        Naming::NewPath => say!(new_path),
+        Naming::LinkPath => say!(where_link_goes),
+        Naming::CopyPath => say!(where_copy_goes),
     }
 }
 
 /// What a removal's form says it does.
-pub fn removes(path: &str, folder: bool) -> String {
-    match folder {
-        true => say!(delete_path_and_everything_in, path),
-        false => say!(delete_path, path),
+pub fn removes(path: &str, thing: Thing) -> String {
+    match thing {
+        Thing::Folder => say!(delete_path_and_everything_in, path),
+        Thing::File { .. } => say!(delete_path, path),
+        Thing::Link => say!(delete_link_path, path),
     }
 }
 
@@ -414,7 +449,34 @@ pub fn shown_caption(node: &NodeRow, seen: Seen) -> String {
     match (node, seen) {
         (NodeRow::Dir { .. }, Seen::Sealed) => say!(sealed).into(),
         (NodeRow::Dir { .. }, Seen::BelowASeal) => say!(folder).into(),
+        (NodeRow::Symlink { target }, Seen::LeadsNowhere) => say!(broken_link_to_target, target),
         (node, _) => entry_caption(node),
+    }
+}
+
+/// What a row says at its end where its columns have no room: where a link leads stands beside its
+/// name.
+pub fn shown_aside(entry: &EntryRow, seen: Seen) -> String {
+    match entry.node {
+        NodeRow::Symlink { .. } => entry_kind(entry, seen).to_owned(),
+        _ => shown_caption(&entry.node, seen),
+    }
+}
+
+/// What an opened file is, in a word: a link is opened itself only where it leads nowhere.
+pub fn opened_kind(node: &NodeRow, preview: Preview) -> &'static str {
+    match node {
+        NodeRow::Symlink { .. } => say!(broken_link),
+        _ => kind(node, preview),
+    }
+}
+
+/// Who changed a file last, and when.
+pub fn changed(author: &str, time_ms: u64) -> String {
+    let when = date(time_ms);
+    match author.is_empty() {
+        true => say!(changed_when, when),
+        false => say!(changed_by_who_when, who = author, when),
     }
 }
 

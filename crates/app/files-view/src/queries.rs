@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use files_contract::{BlobId, EntryRow, NodeRow, PageRequest};
+use files_contract::{BlobId, EntryRow, NodeRow, PageRequest, SnapshotRow};
 use policy_view::item;
 use view::prelude::*;
 
@@ -12,7 +12,7 @@ use crate::policies::guard_item;
 use crate::sealed::Protection;
 use crate::sealing::{At, Device};
 use crate::state::{
-    Drawn, FOLDER_PAGE, Folder, Guard, HISTORY_PAGE, Opened, PREVIEW, ROOT, Snapshot,
+    Drawn, FOLDER_PAGE, Folder, Guard, HISTORY_PAGE, Marks, Opened, PREVIEW, ROOT, Snapshot,
 };
 use crate::zips;
 use view::file_preview::Shows;
@@ -79,7 +79,7 @@ pub(crate) async fn folder(
                 goes_on: false,
                 guard,
                 sealed: Some(listed.seal),
-                sealed_folders_in_it: Default::default(),
+                marks: Default::default(),
             });
         }
     };
@@ -91,20 +91,20 @@ pub(crate) async fn folder(
         goes_on: listed.goes_on,
         guard,
         sealed: None,
-        sealed_folders_in_it: Arc::new(listed.sealed),
+        marks: Arc::new(listed.marks),
     })
 }
 
 struct Listed {
     base: Option<BlobId>,
     entries: Vec<EntryRow>,
-    sealed: BTreeSet<String>,
+    marks: Marks,
     goes_on: bool,
 }
 
 async fn listed(host: &Host, path: &str, pages: usize) -> Result<Listed, Error> {
     let base = base(host, path).await?;
-    let (mut entries, mut sealed) = (Vec::new(), BTreeSet::new());
+    let (mut entries, mut marks) = (Vec::new(), Marks::default());
     let mut after = None;
     for _ in 0..pages {
         let asked = files_contract::ask::Listing {
@@ -112,7 +112,9 @@ async fn listed(host: &Host, path: &str, pages: usize) -> Result<Listed, Error> 
             page: PageRequest::resume(after, FOLDER_PAGE),
         };
         let page = host.query(asked).await?;
-        sealed.extend(sealed_among(host, &page.items).await?);
+        let of_the_page = marks_of(host, &page.items).await?;
+        marks.sealed.extend(of_the_page.sealed);
+        marks.lead_nowhere.extend(of_the_page.lead_nowhere);
         entries.extend(page.items);
         after = page.next;
         if after.is_none() {
@@ -122,12 +124,59 @@ async fn listed(host: &Host, path: &str, pages: usize) -> Result<Listed, Error> 
     Ok(Listed {
         base,
         entries,
-        sealed,
+        marks,
         goes_on: after.is_some(),
     })
 }
 
-pub(crate) async fn sealed_among(host: &Host, entries: &[EntryRow]) -> Result<Vec<String>, Error> {
+pub(crate) async fn marks_of(host: &Host, entries: &[EntryRow]) -> Result<Marks, Error> {
+    let read = futures::try_join!(sealed_among(host, entries), led_nowhere(host, entries));
+    let (sealed, lead_nowhere) = read?;
+    Ok(Marks {
+        sealed: sealed.into_iter().collect(),
+        lead_nowhere,
+    })
+}
+
+/// The links among `entries` that reach nothing. Files answer such a link as itself, where of any
+/// other they answer what it leads to, and refuse all the paths for one that leads in a circle.
+async fn led_nowhere(host: &Host, entries: &[EntryRow]) -> Result<BTreeSet<String>, Error> {
+    let links = entries
+        .iter()
+        .filter(|entry| matches!(entry.node, NodeRow::Symlink { .. }));
+    let paths: Vec<String> = links.map(|entry| entry.path.clone()).collect();
+    if paths.is_empty() {
+        return Ok(BTreeSet::new());
+    }
+    let asked = files_contract::ask::Entries {
+        paths: paths.clone(),
+    };
+    let reached = match host.query(asked).await {
+        Ok(reached) => reached,
+        Err(refusal) if leads_in_a_circle(&refusal) => {
+            let each = paths.iter().map(|path| reached_alone(host, path));
+            futures::future::try_join_all(each).await?
+        }
+        Err(refusal) => return Err(refusal),
+    };
+    let leads_on = |entry: &EntryRow| !matches!(entry.node, NodeRow::Symlink { .. });
+    let links = paths.into_iter().zip(reached);
+    let dead = links.filter(|(_, reached)| !reached.as_ref().is_some_and(leads_on));
+    Ok(dead.map(|(path, _)| path).collect())
+}
+
+async fn reached_alone(host: &Host, link: &str) -> Result<Option<EntryRow>, Error> {
+    match open_entry(host, link.to_owned()).await {
+        Err(refusal) if leads_in_a_circle(&refusal) => Ok(None),
+        reached => reached,
+    }
+}
+
+fn leads_in_a_circle(refusal: &Error) -> bool {
+    refusal.code == "invalid_input"
+}
+
+async fn sealed_among(host: &Host, entries: &[EntryRow]) -> Result<Vec<String>, Error> {
     let folders = entries
         .iter()
         .filter(|entry| matches!(entry.node, NodeRow::Dir { .. }));
@@ -214,7 +263,7 @@ async fn entry(
     Ok(entry.map_or(At::Nothing, At::Entry))
 }
 
-async fn open_entry(host: &Host, path: String) -> Result<Option<EntryRow>, Error> {
+pub(crate) async fn open_entry(host: &Host, path: String) -> Result<Option<EntryRow>, Error> {
     let paths = vec![path];
     let entries = host.query(files_contract::ask::Entries { paths }).await?;
     Ok(entries.into_iter().next().flatten())
@@ -224,9 +273,13 @@ pub(crate) async fn base(host: &Host, stored: &str) -> Result<Option<BlobId>, Er
     if stored == ROOT {
         return Ok(None);
     }
-    let path = stored.to_owned();
-    let commit = host.query(files_contract::ask::LastChange { path }).await?;
+    let commit = last_change(host, stored).await?;
     Ok(commit.map(|commit| commit.id))
+}
+
+pub(crate) async fn last_change(host: &Host, stored: &str) -> Result<Option<SnapshotRow>, Error> {
+    let path = stored.to_owned();
+    host.query(files_contract::ask::LastChange { path }).await
 }
 
 /// One reading of a file: who reads what, what an earlier reading of the same path drew, and whether
@@ -254,8 +307,8 @@ async fn sealed_file(host: &Host, ask: Ask, sealed: &Protection) -> Result<Opene
     let Ask { path, kept, .. } = ask;
     let device = ask.device.as_ref();
     let found = crate::sealing::file(host, device, sealed, &path, kept, ask.shows).await?;
-    let (base, entry, bytes, whole, drawn) = match found {
-        Some((base, entry, bytes, whole, drawn)) => (base, Some(entry), bytes, whole, drawn),
+    let (changed, entry, bytes, whole, drawn) = match found {
+        Some((changed, entry, bytes, whole, drawn)) => (changed, Some(entry), bytes, whole, drawn),
         None => (None, None, Vec::new(), true, None),
     };
     let guard = match entry {
@@ -264,7 +317,7 @@ async fn sealed_file(host: &Host, ask: Ask, sealed: &Protection) -> Result<Opene
     };
     let mut opened = Opened {
         path,
-        base,
+        changed,
         entry,
         bytes,
         whole,
@@ -287,7 +340,7 @@ async fn sealed_file(host: &Host, ask: Ask, sealed: &Protection) -> Result<Opene
 
 async fn open_file(host: &Host, ask: &Ask) -> Result<Opened, Error> {
     let path = ask.path.as_str();
-    let base = base(host, path).await?;
+    let changed = last_change(host, path).await?;
     let entry = open_entry(host, path.to_owned()).await?;
     let zip = match &entry {
         Some(_) => None,
@@ -303,7 +356,7 @@ async fn open_file(host: &Host, ask: &Ask) -> Result<Opened, Error> {
     let ((bytes, whole, drawn, chunks), guard) = read?;
     let mut opened = Opened {
         path: ask.path.clone(),
-        base,
+        changed,
         entry,
         bytes,
         whole,
@@ -342,7 +395,7 @@ async fn file_in_a_zip(
     let mut opened = Opened {
         drawn: drawn_of(host, ask, &holds, &held, (&bytes, whole)).await?,
         path: ask.path.clone(),
-        base: None,
+        changed: None,
         entry,
         bytes,
         whole,
@@ -443,7 +496,7 @@ async fn drawn_of(
 pub(crate) async fn history(
     host: Host,
     after: Option<Vec<u8>>,
-) -> Result<(Vec<files_contract::SnapshotRow>, Option<Vec<u8>>), Error> {
+) -> Result<(Vec<SnapshotRow>, Option<Vec<u8>>), Error> {
     let page = PageRequest::resume(after, HISTORY_PAGE);
     let found = host.query(files_contract::ask::Commits { page }).await?;
     Ok((found.items, found.next))

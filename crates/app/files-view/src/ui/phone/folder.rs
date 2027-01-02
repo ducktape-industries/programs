@@ -1,10 +1,16 @@
 //! A folder's screen: its name, its writes behind the title row's
-//! control, its path, then its entries, each opening its folder or file.
+//! control, its path, then its entries, each opening its folder or file, and held, a sheet of what
+//! else the row offers: a link opens what it leads to, so only its row offers to rename or delete it.
 //! New design in the kit's look; nearest Expo screen
 //! `mobile/app/(tabs)/forge/[repo]/code/[...path].tsx` (a folder's rows).
 //! Reads the folder; writes the route and opens the page's writes.
+use std::rc::Rc;
+
+use view::Stateful;
+use view::accesskit::Action;
+
 use super::*;
-use crate::menu::entry_key;
+use crate::menu::{On, entry_key};
 use crate::state::{Folder, entry_glyph, name_of};
 
 pub(super) fn folder(view: &Files, path: &str, cx: Cx, k: &Kit) -> AnyElement {
@@ -87,11 +93,27 @@ fn entries(view: &Files, folder: &Folder, writable: bool, cx: Cx, k: &Kit) -> An
     }
     let rows = view::keyed(shown, |entry| entry_key(&entry.path));
     let rows = rows.enumerate().map(|(at, (id, entry))| {
-        let caption = words::shown_caption(&entry.node, folder.seen(entry));
+        let seen = folder.seen(entry);
+        let caption = words::shown_caption(&entry.node, seen);
         let words = (name_of(&entry.path).to_owned(), caption);
-        let row = listed_row(id, entry_glyph(entry), words, made.is_lit(at), k);
-        made.option(at, row, false)
+        let row = listed_row(id, entry_glyph(entry, seen), words, made.is_lit(at), k);
+        held_open(made.option(at, row, false), &entry.path, view, cx)
     });
     let rows: Vec<_> = rows.collect();
     list.flex().flex_col().children(rows).into_any_element()
+}
+
+fn held_open(row: Stateful<Div>, path: &str, view: &Files, cx: Cx) -> Stateful<Div> {
+    if view.in_a_card {
+        return row;
+    }
+    let on = On::Entry(path.to_owned());
+    let opens = Rc::new(cx.listener(move |view: &mut Files, _: &(), window, cx| {
+        view.open_menu(on.clone(), None, window, cx)
+    }));
+    let held = opens.clone();
+    row.on_aux_click(move |_, window, app| held(&(), window, app))
+        .on_a11y_action(Action::ShowContextMenu, move |_, window, app| {
+            opens(&(), window, app)
+        })
 }

@@ -5,7 +5,7 @@
 //! beside it, and `SealForm` (`Sealed`), the sheet that seals a folder.
 use std::sync::Arc;
 
-use files_contract::{BlobId, Change, EntryRow, Layout, NodeRow};
+use files_contract::{BlobId, Change, EntryRow, Layout, NodeRow, SnapshotRow};
 pub use files_sealed::Stands;
 use files_sealed::settings::{Abreast, Shared, Start};
 use files_sealed::{Below, Unwritten, below, split, up_to_date};
@@ -332,7 +332,7 @@ pub(crate) async fn entry(
     })
 }
 
-pub(crate) type Found = (Option<BlobId>, EntryRow, Vec<u8>, bool, Option<Drawn>);
+pub(crate) type Found = (Option<SnapshotRow>, EntryRow, Vec<u8>, bool, Option<Drawn>);
 
 pub(crate) async fn file(
     host: &Host,
@@ -350,7 +350,7 @@ pub(crate) async fn file(
         return Ok(None);
     };
     let stored = format!("{}/{}", writing.path(&below)?, writing.id(&name)?);
-    let base = crate::queries::base(host, &stored).await?;
+    let changed = crate::queries::last_change(host, &stored).await?;
     let Some(found) = writing.entry(host, path).await? else {
         return Ok(None);
     };
@@ -372,7 +372,7 @@ pub(crate) async fn file(
         }
         _ => (Vec::new(), true, None),
     };
-    Ok(Some((base, entry, bytes, whole, drawn)))
+    Ok(Some((changed, entry, bytes, whole, drawn)))
 }
 
 pub(crate) async fn write(
@@ -519,8 +519,7 @@ impl Files {
             let mut rows = folder.entries.iter();
             rows.any(|row| row.path == path)
         });
-        let has_a_sealed_row =
-            open.is_some_and(|folder| folder.sealed_folders_in_it.contains(path));
+        let has_a_sealed_row = open.is_some_and(|folder| folder.marks.sealed.contains(path));
         let is_a_place = self.is_a_place(path);
         let clear = match leads_to_it || is_in_it || is_a_place {
             true => path,

@@ -35,7 +35,7 @@ fn folder(path: &str, guard: Option<Guard>) -> Folder {
         goes_on: false,
         guard,
         sealed: None,
-        sealed_folders_in_it: Default::default(),
+        marks: Default::default(),
     }
 }
 
@@ -56,7 +56,7 @@ fn one(built: Result<(String, Vec<Change>), String>) -> (String, [Change; 1]) {
 fn opened(bytes: &[u8], whole: bool) -> Opened {
     Opened {
         path: "/shared/a".into(),
-        base: None,
+        changed: None,
         entry: Some(EntryRow {
             path: "/shared/a".into(),
             node: NodeRow::File {
@@ -486,4 +486,36 @@ fn an_upload_with_nothing_to_send_builds_no_commit() {
     );
     assert_eq!(words::uploads(&["a.png"]), "Upload a.png");
     assert_eq!(words::uploads(&["a.png", "b.png"]), "Upload 2 files");
+}
+
+#[test]
+fn a_link_and_a_copy_are_made_at_the_path_typed_and_say_so_in_history() {
+    let link = Write::Link {
+        path: "/shared/a.txt".into(),
+    };
+    let copy = Write::Copy {
+        path: "/shared/a.txt".into(),
+        exec: true,
+    };
+    let to = "/home/dev/a.txt";
+    let (message, [change]) = one(built(&form(link.clone(), to, "", "")));
+    assert_eq!(message, "Link /home/dev/a.txt to /shared/a.txt");
+    assert_eq!(
+        change,
+        Change::Symlink {
+            path: to.into(),
+            target: "/shared/a.txt".into()
+        }
+    );
+    let (message, [change]) = one(built(&form(copy.clone(), to, "", "")));
+    assert_eq!(message, "Copy /shared/a.txt to /home/dev/a.txt");
+    assert!(
+        matches!(&change, Change::Put { path, exec: true, .. } if path == to),
+        "{change:?}"
+    );
+    for write in [link, copy] {
+        let refused = |to: &str| built(&form(write.clone(), to, "", "")).unwrap_err();
+        assert_eq!(refused("/shared/a.txt"), say!(it_is_at_that_path));
+        assert!(refused("b").contains("absolute"));
+    }
 }

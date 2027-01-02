@@ -1,7 +1,7 @@
 //! The writes `files` takes from this view, each one commit with a
 //! message: a new folder, a new text file, files uploaded from the
-//! reader's device (`upload.rs`), a text file's new text, a rename or
-//! move, a removal. Which of them a path on screen offers is
+//! reader's device (`upload.rs`), a text file's new text, a link or a
+//! copy (`links_and_copies.rs`), a rename or move, a removal. Which of them a path on screen offers is
 //! [`Files::offered`], made of what a folder takes in it
 //! ([`Files::made_in`]) and what a path takes itself ([`Files::own`]),
 //! which a row's menu offers too (`menu.rs`). One that landed moves or
@@ -27,7 +27,7 @@ use view::{Ended, Whose};
 use crate::again::Began;
 use crate::sealing::Device;
 use crate::standing::{self, Names};
-use crate::state::{Note, Seen, Sheet, child_of, parent_of};
+use crate::state::{Guard, Note, Seen, Sheet, child_of, parent_of};
 use crate::upload::{self, Upload};
 use crate::{Files, words};
 
@@ -49,13 +49,38 @@ pub(crate) enum Write {
         exec: bool,
         meta: BTreeMap<String, String>,
     },
+    Link {
+        path: String,
+    },
+    Copy {
+        path: String,
+        exec: bool,
+    },
     Rename {
         path: String,
     },
     Remove {
         path: String,
-        folder: bool,
+        thing: Thing,
     },
+}
+
+/// What stands at a path, as its page or its row shows it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Thing {
+    File { exec: bool },
+    Folder,
+    Link,
+}
+
+impl Thing {
+    fn of(node: &NodeRow) -> Self {
+        match node {
+            NodeRow::File { exec, .. } => Thing::File { exec: *exec },
+            NodeRow::Dir { .. } => Thing::Folder,
+            NodeRow::Symlink { .. } => Thing::Link,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -88,7 +113,9 @@ impl ListChoice {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Naming {
     Name,
-    Path,
+    NewPath,
+    LinkPath,
+    CopyPath,
 }
 
 impl Write {
@@ -97,14 +124,20 @@ impl Write {
             Write::NewFolder { folder } | Write::NewFile { folder } | Write::Upload { folder } => {
                 folder
             }
-            Write::Edit { path, .. } | Write::Rename { path } | Write::Remove { path, .. } => path,
+            Write::Edit { path, .. }
+            | Write::Link { path }
+            | Write::Copy { path, .. }
+            | Write::Rename { path }
+            | Write::Remove { path, .. } => path,
         }
     }
 
     pub(crate) fn naming(&self) -> Option<Naming> {
         match self {
             Write::NewFolder { .. } | Write::NewFile { .. } => Some(Naming::Name),
-            Write::Rename { .. } => Some(Naming::Path),
+            Write::Rename { .. } => Some(Naming::NewPath),
+            Write::Link { .. } => Some(Naming::LinkPath),
+            Write::Copy { .. } => Some(Naming::CopyPath),
             Write::Upload { .. } | Write::Edit { .. } | Write::Remove { .. } => None,
         }
     }
@@ -123,6 +156,8 @@ impl Write {
             Write::NewFile { .. } => "new-file",
             Write::Upload { .. } => "upload",
             Write::Edit { .. } => "edit",
+            Write::Link { .. } => "make-link",
+            Write::Copy { .. } => "make-copy",
             Write::Rename { .. } => "rename",
             Write::Remove { .. } => "remove",
         }
@@ -134,6 +169,8 @@ impl Write {
             Write::NewFile { .. } => "file-plus",
             Write::Upload { .. } => "upload",
             Write::Edit { .. } => "pencil",
+            Write::Link { .. } => "file-symlink",
+            Write::Copy { .. } => "copy",
             Write::Rename { .. } => "folder-input",
             Write::Remove { .. } => "trash",
         }
@@ -270,7 +307,19 @@ impl Form {
     }
 
     fn goes_up(&self) -> bool {
-        self.below.is_none() && self.contents.len() < files_of(self).len()
+        let contents = match self.write {
+            Write::Copy { .. } => 1,
+            _ => files_of(self).len(),
+        };
+        self.below.is_none() && self.contents.len() < contents
+    }
+
+    /// Whether its sheet was closed before a commit left, and then it says so.
+    pub(crate) fn stopped(&self, cx: &mut Context<Self>) -> bool {
+        if self.is_stopped {
+            cx.emit(Wrote::Stopped);
+        }
+        self.is_stopped
     }
 
     fn give_back(&mut self, cx: &mut Context<Self>) {
@@ -285,7 +334,8 @@ impl Form {
         self.problem = None;
         self.refused = None;
         self.upload.iter_mut().for_each(|file| file.refused = None);
-        if self.write.takes_text() {
+        let is_sent_as_it_went_up = matches!(self.write, Write::Upload { .. });
+        if !is_sent_as_it_went_up {
             self.contents.clear();
         }
         self.sending = true;
@@ -325,8 +375,8 @@ impl Form {
     }
 
     fn found_writers(&mut self, found: Result<Vec<Party>, String>, cx: &mut Context<Self>) {
-        if self.is_stopped {
-            return cx.emit(Wrote::Stopped);
+        if self.stopped(cx) {
+            return;
         }
         match found {
             Ok(writers) => {
@@ -358,6 +408,10 @@ impl Form {
         if let Some(below) = self.below.clone() {
             return self.send_below(below, message, changes, cx);
         }
+        if let (Write::Copy { path, .. }, []) = (&self.write, self.contents.as_slice()) {
+            let path = path.clone();
+            return self.reads_what_it_copies(path, cx);
+        }
         if let Some(blobs) = files_of(self).into_iter().nth(self.contents.len()) {
             return self.put(blobs, cx);
         }
@@ -382,7 +436,8 @@ impl Form {
                     }
                 })
             };
-            standing::pressed(&host, &Names::Open, &write, &made, base, send).await
+            let names = Names::Open { reader: account };
+            standing::pressed(&host, &names, &write, &made, base, send).await
         };
         cx.see_out(work, move |form, went, cx| {
             form.went(message, changes, went, cx)
@@ -403,8 +458,8 @@ impl Form {
     }
 
     fn held(&mut self, size: u64, answer: Result<Vec<[u8; 32]>, Error>, cx: &mut Context<Self>) {
-        if self.is_stopped {
-            return cx.emit(Wrote::Stopped);
+        if self.stopped(cx) {
+            return;
         }
         match answer {
             Ok(digests) => {
@@ -521,7 +576,11 @@ pub(crate) fn files_of(form: &Form) -> Vec<Vec<NewBlob>> {
         Write::Upload { .. } => upload::going(&form.upload)
             .map(|(upload, _)| upload.blobs())
             .collect(),
-        Write::NewFolder { .. } | Write::Rename { .. } | Write::Remove { .. } => Vec::new(),
+        Write::NewFolder { .. }
+        | Write::Link { .. }
+        | Write::Copy { .. }
+        | Write::Rename { .. }
+        | Write::Remove { .. } => Vec::new(),
     }
 }
 
@@ -566,59 +625,71 @@ impl Files {
     }
 
     pub(crate) fn own(&self, path: &str) -> Vec<Write> {
-        if self.sealed_shut(path) {
+        let mut writes: Vec<Write> = self.edits(path).into_iter().collect();
+        writes.extend(self.made_of(path));
+        writes.extend(self.moves(path));
+        writes
+    }
+
+    fn edits(&self, path: &str) -> Option<Write> {
+        let file = self.file_at(path).filter(|file| file.editable())?;
+        let entry = file.file().filter(|entry| entry.path == path)?;
+        let NodeRow::File { exec, .. } = entry.node else {
+            return None;
+        };
+        self.stands_to_change(path).map(|_| Write::Edit {
+            path: path.to_owned(),
+            exec,
+            meta: entry.meta.clone(),
+        })
+    }
+
+    fn moves(&self, path: &str) -> Vec<Write> {
+        let Some(thing) = self.stands_to_change(path) else {
             return Vec::new();
+        };
+        let path = path.to_owned();
+        vec![
+            Write::Rename { path: path.clone() },
+            Write::Remove { path, thing },
+        ]
+    }
+
+    fn stands_to_change(&self, path: &str) -> Option<Thing> {
+        let (thing, guard) = self.stands_at(path)?;
+        self.reader.writes(&guard).then_some(thing)
+    }
+
+    /// What stands at `path` and who writes it, as its page or its row shows them; none for what the
+    /// network was founded with and for a sealed folder itself, which stay as they are.
+    pub(crate) fn stands_at(&self, path: &str) -> Option<(Thing, Guard)> {
+        let stays = self.is_root(path) || self.sealed_shut(path);
+        if stays {
+            return None;
         }
         if let Some(file) = self.file_at(path) {
-            let (Some(entry), Some(own)) = (file.file(), &file.guard) else {
-                return Vec::new();
+            let entry = file.file()?;
+            let thing = match entry.path == path {
+                true => Thing::of(&entry.node),
+                false => Thing::Link,
             };
-            let closed = !self.reader.writes(own) || self.is_root(path);
-            if closed {
-                return Vec::new();
-            }
-            let mut writes = Vec::new();
-            let opened_at_its_own_path = entry.path == path;
-            if let (NodeRow::File { exec, .. }, true, true) =
-                (&entry.node, file.editable(), opened_at_its_own_path)
-            {
-                writes.push(Write::Edit {
-                    path: path.to_owned(),
-                    exec: *exec,
-                    meta: entry.meta.clone(),
-                });
-            }
-            writes.extend(moved(path, false));
-            return writes;
+            return Some((thing, file.guard.clone()?));
         }
         if let Some(folder) = self.folder_at(path) {
-            let own = folder.guard.as_ref();
-            let sealed_itself = folder
-                .sealed
-                .as_ref()
-                .is_some_and(|seal| seal.folder == path);
-            let moves = own.is_some_and(|own| self.reader.writes(own)) && !sealed_itself;
-            return match moves && !self.is_root(path) {
-                true => moved(path, true),
-                false => Vec::new(),
-            };
+            let seal = folder.sealed.as_ref();
+            let is_sealed_itself = seal.is_some_and(|seal| seal.folder == path);
+            let guard = folder.guard.clone().filter(|_| !is_sealed_itself)?;
+            return Some((Thing::Folder, guard));
         }
-        let Some(listed) = self.folder_at(parent_of(path)) else {
-            return Vec::new();
-        };
-        let Some(entry) = self.entry_at(path) else {
-            return Vec::new();
-        };
-        let stays = self.is_root(path) || listed.seen(entry) == Seen::Sealed;
-        match self.reader.writes(&listed.children()) && !stays {
-            true => moved(path, matches!(entry.node, NodeRow::Dir { .. })),
-            false => Vec::new(),
-        }
+        let listed = self.folder_at(parent_of(path))?;
+        let entry = self.entry_at(path)?;
+        let is_sealed_itself = listed.seen(entry) == Seen::Sealed;
+        (!is_sealed_itself).then(|| (Thing::of(&entry.node), listed.children()))
     }
 
     fn read_at(&self, path: &str) -> Option<BlobId> {
         match self.file_at(path) {
-            Some(file) => file.base,
+            Some(file) => file.base(),
             None => self
                 .folder_at(path)
                 .or_else(|| self.folder_at(parent_of(path)))
@@ -648,6 +719,7 @@ impl Files {
         }
         let name = match &write {
             Write::Rename { path } => path.clone(),
+            Write::Link { .. } | Write::Copy { .. } => self.suggested_path(&write),
             _ => String::new(),
         };
         let text = match &write {
@@ -770,20 +842,8 @@ impl Files {
     }
 }
 
-fn moved(path: &str, folder: bool) -> Vec<Write> {
-    vec![
-        Write::Rename {
-            path: path.to_owned(),
-        },
-        Write::Remove {
-            path: path.to_owned(),
-            folder,
-        },
-    ]
-}
-
 pub(crate) fn built(form: &Form) -> Result<(String, Vec<Change>), String> {
-    let text = || form.content(0);
+    let content = || form.content(0);
     let change = match &form.write {
         Write::NewFolder { folder } => Change::Mkdir {
             path: path_in(folder, &form.name.text())?,
@@ -792,7 +852,7 @@ pub(crate) fn built(form: &Form) -> Result<(String, Vec<Change>), String> {
             path: path_in(folder, &form.name.text())?,
             exec: false,
             meta: BTreeMap::new(),
-            content: text(),
+            content: content(),
         },
         Write::Upload { .. } => {
             let puts = upload::puts(&form.upload, |index| form.content(index))?;
@@ -803,19 +863,27 @@ pub(crate) fn built(form: &Form) -> Result<(String, Vec<Change>), String> {
             path: path.clone(),
             exec: *exec,
             meta: meta.clone(),
-            content: text(),
+            content: content(),
         },
-        Write::Rename { path } => {
-            let to = form.name.text().trim().to_owned();
-            checked(&to)?;
-            if to == *path {
-                return Err(say!(it_is_at_that_path).into());
-            }
-            Change::Move {
-                from: path.clone(),
-                to,
-            }
+        Write::Link { path } => Change::Symlink {
+            path: another_path(form, path)?,
+            target: path.clone(),
+        },
+        Write::Copy { path, exec } => {
+            let to = another_path(form, path)?;
+            let said = words::copies(path, &to);
+            let put = Change::Put {
+                path: to,
+                exec: *exec,
+                meta: BTreeMap::new(),
+                content: content(),
+            };
+            return Ok((message(form, said), vec![put]));
         }
+        Write::Rename { path } => Change::Move {
+            from: path.clone(),
+            to: another_path(form, path)?,
+        },
         Write::Remove { path, .. } => Change::Remove { path: path.clone() },
     };
     Ok((message(form, change.says()), vec![change]))
@@ -829,7 +897,11 @@ fn source_of(form: &Form, path: &str) -> Option<crate::sealed::Source> {
         Write::Upload { .. } => upload::going(&form.upload)
             .find(|(_, at)| *at == path)
             .map(|(upload, _)| upload.source()),
-        Write::NewFolder { .. } | Write::Rename { .. } | Write::Remove { .. } => None,
+        Write::NewFolder { .. }
+        | Write::Link { .. }
+        | Write::Copy { .. }
+        | Write::Rename { .. }
+        | Write::Remove { .. } => None,
     }
 }
 
@@ -839,9 +911,12 @@ pub(crate) fn write_list(form: &Form) -> Result<Option<(String, Ownership)>, Str
     }
     let folder = match &form.write {
         Write::NewFolder { folder } | Write::NewFile { folder } => folder,
-        Write::Upload { .. } | Write::Edit { .. } | Write::Rename { .. } | Write::Remove { .. } => {
-            return Ok(None);
-        }
+        Write::Upload { .. }
+        | Write::Edit { .. }
+        | Write::Link { .. }
+        | Write::Copy { .. }
+        | Write::Rename { .. }
+        | Write::Remove { .. } => return Ok(None),
     };
     let list = match form.list {
         ListChoice::AsItsFolder => return Ok(None),
@@ -866,6 +941,15 @@ fn message(form: &Form, said: String) -> String {
         (true, false) => said,
         (false, _) => typed,
     }
+}
+
+fn another_path(form: &Form, path: &str) -> Result<String, String> {
+    let to = form.name.text().trim().to_owned();
+    checked(&to)?;
+    if to == path {
+        return Err(say!(it_is_at_that_path).into());
+    }
+    Ok(to)
 }
 
 pub(crate) fn path_in(folder: &str, name: &str) -> Result<String, String> {

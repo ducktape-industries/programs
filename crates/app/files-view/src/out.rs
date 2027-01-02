@@ -7,6 +7,7 @@ use crate::sealing::Act;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Sent {
     Guard,
+    Unguard,
     Seal(Act),
 }
 

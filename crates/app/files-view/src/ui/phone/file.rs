@@ -65,11 +65,19 @@ fn over(view: &Files, path: &str, cx: Cx, k: &Kit) -> Div {
     let Some((file, entry)) = file.and_then(|file| Some((file, file.file()?))) else {
         return over;
     };
-    let kind = words::kind(&entry.node, file.holds(view.shows));
-    let size = view::design::byte_size(file.size());
+    let kind = words::opened_kind(&entry.node, file.holds(view.shows));
+    let size = match entry.node {
+        NodeRow::Symlink { .. } => None,
+        _ => Some(view::design::byte_size(file.size())),
+    };
+    let changed = file.changed.as_ref().map(|commit| {
+        let author = words::author(&commit.author, view.accounts.names());
+        words::byline(author, commit.time)
+    });
     let facts = design::section(&k.theme)
         .child(key_value(say!(kind), kind, k))
-        .child(key_value(say!(size), size, k));
+        .children(size.map(|size| key_value(say!(size), size, k)))
+        .children(changed.map(|changed| key_value(say!(last_change), changed, k)));
     let shown_as = shown_as(view, file, cx, k);
     over.child(facts)
         .children(shown_as.map(|shown| shown.px(design::space::BLOCK).pt(space::SM)))
@@ -90,7 +98,18 @@ fn opened(view: &Files, file: &Opened, cx: Cx, k: &Kit) -> AnyElement {
 /// What the file holds, with no room around it.
 pub(crate) fn held(view: &Files, file: &Opened, node: &NodeRow, cx: Cx, k: &Kit) -> AnyElement {
     if let NodeRow::Symlink { target } = node {
-        return key_value(say!(points_to), data(target.clone(), k), k).into_any_element();
+        let why = div()
+            .px(space::BLOCK)
+            .py(space::SM)
+            .text_type(k.ladder.secondary)
+            .text_color(k.theme.muted)
+            .child(say!(nothing_is_there));
+        return div()
+            .flex()
+            .flex_col()
+            .child(key_value(say!(points_to), data(target.clone(), k), k))
+            .child(why)
+            .into_any_element();
     }
     if let Some(link) = view.page_link(file) {
         return (artifact("files-html", link).open().w_full()).into_any_element();

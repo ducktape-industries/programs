@@ -326,6 +326,8 @@ fn a_folder_shows_its_folders_first_and_goes_on_past_its_first_page() {
         .map(|n| put(&net, &format!("/home/dev/a{n:03}.txt"), b"one"))
         .collect();
     commit(&net, dev, "Fill my home", files);
+    let link = links::link("/home/dev/shortcut", "/home/dev/notes.txt");
+    commit(&net, dev, "A link on the next page", vec![link]);
     let mut cx = desktop(&net);
     open_home(&mut cx);
     assert!(place_of(&cx, "docs") < place_of(&cx, "a000.txt"));
@@ -333,8 +335,13 @@ fn a_folder_shows_its_folders_first_and_goes_on_past_its_first_page() {
         cx.find("files/entry/notes.txt").is_none(),
         "it is on the next page"
     );
-    net.device(&[("notes.txt", b"again")]);
+    net.device(&[("notes.txt", b"again"), ("shortcut", b"no")]);
     begin(&mut cx, "upload");
+    assert!(
+        shows(&cx, say!(link_of_this_name_is_here)),
+        "{:?}",
+        cx.texts()
+    );
     assert!(
         shows(&cx, say!(replaces_file_there)),
         "a name past what is listed: {:?}",
@@ -586,6 +593,51 @@ fn the_owner_guards_a_path_of_their_own_and_its_row_says_who_can_edit() {
         "it keeps a guard of its own now"
     );
     assert!(cx.find("files-policy").is_some());
+}
+
+#[test]
+fn its_owner_takes_a_limit_off_again_and_its_folder_decides() {
+    let net = seeded();
+    guarded(&net, net.me(), "/home/dev/team");
+    for (touch, path) in [(false, "/home/dev/notes.txt"), (true, "/home/dev/team")] {
+        let mut cx = opened_as(&net, net.session(), touch);
+        open_home(&mut cx);
+        let row = format!("files/entry/{}", crate::state::name_of(path));
+        cx.simulate_click(&row);
+        cx.run_until_parked();
+        if cx.find("files/unguard").is_none() {
+            cx.simulate_click("files/guard");
+            cx.run_until_parked();
+        }
+        assert_eq!(guard_at(&net, path).0.as_deref(), Some(path));
+        assert!(cx.has_text(say!(then_whoever_can_edit_its)), "{path}");
+        cx.simulate_click("files/unguard");
+        cx.run_until_parked();
+        assert_eq!(guard_at(&net, path).0, None, "{path}");
+        assert!(cx.find("files/unguard").is_none(), "{:?}", cx.texts());
+        assert!(cx.find("files/guard").is_some(), "{:?}", cx.texts());
+    }
+}
+
+#[test]
+fn a_limit_of_anothers_or_over_a_whole_home_is_not_taken_off() {
+    let net = seeded();
+    guarded(&net, net.person("ada"), "/shared/hers");
+    let home = Op::Guard {
+        path: "/home/dev".into(),
+    };
+    net.submit(net.me(), files::PROGRAM, &home).unwrap();
+    let mut cx = desktop(&net);
+    cx.simulate_click("files/place/shared");
+    cx.run_until_parked();
+    cx.simulate_click("files/entry/hers");
+    cx.run_until_parked();
+    assert!(cx.find("files-policy").is_some(), "{:?}", cx.texts());
+    assert!(cx.find("files/unguard").is_none(), "{:?}", cx.texts());
+    let mut cx = desktop(&net);
+    open_home(&mut cx);
+    assert!(cx.find("files-policy").is_some(), "{:?}", cx.texts());
+    assert!(cx.find("files/unguard").is_none(), "{:?}", cx.texts());
 }
 
 #[test]
@@ -1760,7 +1812,7 @@ fn a_cancel_opens_nothing_and_a_refused_pick_says_why() {
 
 const PRESS: (f32, f32) = (240., 180.);
 
-fn right_press(cx: &mut TestAppContext, key: &str) {
+pub(super) fn right_press(cx: &mut TestAppContext, key: &str) {
     let event = MouseDownEvent {
         button: MouseButton::Right,
         position: Point {
@@ -1795,7 +1847,7 @@ fn menu(cx: &TestAppContext) -> Option<((f32, f32), Vec<String>)> {
     find(cx.root())
 }
 
-fn items(cx: &TestAppContext) -> Vec<String> {
+pub(super) fn items(cx: &TestAppContext) -> Vec<String> {
     menu(cx).map(|(_, items)| items).unwrap_or_default()
 }
 
@@ -1817,6 +1869,8 @@ fn a_right_press_on_a_file_opens_its_menu_at_the_pointer() {
             vec![
                 "open".into(),
                 "copy-link".into(),
+                "make-link".into(),
+                "make-copy".into(),
                 "rename".into(),
                 "remove".into()
             ]
@@ -1835,7 +1889,8 @@ fn a_folders_row_offers_its_page_its_link_and_its_own_writes() {
     let mut cx = linked(&net);
     open_home(&mut cx);
     right_press(&mut cx, "files/entry/docs");
-    assert_eq!(items(&cx), ["open", "copy-link", "rename", "remove"]);
+    let offered = ["open", "copy-link", "make-link", "rename", "remove"];
+    assert_eq!(items(&cx), offered);
     cx.simulate_click("files/menu/remove");
     cx.run_until_parked();
     assert!(
@@ -1847,7 +1902,7 @@ fn a_folders_row_offers_its_page_its_link_and_its_own_writes() {
 }
 
 #[test]
-fn a_row_another_account_writes_offers_its_page_and_its_link_only() {
+fn a_row_another_account_writes_offers_its_page_its_link_and_what_is_made_of_it() {
     let net = seeded();
     let mut cx = linked(&net);
     cx.simulate_click("files/place/everything");
@@ -1857,7 +1912,7 @@ fn a_row_another_account_writes_offers_its_page_and_its_link_only() {
     cx.simulate_click("files/entry/ada");
     cx.run_until_parked();
     right_press(&mut cx, "files/entry/diary.txt");
-    assert_eq!(items(&cx), ["open", "copy-link"]);
+    assert_eq!(items(&cx), ["open", "copy-link", "make-link", "make-copy"]);
 }
 
 #[test]
@@ -1907,7 +1962,8 @@ fn before_the_session_names_a_chain_no_link_is_offered() {
     let mut cx = desktop(&net);
     open_home(&mut cx);
     right_press(&mut cx, "files/entry/notes.txt");
-    assert_eq!(items(&cx), ["open", "rename", "remove"]);
+    let offered = ["open", "make-link", "make-copy", "rename", "remove"];
+    assert_eq!(items(&cx), offered);
 }
 
 #[test]
@@ -1967,7 +2023,8 @@ fn split_the_row_of_the_file_open_beside_offers_its_edit() {
     cx.simulate_click("files/entry/notes.txt");
     cx.run_until_parked();
     right_press(&mut cx, "files/entry/notes.txt");
-    assert_eq!(items(&cx), ["open", "edit", "rename", "remove"]);
+    let offered = ["open", "edit", "make-link", "make-copy", "rename", "remove"];
+    assert_eq!(items(&cx), offered);
     cx.simulate_click("files/menu/edit");
     cx.run_until_parked();
     assert!(
@@ -2389,8 +2446,7 @@ fn shift_f10_or_the_menu_key_opens_the_menu_of_the_row_the_arrows_are_at_under_i
     cx.simulate_key_down(MENU, "escape");
     cx.simulate_key_down(ENTRIES, "menu");
     opened_under_the_row(&mut cx);
-    cx.simulate_key_down(MENU, "down");
-    cx.simulate_key_down(MENU, "down");
+    (0..4).for_each(|_| cx.simulate_key_down(MENU, "down"));
     cx.simulate_key_down(MENU, "enter");
     cx.run_until_parked();
     assert!(
@@ -2413,7 +2469,7 @@ fn assistive_tech_opens_a_rows_menu_under_it() {
         None,
     );
     opened_under_the_row(&mut cx);
-    assert_eq!(items(&cx), ["open", "copy-link", "rename", "remove"]);
+    assert_eq!(items(&cx)[..3], ["open", "copy-link", "make-link"]);
 }
 
 #[test]

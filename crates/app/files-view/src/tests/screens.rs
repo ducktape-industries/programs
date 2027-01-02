@@ -21,7 +21,13 @@ const fn screen(
     }
 }
 
-const SCREENS: [Screen; 18] = [
+const SCREENS: [Screen; 24] = [
+    screen("desktop-links", "links", false, 1168, 864),
+    screen("desktop-link-menu", "link-menu", false, 1168, 864),
+    screen("desktop-make-link", "make-link", false, 1168, 864),
+    screen("phone-links", "phone-links", true, 390, 844),
+    screen("phone-link-menu", "phone-link-menu", true, 390, 844),
+    screen("phone-make-link", "phone-make-link", true, 390, 844),
     screen("desktop-open", "open", false, 1100, 760),
     screen("desktop-folder", "folder", false, 1100, 760),
     screen("desktop-file", "file", false, 1280, 800),
@@ -85,7 +91,39 @@ fn finding(state: &str) -> Option<TestAppContext> {
     })
 }
 
+fn link_screen(state: &str) -> Option<TestAppContext> {
+    let touch = state.starts_with("phone-");
+    let step = state.strip_prefix("phone-").unwrap_or(state);
+    if !matches!(step, "links" | "link-menu" | "make-link") {
+        return None;
+    }
+    let net = with_guide();
+    let changes = vec![
+        links::link("/home/dev/docs link", "/home/dev/docs"),
+        links::link("/home/dev/notes link.txt", "/home/dev/notes.txt"),
+        links::link("/home/dev/old plan.md", "/home/dev/archive/plan.md"),
+    ];
+    commit(&net, net.me(), "Link the plan and notes", changes);
+    let cx = opened_as(&net, on_a_chain(&net), touch);
+    let mut cx = pressed(cx, &["files/place/home"]);
+    if step == "links" {
+        return Some(cx);
+    }
+    if touch {
+        links::hold(&mut cx, "notes.txt");
+    } else {
+        desktop::right_press(&mut cx, "files/entry/notes.txt");
+    }
+    if step == "make-link" {
+        cx = pressed(cx, &["files/menu/make-link"]);
+    }
+    Some(cx)
+}
+
 fn open(state: &str) -> TestAppContext {
+    if let Some(cx) = link_screen(state) {
+        return cx;
+    }
     if let Some(cx) = finding(state) {
         return cx;
     }

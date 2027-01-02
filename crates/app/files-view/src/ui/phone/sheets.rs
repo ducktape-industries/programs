@@ -1,10 +1,11 @@
-//! The sheets over a phone's screen: the page's writes as a list, and one write's form with its
-//! fields, Cancel and a button that says what the write does.
+//! The sheets over a phone's screen: the page's writes as a list, what a held row offers, and one
+//! write's form with its fields, Cancel and a button that says what the write does.
 use view::Div;
 use view::design::space;
 
 use super::*;
-use crate::state::file_glyph;
+use crate::menu::{Item, Menu};
+use crate::state::{file_glyph, name_of};
 use crate::upload;
 use crate::write::{Form, ListChoice, NAME_FIELD, Write};
 
@@ -40,32 +41,52 @@ pub(super) fn actions(view: &Files, cx: Cx, k: &Kit) -> Option<AnyElement> {
             .icon(glyph)
             .when(danger, design::SheetRow::danger)
     });
+    let listed = listed().children(save).children(outside).children(rows);
     Some(
         design::sheet("files/actions-sheet", say!(actions), &k.ladder, &k.theme)
             .detents(DETENTS)
             .on_dismiss(dismiss)
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .pb(space::BLOCK)
-                    .children(save)
-                    .children(outside)
-                    .children(rows),
-            )
+            .child(listed)
             .into_any_element(),
     )
+}
+
+pub(super) fn menu(view: &Files, menu: &Menu, cx: Cx, k: &Kit) -> AnyElement {
+    let dismiss = cx.listener(|view: &mut Files, _: &(), _, cx| view.close_sheet(cx));
+    let rows = view.items(&menu.on).into_iter().map(|item| {
+        let id = format!("files/menu/{}", item.slug());
+        let (label, glyph) = (item.label(), item.glyph());
+        let danger = matches!(item, Item::Write(Write::Remove { .. }));
+        let run = cx.listener(move |view: &mut Files, _: &ClickEvent, window, cx| {
+            view.run(item.clone(), window, cx)
+        });
+        design::sheet_row(id, label, &k.ladder, &k.theme, run)
+            .icon(glyph)
+            .when(danger, design::SheetRow::danger)
+    });
+    let on = name_of(menu.on.path()).to_owned();
+    let title = design::sheet_title("files/menu/head", on.clone(), &k.ladder, &k.theme);
+    design::sheet("files/menu-sheet", on, &k.ladder, &k.theme)
+        .detents(DETENTS)
+        .on_dismiss(dismiss)
+        .child(title)
+        .child(listed().children(rows))
+        .into_any_element()
+}
+
+fn listed() -> Div {
+    div().flex().flex_col().pb(space::BLOCK)
 }
 
 pub(super) fn form(form: &Form, cx: Cx, k: &Kit) -> AnyElement {
     let title = words::form_title(&form.write);
     let dismiss = cx.listener(|view: &mut Files, _: &(), _, cx| view.close_sheet(cx));
     let removes = match &form.write {
-        Write::Remove { path, folder } => Some(
+        Write::Remove { path, thing } => Some(
             div()
                 .text_type(k.ladder.secondary)
                 .text_color(k.theme.muted)
-                .child(words::removes(path, *folder)),
+                .child(words::removes(path, *thing)),
         ),
         _ => None,
     };

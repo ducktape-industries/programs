@@ -8,6 +8,7 @@ mod carded;
 mod desktop;
 mod finding;
 mod groups;
+mod links;
 mod model;
 mod newer;
 mod outside;

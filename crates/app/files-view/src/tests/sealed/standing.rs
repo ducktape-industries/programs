@@ -137,3 +137,84 @@ fn readers_changed_as_the_save_was_sent_keep_what_was_typed() {
     press(&mut cx, "files/entry/plan.txt");
     assert!(cx.has_text("typed"), "{:?}", cx.texts());
 }
+
+#[test]
+fn nothing_goes_into_a_sealed_folder_by_a_path_typed_outside_it_and_no_name_below_it_is_asked() {
+    for write in ["make-link", "make-copy", "rename"] {
+        let (net, _) = planned();
+        let stood = head(&net);
+        let mut cx = desktop(&net);
+        press(&mut cx, "files/place/home");
+        press(&mut cx, "files/entry/notes.txt");
+        press(&mut cx, &format!("files/begin/{write}"));
+        cx.simulate_input("files/write/name", &format!("{FOLDER}/my salary.txt"));
+        press(&mut cx, "files/write/submit");
+        let said = crate::words::takes_nothing(FOLDER);
+        assert!(cx.has_text(&said), "{write}: {:?}", cx.texts());
+        assert_eq!(head(&net), stood, "{write}");
+        let asked = cx.host().requests::<view::methods::Query<files::Files>>();
+        let asked = format!("{asked:?}");
+        assert!(!asked.contains("salary"), "{write}: {asked}");
+    }
+}
+
+#[test]
+fn neither_a_sealed_folder_nor_what_it_holds_is_linked_or_copied() {
+    let (net, mut cx) = planned();
+    let offers = |cx: &TestAppContext| {
+        ["files/begin/make-link", "files/begin/make-copy"].map(|id| cx.find(id).is_some())
+    };
+    assert_eq!(offers(&cx), [false; 2], "the folder itself");
+    press(&mut cx, "files/entry/plan.txt");
+    assert!(cx.find("files/begin/rename").is_some(), "{:?}", cx.texts());
+    assert_eq!(offers(&cx), [false; 2], "a file in it");
+    let mut cx = desktop(&net);
+    press(&mut cx, "files/place/shared");
+    crate::tests::desktop::right_press(&mut cx, "files/entry/finance");
+    assert_eq!(crate::tests::desktop::items(&cx), ["open"]);
+}
+
+#[test]
+fn a_link_to_a_folder_since_sealed_to_somebody_else_can_be_renamed_then_deleted() {
+    let net = seeded();
+    let ada = net.person("ada");
+    let _theirs = phone(&net, ada);
+    guarded(&net, ada, FOLDER);
+    let path = "/home/dev/accounts";
+    let link = crate::tests::links::link(path, FOLDER);
+    commit(&net, net.me(), "Link", vec![link]);
+    let read = policy(&net, ada, "Only Ada", ownership::Writers::Owner);
+    let seal = Op::SealFolder {
+        path: FOLDER.into(),
+        read,
+        recover: read,
+        audit: read,
+        layout: files::Layout::Company,
+    };
+    net.submit(ada, files::PROGRAM, &seal).unwrap();
+    let ask = Query::Entries {
+        paths: vec![path.into()],
+    };
+    let Ok(Reply::Entries(reached)) = net.query(files::PROGRAM, &ask) else {
+        panic!("files answers Entries")
+    };
+    assert_eq!(reached, [None]);
+    let mut cx = desktop(&net);
+    press(&mut cx, "files/place/home");
+    crate::tests::desktop::right_press(&mut cx, "files/entry/accounts");
+    press(&mut cx, "files/menu/rename");
+    cx.simulate_input("files/write/name", "/home/dev/old");
+    press(&mut cx, "files/write/submit");
+    let renamed = listed(&net, "/home/dev");
+    assert!(renamed.iter().any(|row| row.path == "/home/dev/old"));
+    crate::tests::desktop::right_press(&mut cx, "files/entry/old");
+    press(&mut cx, "files/menu/remove");
+    press(&mut cx, "files/write/submit");
+    let rows = listed(&net, "/home/dev");
+    assert!(
+        !rows
+            .iter()
+            .any(|row| matches!(row.node, files::Node::Symlink { .. })),
+        "{rows:?}"
+    );
+}

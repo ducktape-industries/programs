@@ -17,6 +17,7 @@ use crate::{Files, words};
 
 const ROW: &str = "files-policy";
 const GUARD: &str = "files/guard";
+const UNGUARD: &str = "files/unguard";
 
 pub(crate) fn guard_item(path: &str) -> Item {
     Item {
@@ -174,20 +175,45 @@ impl Files {
         self.reader.owns(guard) && !own && !sealed_below
     }
 
+    /// A home and the other roots lie in no folder whose writers could decide again, and a sealed
+    /// folder's guard stays while it is sealed.
+    fn unguardable(&self, path: &str) -> bool {
+        let keeps_its_own = self.guarded_at(path).as_deref() == Some(path);
+        let stays = self.is_root(path) || self.seal_of(path).is_some();
+        keeps_its_own && !stays && self.policy_of(path).owns(&guard_item(path))
+    }
+
     fn guard(&mut self, path: &str, cx: &mut Context<Self>) {
-        let takes_it = self.guardable(path) && self.out.on(path).is_none();
-        if !takes_it {
+        if self.guardable(path) {
+            let path = path.to_owned();
+            let guard = files_contract::Op::Guard { path: path.clone() };
+            self.presses(guard, Sent::Guard, path, cx);
+        }
+    }
+
+    fn unguard(&mut self, path: &str, cx: &mut Context<Self>) {
+        if self.unguardable(path) {
+            let path = path.to_owned();
+            let unguard = files_contract::Op::Unguard { path: path.clone() };
+            self.presses(unguard, Sent::Unguard, path, cx);
+        }
+    }
+
+    fn presses(
+        &mut self,
+        op: files_contract::Op,
+        sent: Sent,
+        asked: String,
+        cx: &mut Context<Self>,
+    ) {
+        if self.out.on(&asked).is_some() {
             return;
         }
-        self.out.sends(path, Sent::Guard);
+        self.out.sends(&asked, sent);
         cx.notify();
         let (host, whose) = (cx.host(), self.whose.clone());
-        let asked = path.to_owned();
-        let guard = files_contract::Op::Guard {
-            path: path.to_owned(),
-        };
         let work = async move {
-            let answer = host.ask::<Submit<files_contract::Contract>>(guard).await;
+            let answer = host.ask::<Submit<files_contract::Contract>>(op).await;
             host.ended(files_contract::PROGRAM, answer).await
         };
         cx.hear(work, move |view, ended, cx| {
@@ -236,29 +262,38 @@ pub(crate) fn row(
         Some(_) => view.policy_of(path).row(ROW, ladder, theme)?,
         None => open_row(ladder, theme),
     };
+    let sent = view.out.on(path);
+    let held = path.to_owned();
     let guarding = view.guardable(path).then(|| {
-        let sent = view.out.on(path);
         let guards = sent == Some(&Sent::Guard);
-        let named = words::guard_aloud(path);
-        let path = path.to_owned();
         let press =
-            cx.listener(move |view: &mut Files, _: &ClickEvent, _, cx| view.guard(&path, cx));
-        let guard = design::button(
-            GUARD.to_owned(),
-            say!(limit_who_can_edit),
-            ladder,
-            theme,
-            press,
-        )
-        .named(named)
-        .enabled(guards || sent.is_none())
-        .busy(guards);
-        div()
-            .px(design::space::BLOCK)
-            .py(design::space::SM)
-            .flex()
-            .when(ladder.touch, Styled::flex_col)
-            .child(guard)
+            cx.listener(move |view: &mut Files, _: &ClickEvent, _, cx| view.guard(&held, cx));
+        let label = say!(limit_who_can_edit);
+        let guard = design::button(GUARD.to_owned(), label, ladder, theme, press)
+            .named(words::guard_aloud(path))
+            .enabled(guards || sent.is_none())
+            .busy(guards);
+        under_the_row(ladder).child(guard)
+    });
+    let held = path.to_owned();
+    let unguarding = view.unguardable(path).then(|| {
+        let unguards = sent == Some(&Sent::Unguard);
+        let press =
+            cx.listener(move |view: &mut Files, _: &ClickEvent, _, cx| view.unguard(&held, cx));
+        let label = say!(remove_this_limit);
+        let unguard = design::button(UNGUARD.to_owned(), label, ladder, theme, press)
+            .named(words::unguard_aloud(path))
+            .enabled(unguards || sent.is_none())
+            .busy(unguards);
+        let then = div()
+            .text_type(ladder.secondary)
+            .text_color(theme.muted)
+            .child(say!(then_whoever_can_edit_its));
+        under_the_row(ladder)
+            .gap(design::space::SM)
+            .when(!ladder.touch, Styled::items_center)
+            .child(unguard)
+            .child(then)
     });
     Some(
         div()
@@ -266,8 +301,17 @@ pub(crate) fn row(
             .flex_col()
             .child(row)
             .children(guarding)
+            .children(unguarding)
             .into_any_element(),
     )
+}
+
+fn under_the_row(ladder: &Ladder) -> Div {
+    div()
+        .px(design::space::BLOCK)
+        .py(design::space::SM)
+        .flex()
+        .when(ladder.touch, Styled::flex_col)
 }
 
 fn open_row(ladder: &Ladder, theme: &Theme) -> Stateful<Div> {

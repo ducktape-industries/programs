@@ -2,9 +2,9 @@
 //! entries. A right press opens a menu (`menu.rs`), files dropped on it its
 //! upload (`upload.rs`). Split, it stays as it is beside the file opened from
 //! it, whose row is marked.
-use files_contract::EntryRow;
+use files_contract::{EntryRow, NodeRow};
 use view::methods::Picked;
-use view::{Div, Stateful};
+use view::{Div, HighlightStyle, Stateful};
 
 use super::*;
 use crate::menu::{On, entry_key};
@@ -185,9 +185,24 @@ fn entry_row(
             words::shown_size(&entry.node, seen),
         )
         .into_any_element(),
-        false => words::shown_caption(&entry.node, seen).into_any_element(),
+        false => words::shown_aside(entry, seen).into_any_element(),
     };
     let caption = words::shown_caption(&entry.node, seen);
     let said = design::heard([name.clone(), caption]);
-    pointed_row(row_look(id, entry_glyph(entry), name, aside, k), k).aria_label(said)
+    let named = match &entry.node {
+        NodeRow::Symlink { target } => leads_to(name, target, k).into_any_element(),
+        _ => name.into_any_element(),
+    };
+    pointed_row(row_look(id, entry_glyph(entry, seen), named, aside, k), k).aria_label(said)
+}
+
+fn leads_to(name: String, target: &str, k: &Kit) -> StyledText {
+    let after_the_name = name.len();
+    let said = format!("{name} → {target}");
+    let muted = HighlightStyle {
+        color: Some(k.theme.muted),
+        ..HighlightStyle::default()
+    };
+    let target = (after_the_name..said.len(), muted);
+    StyledText::new(said).with_highlights([target])
 }

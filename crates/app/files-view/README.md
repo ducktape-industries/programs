@@ -20,7 +20,7 @@ folders this device is a member of. See the [files contract](../files/README.md)
   folder for its devices. The folder an app keeps the account's settings in, and another account's
   folder, never open here: their page says what they are (`Stands::Settings`, `Stands::Anothers`).
   In its parent's list each is said to be sealed (`Folder::seen`, from `SealedTo`), never counted, and
-  offers no rename or delete, which files refuses for a sealed folder.
+  offers no rename or delete, which files refuses for a sealed folder, and no link.
 - **The seal says who can read, not the edit row.** Each pane uses its own answer, `Folder` or
   `Opened`, including below a seal. Only an open personal folder or a file actually opened under its
   seal can say only you: `Protection::Account` is personal too but never opens here. A shut folder
@@ -75,7 +75,8 @@ is the path alone for a file opened from a list and empty for the others of thes
 ## A write is based on what the person saw, or writes over nothing
 
 The read that fills a page asks `LastChange` of what it shows before it reads the rows or the bytes,
-below a seal by the stored name, and keeps the answer as the page's `base` (`queries::base`). A form
+below a seal by the stored name, and keeps the answer as the page's `base` (`queries::base`); of a
+file it keeps the whole commit, since its page says who changed it last. A form
 takes its text and its base from the same page, so files refuses the write as stale when anyone has
 since changed what it touches, a removal included. A base asked for later, as a form opens or is
 sent, names a commit the reader never saw, and the write would go over it.
@@ -94,11 +95,37 @@ text and did not land comes back once no other sheet is open.
 A form that makes or moves something names no text the reader saw, so it goes by what stands at the
 press: the newest snapshot, then whether the folder is there, what is moved is there, and the name is
 free. A folder is there where files list it, so a home nothing was written to yet counts. It writes
-over nothing and makes no folder again that somebody removed; what moves between that look and the
+over nothing, and one that asks for a name alone makes no folder again that somebody removed; the
+folders a typed path names are made with it in the open. What moves between that look and the
 commit is refused as stale and looked at again. Below a seal the same is asked by the clear names,
 which only this device reads: a sealed name is its own path, and files cannot tell a new file from
 the next version of one. A save below a seal whose readers changed brings them up to date first, so
 nothing typed waits for a press elsewhere.
+
+## A link and a copy are made where the reader may write
+
+Make a link and Make a copy are offered on whatever the reader can see in the open, whoever may write it
+(`Files::made_of`): what another keeps to themselves is just what a link is for. So where they go is not taken
+from what they are made of. The form names a full path, beside the original where the reader may write there and
+in their home otherwise (`Files::suggested_path`), and the person types another if they want one. A copy names the
+chunks files hold already, read at each press, so it is the file as it stands then and nothing goes up again. It
+takes none of the original's meta, which may let a program take that file out again (`source.taken-out-by`).
+
+Neither is offered below a seal. files takes no link there, and a path typed on a page in the open tells files
+each name on its way. So a typed path, a rename's too, asks `Protection` first how far it lies in the open, and
+one that would go into a sealed folder is answered here, before any name below the seal is sent
+(`Names::leads_below_a_seal`).
+
+A link opens what it leads to, at that path, so its own row is where it is renamed or deleted: a right press or
+the Menu key under a pointer, and a finger held on the row on a phone. One that leads nowhere opens itself and
+says what it pointed to. A row knows which it is from `queries::marks_of`, which asks what the links of a page
+lead to in one question beside which of its folders are sealed.
+
+A write acts on a name, not what the name leads to. `Names::at` reads the entry itself, even for a link
+that leads in a circle or into a folder the reader cannot see. In the open `Find` seeks to the name and
+lists it before any longer name. The same read checks what would be replaced by a picked file past the
+last row shown or after a stale write. To check that a new link leads somewhere, the form asks
+`Entries` instead: that read follows the links.
 
 ## A drop is an upload begun from the folder
 
@@ -217,7 +244,7 @@ between that folder and everywhere. A page of a sealed folder has no such field
 ## A press is over once its page was read with it
 
 An op that landed has not moved the page yet: the read that shows what it did is still to come. So a
-press on a page (Limit who can edit, or an act of a sealed folder's card) is out until a read that
+press on a page (Limit who can edit, Remove this limit, or an act of a sealed folder's card) is out until a read that
 began after it landed has answered (`Out`), and until then its button alone is busy and the page's
 other acts are off. That read asks the program itself (`ask_anew`): the answers a page has standing are
 as they were until the node says that they moved, which it may say after it says that the op landed. A

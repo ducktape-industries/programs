@@ -1,7 +1,8 @@
 //! The menu a right press opens at the pointer, as the Menu key, Shift+F10
 //! or assistive tech's "show menu" opens it at a focused row: on a
 //! folder's or a file's row, Open, Copy link and the row's own writes; on
-//! the room a folder's list leaves empty, what is made in the folder. What
+//! the room a folder's list leaves empty, what is made in the folder. Under
+//! a finger a held row opens the same as a sheet (`ui/phone/folder.rs`). What
 //! a menu holds is [`Files::items`], read again as it is drawn; it opens
 //! with [`Files::open_menu`], and an item runs with [`Files::run`]. Where
 //! the menu's Copy link leads, and how a link opened into Files is read
@@ -26,6 +27,14 @@ pub(crate) enum On {
     Entry(String),
     Folder(String),
     Place { path: String, back: String },
+}
+
+impl On {
+    pub(crate) fn path(&self) -> &str {
+        match self {
+            On::Entry(path) | On::Folder(path) | On::Place { path, .. } => path,
+        }
+    }
 }
 
 pub(crate) struct Menu {

@@ -25,10 +25,10 @@ pub(super) fn sheet(view: &Files, cx: Cx, k: &Kit) -> Option<AnyElement> {
     let refusal = form.refused.clone().map(design::Said::alert);
     let told = (form.refusal_told).tells("files/write/refused-told", refusal, cx);
     let removes = match &form.write {
-        Write::Remove { path, folder } => Some(
+        Write::Remove { path, thing } => Some(
             div()
                 .text_color(k.theme.muted)
-                .child(words::removes(path, *folder)),
+                .child(words::removes(path, *thing)),
         ),
         _ => None,
     };

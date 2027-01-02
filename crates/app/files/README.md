@@ -192,8 +192,9 @@ nothing brings it back. So look at who made it and at what links to it first, an
 What a run or an errand left behind goes when nothing links to it any more.
 
 `move` keeps the owner and the guard. Links to the old path stop opening, unless a symlink stays there:
-`{"symlink": {"path": "/shared/spring", "target": "/shared/launch"}}`. A folder with guards beneath it moves
-in a commit of its own, and what goes into it comes in the next.
+`{"symlink": {"path": "/shared/spring", "target": "/shared/launch"}}`. People make one in Files with Make a
+link, in the menu of a file's or a folder's row. A folder with guards beneath it moves in a commit of its own,
+and what goes into it comes in the next.
 
 When disks fill up, the contents of files can lie somewhere else than on every validator (blobs, "## Keep
 large contents off the validators' disks"). `set_file_limit` caps what one new file may hold.
@@ -612,10 +613,12 @@ op it asks sent as the reader once they approve it (the ops settled kept on this
 Preview and Code to show what it is written as, a page's code whole however long it is; a page inside a zip,
 of which files knows the zip alone, by its link, for the host to open), the history, who writes a path (the
 policy of its nearest guard, `Guarded`), and the writes the reader may make there (a new folder or a new text
-file, an edit, a rename or move, a removal), each one commit with a message, and where none is given the
-message says what the change does (`Change::says`, which the files_* tools use too, so History reads as
-words whoever wrote); a new folder or file may be narrowed to the writers its maker names: files-view sends
-its guard with the commit in one bulk, so the path is never there without it.
+file, an edit, a link to a file or a folder, a copy of a file, a rename or move, a removal), each one commit
+with a message, and where none is given the message says what the change does (`Change::says`, which the
+files_* tools use too, so History reads as words whoever wrote). A link reads as one in every list, and as
+broken where it reaches nothing. A file's page says who changed it last and when (`LastChange`). A new folder
+or file may be narrowed to the writers its maker names: files-view sends its guard with the commit in one
+bulk, so the path is never there without it.
 
 A pane is titled by the name of what it shows (`words::called`), as the program calls it to whoever keeps a
 list (`LinkThings`, "In a list"), so a place, a folder or a file is called the same in its strip and in the

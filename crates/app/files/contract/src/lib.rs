@@ -287,7 +287,7 @@ impl Change {
             Change::Put { path, .. } => format!("Write {}", name(path)),
             Change::Move { from, to } => format!("Move {from} to {to}"),
             Change::Remove { path } => format!("Delete {}", name(path)),
-            Change::Symlink { path, .. } => format!("Link {}", name(path)),
+            Change::Symlink { path, target } => format!("Link {path} to {target}"),
             Change::SetOwnership { path, .. } => format!("Set who can edit {}", name(path)),
         }
     }

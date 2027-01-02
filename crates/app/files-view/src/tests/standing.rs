@@ -219,6 +219,24 @@ fn a_picked_file_whose_name_a_folder_took_stays_out_and_the_rest_go_as_they_are(
 }
 
 #[test]
+fn a_link_taking_a_picked_name_stays_a_link_on_the_next_press() {
+    let net = seeded();
+    net.device(&[("a.txt", b"first"), ("b.txt", b"second")]);
+    let mut cx = begun(&net, &[], "upload");
+    let path = "/home/dev/a.txt";
+    theirs(&net, links::link(path, NOTES_AT));
+    submit(&mut cx);
+    assert!(
+        shows(&cx, say!(link_of_this_name_is_here)),
+        "{:?}",
+        cx.texts()
+    );
+    submit(&mut cx);
+    assert_eq!(held(&net, "/home/dev/b.txt"), b"second");
+    assert_eq!(held(&net, path), NOTES.as_bytes());
+}
+
+#[test]
 fn an_upload_never_makes_its_folder_again() {
     let net = seeded();
     net.device(&[("new.txt", b"mine")]);

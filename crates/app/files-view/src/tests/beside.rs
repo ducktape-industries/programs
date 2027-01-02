@@ -11,7 +11,7 @@ use view::{StyleRefinement, Styled};
 use super::desktop::held;
 use super::*;
 use crate::words;
-use crate::write::Write;
+use crate::write::{Thing, Write};
 
 const WIDE: f32 = 1440.;
 const ROWS: &str = "files-entries";
@@ -63,7 +63,7 @@ fn rename(path: &str) -> String {
 fn removal(path: &str) -> String {
     words::called_aloud(&Write::Remove {
         path: path.into(),
-        folder: false,
+        thing: Thing::File { exec: false },
     })
 }
 

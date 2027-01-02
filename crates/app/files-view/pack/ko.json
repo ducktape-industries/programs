@@ -39,6 +39,14 @@
     "Both folders open now, each with its own files. Nothing moves between them by itself.",
     "이제 두 폴더를 모두 열 수 있습니다. 각 폴더의 파일은 자동으로 이동하지 않습니다."
   ],
+  "broken_link": [
+    "Broken link",
+    "끊어진 링크"
+  ],
+  "broken_link_to_target": [
+    "Broken link to {target}",
+    "끊어진 링크: {target}"
+  ],
   "by": [
     "By",
     "작성자"
@@ -51,9 +59,17 @@
     "the chain",
     "체인"
   ],
+  "changed_by_who_when": [
+    "Changed by {who}, {when}",
+    "{when} {who, particle, 이/가} 수정"
+  ],
   "changed_in_text": [
     "changed",
     "바꿈"
+  ],
+  "changed_when": [
+    "Changed {when}",
+    "{when} 수정"
   ],
   "changes": [
     "Changes",
@@ -87,6 +103,10 @@
     "Copy path of {path}",
     "{path} 경로 복사"
   ],
+  "copy_path_to_to": [
+    "Copy {path} to {to}",
+    "{path, particle, 을/를} {to}에 복사"
+  ],
   "create": [
     "Create",
     "만들기"
@@ -102,6 +122,10 @@
   "delete": [
     "Delete",
     "지우기"
+  ],
+  "delete_link_path": [
+    "Delete the link {path}? What it points to stays.",
+    "링크 {path, particle, 을/를} 지울까요? 링크가 가리키는 항목은 그대로 남습니다."
   ],
   "delete_path": [
     "Delete {path}?",
@@ -231,6 +255,10 @@
     "A folder of this name is here",
     "같은 이름의 폴더가 있습니다"
   ],
+  "folder_takes_nothing_from_outside": [
+    "{folder} is sealed, so nothing can be put in it from outside. Open it and make what you need there.",
+    "{folder, particle, 은/는} 봉인된 폴더라서 밖에서는 넣을 수 없습니다. 폴더를 열고 그 안에서 만드세요."
+  ],
   "for_good_from_now_on": [
     "For good: from now on its names and files are encrypted on its readers' devices, and only they open them. It cannot be unsealed.",
     "봉인하면 이름과 파일은 읽기 권한이 있는 사람의 기기에서 암호화되며 해당 기기에서만 열 수 있습니다. 봉인은 해제할 수 없습니다."
@@ -295,6 +323,10 @@
     "Kind",
     "종류"
   ],
+  "last_change": [
+    "Last change",
+    "마지막 수정"
+  ],
   "latest_snapshots": [
     "Latest snapshots",
     "최근 스냅샷"
@@ -319,6 +351,10 @@
     "A link of this name is here",
     "같은 이름의 링크가 있습니다"
   ],
+  "link_to_target": [
+    "Link to {target}",
+    "링크: {target}"
+  ],
   "list_says_what_each_file": [
     "The list says what each file does now: press Upload again to send them.",
     "목록에서 파일별 상태를 확인하세요. 전송하려면 ‘업로드’를 다시 누르세요."
@@ -327,9 +363,25 @@
     "Looking for it",
     "찾는 중"
   ],
+  "make_copy": [
+    "Make a copy",
+    "사본 만들기"
+  ],
+  "make_copy_of_name": [
+    "Make a copy of {name}",
+    "{name} 사본 만들기"
+  ],
   "make_folder_or_text_file": [
     "Make a folder or a text file here, or upload files.",
     "폴더나 텍스트 파일을 만들거나 파일을 업로드하세요."
+  ],
+  "make_link": [
+    "Make a link",
+    "링크 만들기"
+  ],
+  "make_link_to_name": [
+    "Make a link to {name}",
+    "{name} 링크 만들기"
   ],
   "me_and": [
     "Me and…",
@@ -343,6 +395,10 @@
     "Name",
     "이름"
   ],
+  "name_copy": [
+    "{name} copy",
+    "{name} 사본"
+  ],
   "name_has_no_rename_it": [
     "A name has no /: rename it afterwards to move it.",
     "이름에는 /를 넣을 수 없습니다. 옮기려면 만든 뒤 이름을 바꾸세요."
@@ -350,6 +406,10 @@
   "name_it": [
     "Name it.",
     "이름을 입력하세요."
+  ],
+  "name_link": [
+    "{name} link",
+    "{name} 링크"
   ],
   "name_was_started_in_its": [
     "{name} was started in its place",
@@ -430,6 +490,10 @@
   "nothing_is_named_text": [
     "Nothing is named {text}",
     "{text, particle, 이라는/라는} 이름은 없습니다"
+  ],
+  "nothing_is_there": [
+    "Nothing is there. What it led to may have been moved, renamed or deleted.",
+    "그 경로에 아무것도 없습니다. 링크가 가리키던 항목의 위치나 이름이 바뀌었거나 삭제됐을 수 있습니다."
   ],
   "nothing_new_is_written_here": [
     "Nothing new is written here until they are. Any reader's device can add them.",
@@ -594,6 +658,14 @@
   "reading_your_lists": [
     "Reading your lists",
     "내 목록을 불러오는 중"
+  ],
+  "remove_limit_on_name": [
+    "Remove the limit on who can edit {name}",
+    "{name}: 수정할 수 있는 사람 제한 해제"
+  ],
+  "remove_this_limit": [
+    "Remove this limit",
+    "제한 해제"
   ],
   "removed_in_text": [
     "removed",
@@ -779,6 +851,10 @@
     "Their keys are taken out before anything new is written.",
     "새 내용을 저장하기 전에 해당 키를 제거합니다."
   ],
+  "then_whoever_can_edit_its": [
+    "Then whoever can edit its folder can edit it.",
+    "해제하면 폴더를 수정할 수 있는 사람이 이것도 수정할 수 있습니다."
+  ],
   "these_files_stay_here_locked": [
     "These files stay here, locked, in case a device that held their key comes back.",
     "키가 있는 기기가 다시 연결될 수 있어 파일은 잠긴 상태로 보관됩니다."
@@ -866,6 +942,14 @@
   "what_it_is": [
     "The workspace's files: your home, what is shared, and every snapshot.",
     "내 홈 폴더와 공유 파일을 관리하고 모든 스냅샷을 확인합니다."
+  ],
+  "where_copy_goes": [
+    "Where the copy goes",
+    "사본을 둘 경로"
+  ],
+  "where_link_goes": [
+    "Where the link goes",
+    "링크를 둘 경로"
   ],
   "where_to_look": [
     "Where to look",
