@@ -26,7 +26,7 @@ fn identity(
     place: Option<usize>,
     theme: &Theme,
     ladder: &Ladder,
-) -> Stateful<Div> {
+) -> (Stateful<Div>, Option<Div>) {
     let account = registered(told);
     let slug = key(&account);
     let names_login = view.is_mine(told) && told.account.kind == model_contract::Kind::Grant;
@@ -73,12 +73,24 @@ fn identity(
     let identity = div()
         .id(SharedString::from(format!("account-who-{slug}")))
         .flex()
-        .min_w_0();
-    let identity = match ladder.touch {
-        true => identity.flex_col().gap(space::HAIR),
-        false => identity.flex_wrap().items_baseline().gap_x(space::MD),
-    };
-    identity.child(name).child(said).children(on_row)
+        .min_w_0()
+        .child(name);
+    if ladder.touch {
+        let below = div()
+            .flex()
+            .flex_col()
+            .gap(space::HAIR)
+            .child(said)
+            .children(on_row);
+        return (identity, Some(below));
+    }
+    let identity = identity
+        .flex_wrap()
+        .items_baseline()
+        .gap_x(space::MD)
+        .child(said)
+        .children(on_row);
+    (identity, None)
 }
 
 /// How an account stands: whom it answers now, or one word with what goes with it.
@@ -118,6 +130,7 @@ fn standing(
     let notes = notes.map(|note| caption(note, theme, ladder).max_w_full());
     let cell = div()
         .min_w_0()
+        .min_h(ladder.avatar_inline.side)
         .flex()
         .flex_wrap()
         .items_center()
@@ -370,7 +383,13 @@ fn menu(
     let glyph = design::icon("ellipsis", ladder.icon);
     let name = say!(more_actions_told, told = words::title(told));
     let button = design::icon_button(of.opener(), glyph, name, ladder, theme, open);
-    Some(opens(view, &of, button, cx, ladder))
+    let trigger = opens(view, &of, button, cx, ladder).flex_none();
+    if !ladder.touch {
+        return Some(trigger);
+    }
+    let reach = design::hit_reach(ladder.icon, ladder);
+    let trigger = trigger.ml_auto().mr(-reach);
+    Some(trigger.when(!ladder.narrow, |trigger| trigger.my(-space::MD)))
 }
 
 /// `place` is where the account stands among its provider's in the order calls use them, which only that
@@ -408,13 +427,20 @@ fn row(
         true => (None, again),
         false => (again, None),
     };
-    let identity = identity(view, told, is_numbered.then_some(place), theme, ladder);
+    let (identity, below) = identity(view, told, is_numbered.then_some(place), theme, ladder);
     let head = design::wraps(div().flex(), ladder)
         .items_start()
-        .gap_x(space::LG)
+        .when(!ladder.touch, |head| head.gap_x(space::LG))
         .child(design::beside(identity))
-        .children(left)
-        .children(beside);
+        .children(left.map(|left| left.when(ladder.touch, |left| left.ml(space::LG))))
+        .children(beside)
+        .children(menu(view, told, cx, theme, ladder));
+    let head = div()
+        .flex()
+        .flex_col()
+        .gap(space::HAIR)
+        .child(head)
+        .children(below);
     let body = div()
         .flex()
         .flex_col()
@@ -423,7 +449,6 @@ fn row(
         .children(gauge(view, told, cx))
         .child(usage(view, told, cx, theme, ladder))
         .children(under.map(|button| div().pt(space::XS).flex().flex_col().child(button)));
-    let menu = menu(view, told, cx, theme, ladder);
     let row = div()
         .id(SharedString::from(format!("account-{slug}")))
         .role(Role::Group)
@@ -437,7 +462,6 @@ fn row(
     design::wraps(row, ladder)
         .child(div().flex_none().child(design::face(owner, size, theme)))
         .child(design::beside(body))
-        .child(div().flex_none().min_w(ladder.hit).children(menu))
 }
 
 /// How many of one provider's accounts are ready and when the next one is, where the page's own first line

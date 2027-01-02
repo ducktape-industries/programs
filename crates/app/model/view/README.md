@@ -55,9 +55,11 @@ them read as a page still loading. A limited account names the day it returns, o
 ## What a row shows
 
 One row an account, grouped under its provider. The person who added the account, its name and the
-menu lead the row. If they do not fit in large type, the menu wraps below. The number beside the
-name is its position in the order calls use. Under them the bar runs the width of the row, on a
-phone as on a computer. For a pointer the page stops growing at
+menu lead the row. On a phone the menu sits beside the percentage, with its tap target reaching
+into the margin. If they do not fit in large type, the menu wraps below. The number beside the
+name is its position in the order calls use. The bar runs from the name to the right edge of the
+row, whether or not there is a menu. The line below the bar keeps room for a face even while the
+account is idle. For a pointer the page stops growing at
 `ui::WIDEST`. The words are made as `Status` is read and are all the view keeps of an account
 (`words::Told`). Status also counts each call, but the view need not draw again for a new count alone.
 
