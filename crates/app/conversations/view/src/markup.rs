@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use conversations_contract::Principal;
 use conversations_contract::document::{self, Mentions};
 use conversations_contract::message::Attachment;
-use conversations_contract::{Block, Mark, Span};
+use conversations_contract::{Block, Mark, MsgRow, Span};
 use markdown::OnLink;
 use view::accounts::Names;
 use view::file_preview::{Preview, Shows, of_type};
@@ -15,7 +15,7 @@ use view::prelude::*;
 use crate::Conversation;
 use crate::pressed_on::{Holder, held_on_a_link};
 use crate::programs::Programs;
-use crate::quoting::Quoted;
+use crate::quoting::{QUOTED_SOURCE, Quoted};
 use crate::ui::message::Whose;
 use crate::ui::pill::Posted;
 
@@ -150,18 +150,58 @@ fn pieces_of<'a>(
     )
 }
 
-pub(crate) fn embedded_in(
-    chat: &Conversation,
-    blocks: &[Block],
-    author: Option<&Principal>,
-) -> Vec<String> {
-    pieces_of(chat, blocks, author)
-        .into_iter()
-        .filter_map(|(_, piece)| match piece {
-            Piece::Embed(link, _) | Piece::Remark(link) => Some(link),
-            _ => None,
-        })
-        .collect()
+/// Words drawn in a message: its own, those a fold of its holds, or those of another message it
+/// draws whole, a comment under the line that tells of it or a message quoted.
+pub(crate) struct Words<'a> {
+    pub(crate) blocks: &'a [Block],
+    /// The other message they are of.
+    pub(crate) of: Option<&'a MsgRow>,
+    /// The links they draw as cards.
+    pub(crate) cards: Vec<String>,
+}
+
+/// All the words a message draws, its own first. Whatever is read for what a message shows, and
+/// whatever draws it again once that came, goes by these: a message drawn in another has no row here,
+/// so nothing else would ask for its files or for what its links are called.
+pub(crate) fn words_in<'a>(
+    chat: &'a Conversation,
+    blocks: &'a [Block],
+    author: Option<&'a Principal>,
+) -> Vec<Words<'a>> {
+    let mut found = vec![(blocks, author, None::<&MsgRow>)];
+    let mut words = Vec::new();
+    while let Some(&(blocks, author, of)) = found.get(words.len()) {
+        let within = of.map_or("", |_| QUOTED_SOURCE);
+        let mut cards = Vec::new();
+        for (_, piece) in chat.with_their_quotes(within, pieces_of(chat, blocks, author)) {
+            let another = match piece {
+                Piece::Embed(link, _) => {
+                    cards.push(link);
+                    None
+                }
+                Piece::Remark(link) => {
+                    let said = chat.message_at(&link);
+                    cards.push(link);
+                    said
+                }
+                Piece::Quoted(quoted) => quoted.whole(),
+                Piece::Conversation(Block::Details { blocks, .. }) => {
+                    found.push((blocks, author, of));
+                    None
+                }
+                _ => None,
+            };
+            let is_found = |row: &MsgRow| {
+                let mut others = found.iter().filter_map(|(_, _, of)| *of);
+                others.any(|known| known.message_id == row.message_id)
+            };
+            if let Some(row) = another.filter(|row| !is_found(row)) {
+                found.push((&row.blocks, Some(&row.author), Some(row)));
+            }
+        }
+        words.push(Words { blocks, of, cards });
+    }
+    words
 }
 
 pub(crate) fn shows_a_figure(

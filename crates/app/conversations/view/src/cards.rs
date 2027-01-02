@@ -27,10 +27,15 @@ pub(crate) struct Remark<'a> {
 }
 
 impl Conversation {
+    /// The message `link` names, as it reads now, once it was read.
+    pub(crate) fn message_at(&self, link: &str) -> Option<&MsgRow> {
+        self.quotes.row(&self.message_linked(link)?).flatten()
+    }
+
     pub(crate) fn message_card(&self, link: &str) -> Option<MessageCard> {
         let source = self.message_linked(link)?;
         let named = self.place_name(&source.0);
-        let row = self.quotes.row(&source).flatten();
+        let row = self.message_at(link);
         let is_coming = self.room_seal_is_coming()
             || self.reads_place_name(&source.0)
             || self.quotes.is_coming(&source)
@@ -69,7 +74,7 @@ impl Conversation {
 
     pub(crate) fn remark<'a>(&'a self, link: &'a str) -> Option<Remark<'a>> {
         let source = self.message_linked(link)?;
-        let said = self.quotes.row(&source).flatten();
+        let said = self.message_at(link);
         let is_coming = self.reads_place_name(&source.0) || self.quotes.is_coming(&source);
         let place = match (self.place_name(&source.0), said) {
             (Some(named), _) => Some(named),

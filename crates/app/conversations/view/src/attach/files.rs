@@ -252,7 +252,11 @@ impl Files {
             (Some(Unread::Failed), _) => Tile::Failed,
             (Some(Unread::Reading), _) => Tile::Opening,
             (None, None) if is_on_its_way(file) => Tile::NoPicture,
-            (None, None) => Tile::Opening,
+            (None, None) => {
+                let is_read = self.shows.is_none();
+                debug_assert!(is_read, "{} is drawn and nothing reads it", file.path);
+                Tile::Opening
+            }
             (None, Some(_)) => Tile::NoPicture,
         }
     }

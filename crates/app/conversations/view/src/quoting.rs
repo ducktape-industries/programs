@@ -21,6 +21,8 @@ pub(crate) mod kept;
 pub(crate) struct Quotes {
     /// The messages the shown rows quote or draw a card of, as the conversation last settled.
     shown: BTreeSet<(String, u64)>,
+    /// Those of them the rows draw whole, by message id.
+    whole: BTreeSet<String>,
     wanted: Vec<(String, u64)>,
     rows: BTreeMap<(String, u64), Option<MsgRow>>,
     /// The newest read of these was refused: what is not among the rows is not on its way.
@@ -33,6 +35,12 @@ pub(crate) const QUOTED_SOURCE: &str = "-quoted-source";
 impl Quotes {
     pub(crate) fn row(&self, source: &(String, u64)) -> Option<Option<&MsgRow>> {
         self.rows.get(source).map(Option::as_ref)
+    }
+
+    /// The messages the shown rows draw whole in their own words' place, as they read now.
+    pub(crate) fn drawn_whole(&self) -> impl Iterator<Item = &MsgRow> {
+        let rows = self.rows.values().flatten();
+        rows.filter(|row| self.whole.contains(&row.message_id))
     }
 
     pub(crate) fn is_coming(&self, source: &(String, u64)) -> bool {
@@ -92,7 +100,12 @@ pub(crate) struct Quoted<'a> {
     part: Option<Vec<Block>>,
 }
 
-impl Quoted<'_> {
+impl<'a> Quoted<'a> {
+    /// The message, where its card draws all of it.
+    pub(crate) fn whole(&self) -> Option<&'a MsgRow> {
+        self.row.filter(|_| self.part.is_none())
+    }
+
     pub(crate) fn shown(&self) -> Option<(&MsgRow, &[Block])> {
         let row = self.row?;
         Some((row, self.part.as_deref().unwrap_or(&row.blocks)))
@@ -373,6 +386,7 @@ impl Conversation {
 
     pub(crate) fn settle_quotes(&mut self, links: &LinksShown, cx: &mut Context<Self>) {
         self.quotes.shown = links.messages.union(&links.quoted).cloned().collect();
+        self.quotes.whole.clone_from(&links.whole);
         self.settle_quoted(cx);
     }
 

@@ -28,6 +28,7 @@ mod card;
 mod cards;
 mod debug;
 mod deleted;
+mod drawn_whole;
 mod dropped;
 mod emoji;
 mod faces;
@@ -150,6 +151,8 @@ struct Talk {
     rows: Rc<RefCell<Vec<MsgRow>>>,
     access: Rc<RefCell<Option<Access>>>,
     replies: Rc<RefCell<Vec<MsgRow>>>,
+    // what is said at another place of the page, which no row here is of
+    elsewhere: Rc<RefCell<Vec<MsgRow>>>,
     held_unlisted: Rc<RefCell<Vec<MsgRow>>>,
     sealing: Rc<RefCell<Vec<conversations::Resource>>>,
     seal_unread: Rc<std::cell::Cell<bool>>,
@@ -201,6 +204,7 @@ impl Talk {
             rows: Rc::new(RefCell::new(rows())),
             access: Rc::new(RefCell::new(Some(Access::OPEN))),
             replies: Rc::default(),
+            elsewhere: Rc::default(),
             held_unlisted: Rc::default(),
             sealing: Rc::default(),
             seal_unread: Rc::default(),
@@ -307,6 +311,7 @@ impl Talk {
             2 => Some(row(2, 8, "looks right")),
             _ => (self.rows.borrow().iter())
                 .chain(self.replies.borrow().iter())
+                .chain(self.elsewhere.borrow().iter())
                 .find(|row| row.seq == *seq)
                 .cloned(),
         }

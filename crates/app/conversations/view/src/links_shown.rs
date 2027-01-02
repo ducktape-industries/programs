@@ -6,6 +6,7 @@ use conversations_contract::{Block, Mark, MsgRow};
 use ducklink::{ChainId, Link};
 
 use crate::linking::Drawing;
+use crate::markup::Words;
 use crate::seals::Seal;
 use crate::{Conversation, Pane, links, markup, web_pages};
 
@@ -22,6 +23,8 @@ pub(crate) struct LinksShown {
     /// The messages the cards are of, and those that rows quote.
     pub(crate) messages: BTreeSet<(String, u64)>,
     pub(crate) quoted: BTreeSet<(String, u64)>,
+    /// The messages drawn whole in other words' place, by message id.
+    pub(crate) whole: BTreeSet<String>,
     /// The messages that link a page of the web.
     pub(crate) linking_pages: BTreeSet<u64>,
     pub(crate) drawing: Drawing,
@@ -69,6 +72,7 @@ impl Conversation {
     pub(crate) fn links_shown_for(&self, comments: Option<&str>) -> LinksShown {
         let mut found = LinksShown::default();
         let chain = &self.session.chain_id;
+        let here: Option<ChainId> = chain.parse().ok();
         let into_owner = |link: &str| {
             comments.is_some_and(|owner| links::into_program(chain, &self.stored, owner, link))
         };
@@ -81,18 +85,26 @@ impl Conversation {
         };
         let shown = self.on_screen();
         for row in shown.iter().flat_map(|shown| shown.rows()) {
-            let embeds = markup::embedded_in(self, &row.blocks, Some(&row.author));
-            let named_now = embeds.iter().map(|link| self.as_named_now(link));
+            let words = markup::words_in(self, &row.blocks, Some(&row.author));
+            let cards = words.first().map_or(&[][..], |own| &own.cards[..]);
+            let named_now = cards.iter().map(|link| self.as_named_now(link));
             found.drawing.of(row, named_now);
-            if stands_open(row) {
-                self.links_of_a_row(row, embeds, &mut found);
+            if !stands_open(row) {
+                continue;
+            }
+            self.links_under_a_row(row, here.as_ref(), &mut found);
+            for words in words {
+                if !words.of.is_none_or(stands_open) {
+                    continue;
+                }
                 if comments.is_some() {
-                    links::each_link(&row.blocks, chain, |_, link| {
+                    links::each_link(words.blocks, chain, |_, link| {
                         if into_owner(link) {
                             found.into_owner.insert(link.to_owned());
                         }
                     });
                 }
+                self.links_in(words, here.as_ref(), &mut found);
             }
         }
         for message in self.fold(Pane::Timeline).iter() {
@@ -106,11 +118,10 @@ impl Conversation {
                 }
             }
         }
-        let here: Option<ChainId> = chain.parse().ok();
         for row in &self.hosted.rows {
-            self.quotes_in(&row.blocks, &mut found);
-            for link in bare_links_here(&row.blocks, here.as_ref()) {
-                found.labels(link);
+            for words in markup::words_in(self, &row.blocks, None) {
+                let cards = Vec::new();
+                self.links_in(Words { cards, ..words }, here.as_ref(), &mut found);
             }
         }
         let embedded = found.embedded.iter();
@@ -128,20 +139,27 @@ impl Conversation {
         found.quoted.extend(quoted);
     }
 
-    fn links_of_a_row(&self, row: &MsgRow, embeds: Vec<String>, found: &mut LinksShown) {
-        self.quotes_in(&row.blocks, found);
+    fn links_under_a_row(&self, row: &MsgRow, here: Option<&ChainId>, found: &mut LinksShown) {
         if web_pages::links_a_page(row) {
             found.linking_pages.insert(row.seq);
         }
-        let is_read = !markup::embeds_links(Some(&row.author), self.host_draws_embeds);
-        let here: Option<ChainId> = self.session.chain_id.parse().ok();
-        for link in bare_links_here(&row.blocks, here.as_ref()) {
-            found.labels(link);
-            if is_read {
-                found.read.insert(link.clone());
-            }
+        if !markup::embeds_links(Some(&row.author), self.host_draws_embeds) {
+            let read = bare_links_here(&row.blocks, here);
+            found.read.extend(read.cloned());
         }
-        for link in embeds {
+    }
+
+    fn links_in(&self, words: Words<'_>, here: Option<&ChainId>, found: &mut LinksShown) {
+        match words.of {
+            Some(another) => {
+                found.whole.insert(another.message_id.clone());
+            }
+            None => self.quotes_in(words.blocks, found),
+        }
+        for link in bare_links_here(words.blocks, here) {
+            found.labels(link);
+        }
+        for link in words.cards {
             found.embeds(link);
         }
     }

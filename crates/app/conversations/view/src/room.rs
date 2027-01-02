@@ -2342,9 +2342,8 @@ impl Room {
     }
 
     pub(crate) fn seqs_where(&self, picks: fn(&MsgRow) -> bool) -> Vec<u64> {
-        let filtered = self.filter.iter().flat_map(|filter| filter.pages.rows());
         let held = self.held();
-        let picked = (held.rows().chain(filtered)).filter(|row| picks(row));
+        let picked = held.rows().filter(|row| picks(row));
         let seqs: BTreeSet<u64> = picked.map(|row| row.seq).collect();
         seqs.into_iter().collect()
     }

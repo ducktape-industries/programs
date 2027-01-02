@@ -117,20 +117,20 @@ impl Seen {
         let seq = message.seq;
         let holder = crate::pressed_on::holder(pane, message);
         let files = chat.files();
-        let written = crate::markup::embedded_in(chat, &message.blocks, Some(&message.from));
+        let words = crate::markup::words_in(chat, &message.blocks, Some(&message.from));
+        let written: Vec<&String> = words.iter().flat_map(|words| &words.cards).collect();
         let made = crate::ui::story::made(chat, message);
         let linking = chat.linking_under(seq);
-        let quotes = chat.quotes_seen(&message.blocks);
+        let own = words.iter().filter(|words| words.of.is_none());
+        let quotes = own.flat_map(|words| chat.quotes_seen(words.blocks));
+        let quotes: Vec<_> = quotes.collect();
         let remarks: Vec<_> = (written.iter())
             .filter_map(|link| chat.remark(link))
             .map(|remark| (remark.place.map(str::to_owned), remark.said.cloned()))
             .collect();
-        let remarked = remarks.iter().filter_map(|(_, said)| said.as_ref());
-        let others = quotes.iter().flatten().chain(remarked);
-        let drawn = std::iter::once(&message.blocks[..]);
-        let tagged = chat.tagged_in(drawn.chain(others.map(|row| &row.blocks[..])));
+        let tagged = chat.tagged_in(words.iter().map(|words| words.blocks));
         let carded = || {
-            let links = written.iter().chain(made).chain(linking);
+            let links = written.iter().copied().chain(made).chain(linking);
             links.map(String::as_str)
         };
         Self {
@@ -144,12 +144,13 @@ impl Seen {
                 .as_ref()
                 .and_then(|room| room.reactors.get(&seq))
                 .cloned(),
-            files: conversations_contract::every_block(&message.blocks)
-                .filter_map(|block| match block {
-                    Block::Attachment(file) => Some(file),
+            files: (words.iter())
+                .flat_map(|words| words.blocks.iter().map(|block| (words.of.is_none(), block)))
+                .filter_map(|(is_own, block)| match block {
+                    Block::Attachment(file) => Some((file, holder.filter(|_| is_own))),
                     _ => None,
                 })
-                .map(|file| {
+                .map(|(file, holder)| {
                     let key = (file.path.clone(), file.snapshot);
                     let shown = files.shown(file).map(|shown| {
                         let text = shown.text.is_some();
@@ -212,7 +213,8 @@ impl Seen {
                 .map(|link| chat.web_page(message.seq, link).cloned())
                 .collect(),
             embeds: chat.host_draws_embeds,
-            labels: (chat.bare_links(&message.blocks).into_iter())
+            labels: (words.iter())
+                .flat_map(|words| chat.bare_links(words.blocks))
                 .map(|link| Some(chat.link_reads(link)))
                 .chain(carded().map(|link| chat.card_title(link).map(Cow::into_owned)))
                 .collect(),
@@ -1313,7 +1315,7 @@ fn piece_view(
             &chat.layout.ladder,
         ),
         Piece::Remark(link) => {
-            let said = match chat.remark(&link).and_then(|remark| remark.said) {
+            let said = match chat.message_at(&link) {
                 Some(row) => quoted(
                     chat,
                     &format!("{id}{}", crate::quoting::QUOTED_SOURCE),

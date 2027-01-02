@@ -651,7 +651,12 @@ Each part keeps its own state and its own reads, and moves alone (view SDK READM
   Given `at_the_end` it holds two things more: the conversations the embedder names, at work or not, as a
   second standing question, and `Latest`, the last page of frames of the one whose steps are in view, which
   asks on from the last of them.
-- The links the shown rows name (`src/links_shown.rs`) are read off the rows once a settle, and what
+- What a message draws is said in one place, `words_in` (`src/markup.rs`): its own words, those a fold of
+  its holds, and those of each message it draws whole (a comment under the line of its page that tells of
+  it, a message quoted), as deep as they are drawn. The links named and carded, the files read and what
+  draws a row again (`ui::message::Seen`) all go by it, so nothing is drawn that nobody reads: a debug
+  build stops at a file that is (`Files::tile`).
+- The links the shown rows name (`src/links_shown.rs`) are read off those words once a settle, and what
   follows from them, names, quotes and cards, is told by that and walks no row again.
 - `Telling`, the room's own (`src/story.rs`), only where the frame says `story` or `at_the_end`. For a
   `story` it holds the steps that led to

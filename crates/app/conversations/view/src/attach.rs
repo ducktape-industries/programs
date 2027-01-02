@@ -1147,6 +1147,7 @@ impl Conversation {
             .filter(|row| !row.deleted)
             .map(|row| self.blocks_of(row))
             .chain(self.hosted.rows.iter().map(|row| &row.blocks))
+            .chain(self.quotes.drawn_whole().map(|row| &row.blocks))
             .flat_map(|blocks| conversations_contract::every_block(blocks))
             .filter_map(|block| match block {
                 Block::Attachment(file) => Some(file),

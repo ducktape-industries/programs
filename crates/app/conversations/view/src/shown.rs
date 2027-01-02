@@ -1,6 +1,7 @@
 //! The rows a pane holds and those of them it shows, and the rows a room holds in any of its panes,
-//! each borrowed from where they stand: a room's own from the room, a thread's from the thread. A
-//! post on its way stands under the newest row, so a pane short of its newest shows none.
+//! each borrowed from where they stand: a room's own from the room, a thread's from the thread, those
+//! a tag picks from their own pages. A post on its way stands under the newest row, so a pane short of
+//! its newest shows none.
 use std::cell::Ref;
 
 use conversations_contract::MsgRow;
@@ -71,8 +72,15 @@ impl HeldRows<'_> {
         let in_threads_alone = (self.threads.iter())
             .flat_map(|thread| thread.rows())
             .filter(move |row| !self.room.lists(row.seq));
+        let filtered = (self.room.filter.iter()).flat_map(|filter| filter.pages.rows());
+        let in_the_filter_alone = filtered.filter(move |row| {
+            let in_a_thread =
+                |thread: &Ref<'_, Thread>| thread.rows().any(|one| one.seq == row.seq);
+            !self.room.lists(row.seq) && !self.threads.iter().any(in_a_thread)
+        });
         listed
             .chain(in_threads_alone)
+            .chain(in_the_filter_alone)
             .chain(self.room.pending.iter())
     }
 }

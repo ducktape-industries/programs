@@ -121,7 +121,7 @@ fn piece_view(
             crate::ui::embedded::view(chat, id, link, whose.under(), cx, theme, ladder)
         }
         Piece::Remark(link) => {
-            let said = match chat.remark(&link).and_then(|remark| remark.said) {
+            let said = match chat.message_at(&link) {
                 Some(row) => quoted(
                     chat,
                     &format!("{id}{}", crate::quoting::QUOTED_SOURCE),
