@@ -13,8 +13,8 @@ pub use conversations_contract::Op;
 use conversations_contract::view::Stored;
 use conversations_contract::{AccountSeat, Group, MlsRow, Resource, generation_of};
 use devices_sealed::{
-    Groups, KEY, Shared, account_key_label, archive_key, devices_of, devices_place, hex,
-    hold_account_key, opened, opened_form, seal, share_secret, shared_secret,
+    Archives, Groups, KEY, Shared, account_key_label, archive_key, devices_of, devices_place, hex,
+    hold_account_key, seal, share_secret,
 };
 use error::Error;
 use mls_keys::{Ending, Keys, Store};
@@ -353,8 +353,11 @@ impl<C: Client> Program for Sealed<C> {
         let own = conversations_contract::credential(&held.chain, held.account);
         let mine = (read.adds.into_iter()).filter(|add| add.key_package.leaf.identity == own);
         let mut holds = false;
+        let mut archives = Archives::default();
         for add in mine {
-            let left = shared_secret::<Sealed<C>>(host, held, &add.key_package_bytes).await?;
+            let left = archives
+                .shared_secret::<Sealed<C>>(host, held, &add.key_package_bytes)
+                .await?;
             let Shared::Opened(keys) = left else {
                 continue;
             };
@@ -697,6 +700,7 @@ async fn offer_account<C: Client>(
 async fn secret_kept_before_identity<C: Client>(
     host: &C::Host,
     held: &Held<C>,
+    archives: &mut Archives,
     key: &[u8; KEY],
 ) -> Result<Option<Vec<u8>>, Error> {
     let asked = conversations_contract::ask::AccountKey {
@@ -710,22 +714,25 @@ async fn secret_kept_before_identity<C: Client>(
         return Ok(None);
     };
     let label = account_key_label(&row.devices, row.epoch);
-    opened_form::<Sealed<C>>(host, held, (generation, row.epoch), &label, &row.sealed).await
+    archives
+        .opened_form::<Sealed<C>>(host, held, (generation, row.epoch), &label, &row.sealed)
+        .await
 }
 
 async fn hold_seat_key<C: Client>(
     host: &C::Host,
     held: &Held<C>,
+    archives: &mut Archives,
     key: &[u8; KEY],
 ) -> Result<bool, Error> {
     let keys = held.keys(host);
     if keys.holds_key(*key).await? {
         return Ok(true);
     }
-    let secret = match shared_secret::<Sealed<C>>(host, held, key).await? {
+    let secret = match archives.shared_secret::<Sealed<C>>(host, held, key).await? {
         Shared::Opened(secret) => Some(secret),
         Shared::Unkept | Shared::Unopenable => {
-            secret_kept_before_identity::<C>(host, held, key).await?
+            secret_kept_before_identity::<C>(host, held, archives, key).await?
         }
     };
     match secret {
@@ -743,10 +750,13 @@ async fn move_seats<C: Client>(host: &C::Host, held: &Held<C>) -> Result<(), Err
             limit: PAGE,
         };
         let (seats, next) = host.query(asked).await?;
+        let mut archives = Archives::default();
         let mut held_keys = BTreeMap::new();
         for seat in &seats {
             if let Entry::Vacant(slot) = held_keys.entry(seat.mls_signature_key) {
-                slot.insert(hold_seat_key::<C>(host, held, &seat.mls_signature_key).await?);
+                slot.insert(
+                    hold_seat_key::<C>(host, held, &mut archives, &seat.mls_signature_key).await?,
+                );
             }
         }
         let movable = |seat: &&AccountSeat| held_keys[&seat.mls_signature_key];
@@ -801,9 +811,13 @@ async fn share<C: Client>(
 async fn shared_state<C: Client>(
     host: &C::Host,
     held: &Held<C>,
+    archives: &mut Archives,
     emulation: &[u8],
 ) -> Result<Option<Vec<u8>>, Error> {
-    match shared_secret::<Sealed<C>>(host, held, emulation).await? {
+    match archives
+        .shared_secret::<Sealed<C>>(host, held, emulation)
+        .await?
+    {
         Shared::Opened(state) => Ok(Some(state)),
         Shared::Unopenable => Ok(None),
         Shared::Unkept => Ok(held.keys(host).share(emulation.to_vec()).await.ok()),
@@ -824,12 +838,15 @@ async fn retain_uploads<C: Client>(host: &C::Host, held: &Held<C>) -> Result<(),
         from: keys.cursor(cursor.clone()).await?,
         limit: PAGE,
     };
+    let mut archives = Archives::default();
     let mut uploads = Vec::new();
     for (n, upload) in host.query(asked).await? {
         let devices = devices_place(&kept, held.account, upload.generation);
         let label = upload_label(&devices, upload.epoch);
         let at = (upload.generation, upload.epoch);
-        let plain = opened::<Sealed<C>>(host, held, at, &label, &upload.sealed).await?;
+        let plain = archives
+            .opened::<Sealed<C>>(host, held, at, &label, &upload.sealed)
+            .await?;
         uploads.push((n, devices, plain));
     }
     retain::<C>(host, held, &cursor, uploads).await?;
@@ -844,10 +861,13 @@ async fn retain_uploads<C: Client>(host: &C::Host, held: &Held<C>) -> Result<(),
         from: keys.cursor(cursor.clone()).await?,
         limit: PAGE,
     };
+    let mut archives = Archives::default();
     let mut uploads = Vec::new();
     for (n, epoch, sealed) in host.query(asked).await? {
         let label = upload_label(&devices, epoch);
-        let plain = opened::<Sealed<C>>(host, held, (generation, epoch), &label, &sealed).await?;
+        let plain = archives
+            .opened::<Sealed<C>>(host, held, (generation, epoch), &label, &sealed)
+            .await?;
         uploads.push((n, devices.clone(), plain));
     }
     retain::<C>(host, held, &cursor, uploads).await

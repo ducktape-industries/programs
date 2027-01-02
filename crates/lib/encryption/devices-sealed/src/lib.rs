@@ -5,7 +5,8 @@
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 
-use error::Error;
+use error::{Error, code};
+use identity_contract::SharedSecret;
 use mls_keys::{Ending as _, Keys, Store as _};
 use mls_member::form;
 use mls_view::{Device, Group, Leaf, Program, Target, fault, refused};
@@ -569,6 +570,9 @@ async fn descend<P: Groups>(
     from: u64,
     to: u64,
 ) -> Result<Option<[u8; KEY]>, Error> {
+    if from == to {
+        return Ok(Some(top));
+    }
     let links = chain::<P>(host, held, kept, generation, to + 1, from).await?;
     let devices = devices_place(kept, held.account, generation);
     let reached = walk(&devices, top, from, to, &links);
@@ -602,11 +606,9 @@ async fn shared_archive<P: Groups>(
     held: &Held<P>,
     kept: &str,
     generation: u64,
+    secret: &SharedSecret,
 ) -> Result<Option<Archive>, Error> {
-    let place = devices_place(kept, held.account, generation);
-    let Some((name, secret)) = share_row::<P>(host, held, kept, place.as_bytes()).await? else {
-        return Ok(None);
-    };
+    let name = archive_name(kept, held.account, generation)?;
     let from = secret.generation;
     let Some((at, top)) = P::shared(&held.local).reached(from, secret.epoch) else {
         return Ok(None);
@@ -649,59 +651,138 @@ pub async fn key_at<P: Groups>(
     generation: u64,
     epoch: u64,
 ) -> Result<Option<[u8; KEY]>, Error> {
-    let kept = P::named(host, held).await?;
-    let known = P::shared(&held.local);
-    if let Some(own) = held_archive::<P>(host, held, &kept, generation).await? {
-        known.reach(generation, own);
-    }
-    if known.reached(generation, epoch).is_none() {
-        walk_back::<P>(host, held, &kept, generation).await?;
-    }
-    let Some((at, top)) = known.reached(generation, epoch) else {
-        return Ok(None);
-    };
-    descend::<P>(host, held, &kept, generation, top, at, epoch).await
+    Archives::default()
+        .key_at::<P>(host, held, generation, epoch)
+        .await
 }
 
-/// Finds the archive keys from the newest generation down to one, each under a later one's.
-async fn walk_back<P: Groups>(
-    host: &P::Host,
-    held: &Held<P>,
-    kept: &str,
-    generation: u64,
-) -> Result<(), Error> {
-    let Some(now) = device_group(host, kept, held.account).await? else {
-        return Ok(());
-    };
-    let known = P::shared(&held.local);
-    for from in (generation..=now.generation).rev() {
-        let own = held_archive::<P>(host, held, kept, from).await?;
-        let shared = shared_archive::<P>(host, held, kept, from).await?;
-        for found in own.into_iter().chain(shared) {
-            known.reach(from, found);
+/// The search for archive keys during one reading on one device of one account.
+#[derive(Default)]
+pub struct Archives {
+    earlier: Option<Vec<Option<SharedSecret>>>,
+}
+
+impl Archives {
+    pub async fn key_at<P: Groups>(
+        &mut self,
+        host: &P::Host,
+        held: &Held<P>,
+        generation: u64,
+        epoch: u64,
+    ) -> Result<Option<[u8; KEY]>, Error> {
+        let kept = P::named(host, held).await?;
+        let known = P::shared(&held.local);
+        if let Some(own) = held_archive::<P>(host, held, &kept, generation).await? {
+            known.reach(generation, own);
         }
-        let Some(here) = known.reached(from, 0) else {
-            continue;
+        if known.reached(generation, epoch).is_none() {
+            self.walk_back::<P>(host, held, &kept, generation).await?;
+        }
+        let Some((at, top)) = known.reached(generation, epoch) else {
+            return Ok(None);
         };
-        if from > generation
-            && let Some((earlier, archive)) = carry::<P>(host, held, kept, from, here).await?
-        {
-            known.reach(earlier, archive);
-        }
+        descend::<P>(host, held, &kept, generation, top, at, epoch).await
     }
-    Ok(())
+
+    async fn walk_back<P: Groups>(
+        &mut self,
+        host: &P::Host,
+        held: &Held<P>,
+        kept: &str,
+        generation: u64,
+    ) -> Result<(), Error> {
+        let known = P::shared(&held.local);
+        let mut earlier = match self.earlier.take() {
+            Some(earlier) => earlier,
+            None => {
+                let Some(now) = device_group(host, kept, held.account).await? else {
+                    self.earlier = Some(Vec::new());
+                    return Ok(());
+                };
+                if let Some(own) = held_archive::<P>(host, held, kept, now.generation).await? {
+                    known.reach(now.generation, own);
+                }
+                archives_shared::<P>(host, held, kept, now.generation).await?
+            }
+        };
+        for to in (generation..earlier.len() as u64).rev() {
+            let from = to + 1;
+            let carried = match known.reached(from, 0) {
+                Some(here) => carry::<P>(host, held, kept, from, here).await?,
+                None => None,
+            };
+            if let Some((of, archive)) = carried {
+                known.reach(of, archive);
+            }
+            let own = held_archive::<P>(host, held, kept, to).await?;
+            let shared = match earlier.pop().flatten() {
+                Some(secret) => shared_archive::<P>(host, held, kept, to, &secret).await?,
+                None => None,
+            };
+            for found in own.into_iter().chain(shared) {
+                known.reach(to, found);
+            }
+        }
+        self.earlier = Some(earlier);
+        Ok(())
+    }
+
+    pub async fn opened<P: Groups>(
+        &mut self,
+        host: &P::Host,
+        held: &Held<P>,
+        (generation, epoch): (u64, u64),
+        label: &str,
+        sealed: &[u8],
+    ) -> Result<Option<Vec<u8>>, Error> {
+        let key = self.key_at::<P>(host, held, generation, epoch).await?;
+        let plain = key.and_then(|key| open(&key, label, sealed));
+        Ok(plain)
+    }
+
+    pub async fn opened_form<P: Groups>(
+        &mut self,
+        host: &P::Host,
+        held: &Held<P>,
+        at: (u64, u64),
+        label: &str,
+        sealed: &[u8],
+    ) -> Result<Option<Vec<u8>>, Error> {
+        let plain = self.opened::<P>(host, held, at, label, sealed).await?;
+        let read = plain.map(|plain| form::read(&plain).map(<[u8]>::to_vec));
+        read.transpose().map_err(refused)
+    }
+
+    pub async fn shared_secret<P: Groups>(
+        &mut self,
+        host: &P::Host,
+        held: &Held<P>,
+        of: &[u8],
+    ) -> Result<Shared, Error> {
+        let kept = P::named(host, held).await?;
+        let Some((name, secret)) = share_row::<P>(host, held, &kept, of).await? else {
+            return Ok(Shared::Unkept);
+        };
+        let devices = devices_place(&kept, held.account, secret.generation);
+        let label = share_label(&devices, secret.epoch, &name);
+        let at = (secret.generation, secret.epoch);
+        let opened = self
+            .opened_form::<P>(host, held, at, &label, &secret.sealed)
+            .await?;
+        Ok(opened.map_or(Shared::Unopenable, Shared::Opened))
+    }
 }
 
 pub async fn opened<P: Groups>(
     host: &P::Host,
     held: &Held<P>,
-    (generation, epoch): (u64, u64),
+    at: (u64, u64),
     label: &str,
     sealed: &[u8],
 ) -> Result<Option<Vec<u8>>, Error> {
-    let key = key_at::<P>(host, held, generation, epoch).await?;
-    let plain = key.and_then(|key| open(&key, label, sealed));
-    Ok(plain)
+    Archives::default()
+        .opened::<P>(host, held, at, label, sealed)
+        .await
 }
 
 pub async fn opened_form<P: Groups>(
@@ -711,9 +792,9 @@ pub async fn opened_form<P: Groups>(
     label: &str,
     sealed: &[u8],
 ) -> Result<Option<Vec<u8>>, Error> {
-    let plain = opened::<P>(host, held, at, label, sealed).await?;
-    let read = plain.map(|plain| form::read(&plain).map(<[u8]>::to_vec));
-    read.transpose().map_err(refused)
+    Archives::default()
+        .opened_form::<P>(host, held, at, label, sealed)
+        .await
 }
 
 pub fn account_key_label(devices: &str, epoch: u64) -> String {
@@ -896,29 +977,47 @@ pub async fn share_row<P: Groups>(
     Ok(secret.map(|secret| (name, secret)))
 }
 
-/// Of which of these generations another device shared the archive key. One question answers it for
-/// all of them, since a view stands it: an account gets a generation each time its group is started
-/// anew, and a node stands only so many questions of an app.
+fn archive_name(kept: &str, account: u64, generation: u64) -> Result<[u8; KEY], Error> {
+    let place = devices_place(kept, account, generation);
+    mls_member::share_name(place.as_bytes()).map_err(refused)
+}
+
 async fn archives_shared<P: Groups>(
     host: &P::Host,
     held: &Held<P>,
     kept: &str,
-    generations: std::ops::Range<u64>,
-) -> Result<Vec<bool>, Error> {
-    if generations.is_empty() {
+    generation: u64,
+) -> Result<Vec<Option<SharedSecret>>, Error> {
+    if generation == 0 {
         return Ok(Vec::new());
     }
-    let name = |generation| {
-        let place = devices_place(kept, held.account, generation);
-        mls_member::share_name(place.as_bytes()).map_err(refused)
-    };
+    let names = (0..generation).map(|of| archive_name(kept, held.account, of));
+    let names = names.collect::<Result<Vec<_>, _>>()?;
     let asked = identity_contract::ask::SharedSecrets {
         program: kept.into(),
         account: held.account,
-        names: generations.map(name).collect::<Result<_, _>>()?,
+        names: names.clone(),
     };
-    let secrets = host.query(asked).await?;
-    Ok(secrets.iter().map(Option::is_some).collect())
+    let secrets = match host.query(asked).await {
+        // An identity from before it had this question reads none of it, and is asked each name.
+        Err(refused) if refused.code == code::INVALID_INPUT => {
+            let mut secrets = Vec::new();
+            for name in names {
+                let asked = identity_contract::ask::SharedSecret {
+                    program: kept.into(),
+                    account: held.account,
+                    name,
+                };
+                secrets.push(host.query(asked).await?);
+            }
+            secrets
+        }
+        answered => answered?,
+    };
+    if secrets.len() as u64 != generation {
+        return Err(fault("device group: expected one answer per archive share"));
+    }
+    Ok(secrets)
 }
 
 pub async fn shared_secret<P: Groups>(
@@ -926,13 +1025,5 @@ pub async fn shared_secret<P: Groups>(
     held: &Held<P>,
     of: &[u8],
 ) -> Result<Shared, Error> {
-    let kept = P::named(host, held).await?;
-    let Some((name, secret)) = share_row::<P>(host, held, &kept, of).await? else {
-        return Ok(Shared::Unkept);
-    };
-    let devices = devices_place(&kept, held.account, secret.generation);
-    let label = share_label(&devices, secret.epoch, &name);
-    let at = (secret.generation, secret.epoch);
-    let opened = opened_form::<P>(host, held, at, &label, &secret.sealed).await?;
-    Ok(opened.map_or(Shared::Unopenable, Shared::Opened))
+    Archives::default().shared_secret::<P>(host, held, of).await
 }

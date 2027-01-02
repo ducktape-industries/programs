@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use abi::bulk::{self, Bulk, Step};
 use conversations::{Address, Block, KeptFile, SealedPost};
-use devices_sealed::key_at;
+use devices_sealed::{Archives, key_at};
 use futures::FutureExt as _;
 use futures::executor::block_on;
 use futures::future::{join_all, poll_fn};
@@ -237,7 +237,11 @@ impl Device for Machine {
         self.on_its_way.replace(vec![question]);
         self.others_run().await;
         self.asks.set(self.asks.get() + 1);
-        if TypeId::of::<A>() == TypeId::of::<identity::ask::SharedSecret>() {
+        let shares = [
+            TypeId::of::<identity::ask::SharedSecret>(),
+            TypeId::of::<identity::ask::SharedSecrets>(),
+        ];
+        if shares.contains(&TypeId::of::<A>()) {
             self.asks_of_shares.set(self.asks_of_shares.get() + 1);
         }
         let is_a_group = TypeId::of::<A>() == TypeId::of::<conversations::ask::Group>();
@@ -1188,7 +1192,11 @@ fn a_device_that_started_the_group_alone_reads_what_came_before_with_chat_closed
     let phone = Hand::new(&chain, ADA, PHONE);
     assert!(phone.press());
     desk.say("new phone?").unwrap();
-    assert_eq!(phone.reads(), ["sealed", "sealed", "new phone?"]);
+    let before = ["sealed", "sealed", "new phone?"];
+    assert_eq!(phone.reads(), before);
+    phone.machine.asks_of_shares.set(0);
+    assert_eq!(phone.opens_as_asked(), before);
+    assert_eq!(phone.machine.asks_of_shares.get(), 1);
 
     laptop.keep_unseen();
     phone.keep_unseen();
@@ -1197,6 +1205,49 @@ fn a_device_that_started_the_group_alone_reads_what_came_before_with_chat_closed
     let all = ["hello", "hi", "new phone?"];
     assert_eq!(phone.reads(), all);
     assert_eq!(laptop.reads(), all, "it forgot nothing of its own");
+}
+
+#[test]
+fn posts_from_different_room_epochs_share_one_search_for_missing_device_keys() {
+    let (chain, _laptop, desk) = talking();
+    approve(&chain, LAPTOP, PHONE);
+    let phone = Hand::new(&chain, ADA, PHONE);
+    assert!(phone.press());
+    desk.say("new phone?").unwrap();
+    phone.say("yes").unwrap();
+    approve(&chain, PHONE, TABLET);
+    let tablet = Hand::new(&chain, ADA, TABLET);
+    assert!(tablet.press());
+    desk.say("new tablet?").unwrap();
+    let page = ["sealed", "sealed", "sealed", "sealed", "new tablet?"];
+    assert_eq!(tablet.reads(), page);
+    tablet.machine.asks_of_shares.set(0);
+    assert_eq!(tablet.opens_as_asked(), page);
+    assert_eq!(tablet.machine.asks_of_shares.get(), 1);
+}
+
+#[test]
+fn one_reading_asks_once_for_missing_archives_however_many_generations_it_crosses() {
+    let (chain, _laptop, _desk) = talking();
+    let mut first = None;
+    for draws in [100, 140, 180, 220] {
+        let app = new_keys(&chain, ADA, LAPTOP);
+        app.machine.draws.set(draws);
+        assert!(app.press());
+        let app = app.closed();
+        let latest = app.generation();
+        let (host, held) = (&app.machine, app.held());
+        let mut archives = Archives::default();
+        host.asks_of_shares.set(0);
+        let before = host.asks.get();
+        for generation in (0..latest).rev().chain(0..latest) {
+            let key = archives.key_at::<Sealed<RoomsOf<Now>>>(host, &held, generation, 0);
+            assert_eq!(block_on(key).unwrap(), None);
+        }
+        assert_eq!(host.asks_of_shares.get(), 1);
+        let asked = host.asks.get() - before;
+        assert_eq!(asked, *first.get_or_insert(asked));
+    }
 }
 
 #[test]
@@ -1211,6 +1262,7 @@ fn a_device_walks_back_to_an_earlier_generation_once() {
 
     let phone = phone.closed();
     let (host, held) = (&phone.machine, phone.held());
+    host.asks_of_shares.set(0);
     let back = || block_on(key_at::<Sealed<RoomsOf<Now>>>(host, &held, 0, 0)).unwrap();
     let first = back();
     assert!(first.is_some());

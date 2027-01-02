@@ -34,8 +34,9 @@ them.
   with an agent in Chat or Quickchat.
 - This command comes with a release of the node, and a network updates its programs when it wants to. So a question that
   came with a role is asked of whoever fills the role, and a program that can't read it is an identity or a valset from
-  before the role, which is asked its own question instead (`names` in `rooms.rs`, `Hand::computers`). The tests' network
-  refuses those questions as such a program does, unless a test sets `is_updated` (`tests.rs`).
+  before the role, which is asked its own question instead (`names` in `rooms.rs`, `Hand::computers`). An identity from
+  before `SharedSecrets` is likewise asked `SharedSecret` for each name (`archives_shared` in devices-sealed). The tests'
+  network refuses those questions as such a program does, unless a test sets `is_updated` (`tests.rs`).
 - `lent.rs` is for an agent with no signing key of its own, in a shell that the network lent it: it asks and sends by the
   `ducktape` found there. Such an agent opens nothing, so `secret put` with `--for` is all it can do here.
 

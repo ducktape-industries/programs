@@ -1381,6 +1381,12 @@ reaches a device only from one that has it.
 - A device that held an earlier generation shares that generation's last archive key with the others
   once it is in the new group (`ShareSecret` under `share_name(<device group place>)`, the plaintext
   a founding carries: generation, epoch, key), so they open what was archived before they came.
+  On the first missing device key in a page of posts, the reader asks identity's `SharedSecrets`
+  once for all earlier generations (an identity from before that query is asked `SharedSecret` for
+  each instead). It works back from the current generation only as far as the
+  page needs, resuming where it stopped if a post needs an older key. It keeps keys it found, but
+  not misses, beyond that page. A new share changes `kept_by` and the view reads again. A client
+  that does not watch for changes also sees the share on its next read.
 
 ### The recovery words
 

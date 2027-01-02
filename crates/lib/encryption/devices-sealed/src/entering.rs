@@ -116,11 +116,15 @@ pub async fn kept_by<P: Groups>(host: &P::Host, held: &Held<P>) -> Result<KeptBy
     let devices = (targets.values().flatten())
         .map(|target| target.device.clone())
         .collect();
-    let earlier = 0..group.as_ref().map_or(0, |group| group.generation);
+    let generation = group.as_ref().map_or(0, |group| group.generation);
     Ok(KeptBy {
         key,
         offered: device_packages(host, &kept, devices).await?,
-        shared: archives_shared::<P>(host, held, &kept, earlier).await?,
+        shared: archives_shared::<P>(host, held, &kept, generation)
+            .await?
+            .iter()
+            .map(Option::is_some)
+            .collect(),
         targets,
         group,
         before_identity,

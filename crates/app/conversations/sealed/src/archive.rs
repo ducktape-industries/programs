@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
 
 use conversations_contract::{ArchiveRow, MlsRow, Resource, place_at};
-use devices_sealed::{KEY, archive_key, key_at, open, seal};
+use devices_sealed::{Archives, KEY, archive_key, open, seal};
 use error::Error;
 use futures::future::join_all;
 use mls_keys::{Ending, Keys, Store};
@@ -229,10 +229,13 @@ async fn never_takes<C: Client>(
 async fn opened<C: Client>(
     host: &C::Host,
     held: &Held<C>,
+    archives: &mut Archives,
     named: &str,
     row: &ArchiveRow,
 ) -> Result<Option<Vec<u8>>, Error> {
-    let Some(key) = key_at::<Sealed<C>>(host, held, row.generation, row.devices_epoch).await?
+    let Some(key) = archives
+        .key_at::<Sealed<C>>(host, held, row.generation, row.devices_epoch)
+        .await?
     else {
         return Ok(None);
     };
@@ -276,7 +279,7 @@ pub(crate) async fn adopt<C: Client>(
     let Some(row) = newest_row(host, held, named, from, to).await? else {
         return Ok(false);
     };
-    let Some(snapshot) = opened(host, held, named, &row).await? else {
+    let Some(snapshot) = opened(host, held, &mut Archives::default(), named, &row).await? else {
         return Ok(false);
     };
     keys.adopt(named.to_owned(), snapshot).await?;
@@ -309,6 +312,7 @@ async fn newest_row<C: Client>(
 
 #[derive(Default)]
 pub struct History {
+    archives: Archives,
     pasts: BTreeMap<(String, u64), Option<Past>>,
 }
 
@@ -323,7 +327,9 @@ impl History {
         let named = place_at(place, named_generation(row));
         let past = match self.pasts.entry((named.clone(), row.epoch)) {
             Entry::Occupied(found) => found.into_mut(),
-            Entry::Vacant(slot) => slot.insert(past::<C>(host, held, &named, row.epoch).await?),
+            Entry::Vacant(slot) => {
+                slot.insert(past::<C>(host, held, &mut self.archives, &named, row.epoch).await?)
+            }
         };
         let Some(past) = past else {
             return Ok(None);
@@ -338,6 +344,7 @@ impl History {
 async fn state_at<C: Client>(
     host: &C::Host,
     held: &Held<C>,
+    archives: &mut Archives,
     named: &str,
     epoch: u64,
 ) -> Result<Option<Vec<u8>>, Error> {
@@ -347,7 +354,7 @@ async fn state_at<C: Client>(
     }
     let archived = rows(host, held, named, epoch, 1).await?;
     match archived.into_iter().find(|row| row.epoch == epoch) {
-        Some(row) => opened(host, held, named, &row).await,
+        Some(row) => opened(host, held, archives, named, &row).await,
         None => Ok(None),
     }
 }
@@ -355,17 +362,18 @@ async fn state_at<C: Client>(
 async fn past<C: Client>(
     host: &C::Host,
     held: &Held<C>,
+    archives: &mut Archives,
     named: &str,
     epoch: u64,
 ) -> Result<Option<Past>, Error> {
-    let Some(snapshot) = state_at(host, held, named, epoch).await? else {
+    let Some(snapshot) = state_at(host, held, archives, named, epoch).await? else {
         return Ok(None);
     };
     let mut past = Past::open(&snapshot).map_err(refused)?;
     let Some(emulation) = past.binding() else {
         return Ok(Some(past));
     };
-    if let Some(state) = shared_state::<C>(host, held, &emulation).await? {
+    if let Some(state) = shared_state::<C>(host, held, archives, &emulation).await? {
         past.hold_share(&emulation, &state).map_err(refused)?;
     }
     Ok(Some(past))
