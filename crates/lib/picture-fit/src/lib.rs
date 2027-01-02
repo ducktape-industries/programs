@@ -1,13 +1,6 @@
-//! A picture as a model is sent it: the file itself where the model looks at every pixel of it and its
-//! provider takes it, else a JPEG copy scaled to what the model looks at. harness fits what a conversation
-//! shows in the open, and the computer that answers an encrypted one the files attached there, whose
-//! bytes the person's app opens for it.
-//!
-//! harness does it in one run of the chain, which a network's limits hold to little work, and a picture has far
-//! more pixels than a model looks at. So no pixel is worked out or kept that the copy doesn't have: a JPEG is read
-//! at the size of its copy (`jpeg`), a PNG by rows that are averaged as they come (`rows`), and the copy is written
-//! out of the light and the colours a photograph is kept in (`copy`). What is done to every sample is done to several
-//! at once, as lanes of one number.
+//! A picture as a model is sent it: the file itself where the model looks at every pixel of it and its provider takes
+//! it, else a JPEG copy of the size it looks at. A network's limits hold what harness does in a run to little work, so
+//! a JPEG is read at the size of its copy (`jpeg`), and a PNG row by row, each averaged as it comes (`png`, `rows`).
 use heard_text::amount;
 use image::Limits;
 use image::metadata::Orientation;
@@ -16,6 +9,7 @@ use model_wire::picture::{Format, dimensions, format, plain_jpeg};
 mod copy;
 mod jpeg;
 mod lanes;
+mod png;
 mod rows;
 mod smaller;
 #[cfg(test)]
@@ -131,7 +125,7 @@ fn seen(file: &[u8], format: Format, side: Option<(u32, u32)>) -> Result<Seen, S
             orientation: read.orientation,
             is_seen_through: false,
         }),
-        (Format::Png, _) => rows::png(file).map_err(|error| error.to_string())?,
+        (Format::Png, Some(side)) => png::read(file, side, looked_at(side)),
         _ => None,
     };
     match read {

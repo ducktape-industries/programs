@@ -4,15 +4,30 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+# what `cargo clippy` builds of examples/, which nothing that ships has
+examples = []
+
 [dependencies]
 # how many bytes a picture is, in the words of whoever tells of a file
 heard-text = { path = "../heard-text" }
 # what is neither a common JPEG nor a PNG that comes row by row is read whole
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
 model-wire = { path = "../model-wire" }
-# a PNG row by row, by what `image` reads one with
-png = "0.18"
 
-[dev-dependencies]
+# none of it is built with the one read for wasm
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+# the limits a network is founded with
+abi = { workspace = true }
 # JPEGs of each making a camera or an editor has
 jpeg-encoder = "0.7"
+# PNGs of each making a screen or an editor has
+png = "0.18"
+# one read as a chain runs it, pinned as the node's is
+wasmtime = { version = "=48.0.12" }
+
+# one read of a picture, whose work tests/main.rs measures
+[[example]]
+name = "one-read"
+crate-type = ["cdylib"]
+required-features = ["examples"]

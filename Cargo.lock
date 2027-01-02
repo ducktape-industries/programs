@@ -11236,11 +11236,13 @@ dependencies = [
 name = "picture-fit"
 version = "0.1.0"
 dependencies = [
+ "abi",
  "heard-text",
  "image",
  "jpeg-encoder",
  "model-wire",
  "png",
+ "wasmtime",
 ]
 
 [[package]]

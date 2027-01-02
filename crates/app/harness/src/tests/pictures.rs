@@ -698,9 +698,10 @@ fn a_picture_a_member_could_not_finish_reading_is_words_and_no_block_reads_it() 
     let said = json!(last_content(&world.chain)).to_string();
     assert!(!said.contains("image/jpeg"), "{said}");
     assert!(
-        said.contains("reading it was refused (trap: the run spent its fuel)"),
+        said.contains("reading it was stopped (trap: the run spent its fuel)"),
         "{said}"
     );
+    assert!(said.contains("ask for a copy with fewer"), "{said}");
 }
 
 #[test]

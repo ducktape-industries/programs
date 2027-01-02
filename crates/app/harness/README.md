@@ -1340,10 +1340,13 @@ made only of an image with more pixels than the model looks at, of one its provi
 of a png, gif or webp the copy is under half of, and of one a phone keeps on its side, which the copy shows
 upright: that JPEG crosses a block once, in the read's answer, is a part of its own from then on, and is named
 the same way. That read is one run, which a network's limits hold to little work (core's `Limits::default`), so
-picture-fit works out no pixel the copy doesn't have, and the file is read from its own chunks
-(`files_trait::bytes`), since each byte files handed on would be paid for again: a photograph of 12 or 48 megapixels
-fits one read with room to spare, where decoding it whole would take several times what one may burn. Where files
-let a chunk go since, nothing is kept: what was settled from its sides is read, and what was read is read again for the next request.
+the file is read from its own chunks (`files_trait::bytes`), since each byte files handed on would be paid for again,
+and picture-fit reads a JPEG at the size of its copy: a photograph of 12 or 48 megapixels fits one read with room to
+spare, where decoding it whole would take several times what one may burn. A PNG tells each pixel by those before it,
+so every one is worked out, and the file decides how many fit: the whole screen of a phone or of a Mac does, one of 5K
+too (`crates/lib/picture-fit/tests/main.rs` reads them within those limits), and a photograph of many megapixels kept
+as a PNG may not. Where files let a chunk go since, nothing is kept: what was settled from its sides is read, and what
+was read is read again for the next request.
 A PDF, a film or a sound is no picture made for a model but the file itself. The same read tells it by its first bytes
 (model-wire's `playing`) and never reads the rest, and its own chunks are what the request names. Which of them a
 model is shown its provider says (`Provider::reads` of the `harness-provider` trait, read by `model_program::reads`);

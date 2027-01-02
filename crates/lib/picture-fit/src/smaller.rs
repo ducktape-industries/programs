@@ -44,12 +44,12 @@ impl Plane {
 }
 
 /// What one made row covers: how much of each from `first` on, in parts of `WHOLE`.
-struct Span {
-    first: usize,
-    parts: Vec<u64>,
+pub(crate) struct Span {
+    pub(crate) first: usize,
+    pub(crate) parts: Vec<u64>,
 }
 
-fn spans(from: usize, to: usize) -> impl Iterator<Item = Span> {
+pub(crate) fn spans(from: usize, to: usize) -> impl Iterator<Item = Span> {
     (0..to).map(move |at| {
         let (begins, ends) = (at * from, (at + 1) * from);
         let (first, last) = (begins / to, (ends - 1) / to);
@@ -182,26 +182,39 @@ fn turned(rows: [u64; 8]) -> [u64; 8] {
     change(twos, 1, EVERY_OTHER)
 }
 
+/// How a picture is seen, by which of its ends come first and whether its columns are the rows.
+#[derive(Clone, Copy)]
+pub(crate) struct Turn {
+    pub(crate) is_mirrored: bool,
+    pub(crate) is_upside_down: bool,
+    pub(crate) is_on_its_side: bool,
+}
+
+impl Turn {
+    pub(crate) fn of(orientation: Orientation) -> Turn {
+        let exif = orientation.to_exif();
+        Turn {
+            is_mirrored: matches!(exif, 2 | 3 | 7 | 8),
+            is_upside_down: matches!(exif, 3 | 4 | 6 | 7),
+            is_on_its_side: exif > 4,
+        }
+    }
+}
+
 pub(crate) struct Smaller {
     from: Side,
     to: Side,
-    /// How the picture is seen, by which of its ends come first and whether its columns are the rows.
-    is_mirrored: bool,
-    is_upside_down: bool,
-    is_on_its_side: bool,
+    turn: Turn,
     rows: Averaged,
     lying: Laid,
 }
 
 impl Smaller {
     pub(crate) fn new(from: Side, to: Side, orientation: Orientation) -> Smaller {
-        let exif = orientation.to_exif();
         Smaller {
             from,
             to,
-            is_mirrored: matches!(exif, 2 | 3 | 7 | 8),
-            is_upside_down: matches!(exif, 3 | 4 | 6 | 7),
-            is_on_its_side: exif > 4,
+            turn: Turn::of(orientation),
             rows: Averaged::new(from.1, to.1, from.0),
             lying: Laid::new(to.1, from.0),
         }
@@ -218,7 +231,7 @@ impl Smaller {
             add(last_one, std::iter::once(u64::from_le_bytes(last)), part);
         };
         self.rows.row(add, |at, row| {
-            let at = match self.is_upside_down {
+            let at = match self.turn.is_upside_down {
                 true => self.to.1 - 1 - at,
                 false => at,
             };
@@ -235,7 +248,7 @@ impl Smaller {
             eights: Vec::with_capacity(lying.across * self.to.0),
         };
         for at in 0..self.from.0 {
-            let at = match self.is_mirrored {
+            let at = match self.turn.is_mirrored {
                 true => self.from.0 - 1 - at,
                 false => at,
             };
@@ -243,7 +256,7 @@ impl Smaller {
             let add = |sums: &mut [[u64; 2]], part: u64| add(sums, column.iter().copied(), part);
             columns.row(add, |_, column| made.eights.extend_from_slice(column));
         }
-        if self.is_on_its_side {
+        if self.turn.is_on_its_side {
             return made;
         }
         let mut upright = Laid::new(self.to.0, self.to.1);

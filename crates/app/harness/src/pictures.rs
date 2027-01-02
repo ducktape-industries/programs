@@ -499,7 +499,9 @@ async fn look_at(ctx: &Ctx, thread: u64, wire: Wire, unshown: Vec<Unshown>) -> R
 fn unread(ctx: &ExecCtx, thread: u64, at: &Unshown, error: &Error) -> Result<Option<Seen>, Error> {
     Ok(pictured(ctx, thread, at)?.map(|picture| {
         Seen::Words(format!(
-            "{}: not shown, as reading it was refused ({}); a copy with fewer pixels takes less to read",
+            "{}: not shown, as reading it was stopped ({}). Where the run spent its fuel, the picture has more \
+             pixels than this network lets one read go through: ask for a copy with fewer, or as a JPEG, which \
+             takes less to read",
             picture.label(),
             refusal(error)
         ))
