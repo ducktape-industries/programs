@@ -1757,7 +1757,9 @@ Where threads are offered, a message's action strip carries Open thread for whoe
 for anyone else where there are replies to read: under it, or beside it where the message is itself
 a reply posted to the channel too (`Conversation::offers_thread`). The list keeps a drawn strip only while the program's answer about
 threads still applies. New code takes the room over with its rows, not with its gates: it
-reads access, switches and sealing again without waiting for another route or change.
+reads access, switches and sealing again without waiting for another route or change. A place left
+keeps what it was told of these for when the reader comes back, and lets go of what it was still
+asking (`Room::received`), so that no answer is said of a place but the one it was asked about.
 
 A thread is kept by its root (`Room::threads`), while a reply also posted to the channel stands in
 the timeline under its own number. So nothing opens a thread by a bare number: each control takes

@@ -2024,21 +2024,21 @@ impl Room {
         self.messages.ready().into_iter().flatten().collect()
     }
 
-    fn received(self) -> Room {
+    fn received(mut self) -> Room {
         let messages = match self.messages {
             Loadable::Ready(rows) | Loadable::Reloading(rows, _) => Loadable::Ready(rows),
             Loadable::Idle | Loadable::Loading(_) | Loadable::Failed(_) => Loadable::Idle,
         };
         Room {
             id: self.id,
-            access: rested(self.access),
+            access: self.access.set_aside(),
             afar: self.afar,
-            switches: rested(self.switches),
+            switches: self.switches.set_aside(),
             messages,
             has_older: self.has_older,
             in_channel: self.in_channel,
             placement_asked: self.placement_asked,
-            saved: rested(self.saved),
+            saved: self.saved.set_aside(),
             read_to: self.read_to,
             landed: self.landed,
             has_newer: self.has_newer,
@@ -2348,11 +2348,6 @@ impl Room {
         let seqs: BTreeSet<u64> = picked.map(|row| row.seq).collect();
         seqs.into_iter().collect()
     }
-}
-
-fn rested<T>(mut slot: Reread<T>) -> Reread<T> {
-    slot.rest();
-    slot
 }
 
 struct Laid {
