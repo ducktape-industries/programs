@@ -102,7 +102,10 @@ impl Sidebar {
             .font_weight(FontWeight::MEDIUM)
             .text_color(theme.warning)
             .child(said.clone());
-        let Some(link) = self.now_alone() else {
+        let link = self
+            .now_screen()
+            .and_then(|program| self.link(program, &subscriptions_contract::link::waits()));
+        let Some(link) = link else {
             return design::sidebar_line("waits-head", ladder, theme).child(words);
         };
         let address = link.clone();

@@ -1,9 +1,10 @@
 # subscriptions-view
 
 On a phone or a computer pane at least 320 wide Now shows the agents at work, what waits for the reader, then the tasks being worked on. Recent activity
-folds below them. The screen rides subscriptions and opens from Resources, the head above Desk, the count of
-requests there or its link (`@ducktape-industries/subscriptions/now`). On following the link, the list brings
-its first request into sight once the agents above it are known. A new request does not scroll the page.
+folds below them. The screen rides subscriptions. Resources, See all, Desk and a restored window open it at
+the top (`@ducktape-industries/subscriptions/now`). The request count above Desk adds `/waits` to that link:
+each press brings the first request into sight once the agents above it are known. The view names both routes
+as one item and always reports `now` as the place to reopen. A new request does not scroll the page.
 
 The view remembers the reader, their press on Recent activity and which request was open, not the actions
 that request offered. On reopening it reads the requests anew. Who works is

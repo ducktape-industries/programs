@@ -10,9 +10,12 @@ use futures::future::join_all;
 use newest_view::{Did, Place};
 use serde::{Deserialize, Serialize};
 use subscriptions_contract::NOW;
+use subscriptions_contract::link::seeks_wait;
 use view::accounts::Accounts;
 use view::host::Page;
-use view::methods::{BlobManifest, ChainHeads, HostSession, HostShowing, Session};
+use view::methods::{
+    AnswerItem, BlobManifest, ChainHeads, HostSession, HostShowing, ItemIs, Session, WatchItemAsks,
+};
 use view::pictures::blob_get_id;
 use view::prelude::*;
 use view::{Paged, Seat, Visits};
@@ -51,6 +54,8 @@ pub struct Now {
     history_room: ui::HistoryRoom,
     #[serde(default)]
     waits: waits::Waits,
+    #[serde(skip)]
+    scroll: view::ScrollHandle,
     #[serde(skip)]
     seek_wait: bool,
     #[serde(skip)]
@@ -135,14 +140,29 @@ impl View for Now {
             cx.set_title(say!(now));
         })
         .detach();
+        cx.follow::<WatchItemAsks>((), |_, ask, cx| match ask {
+            Ok(ask) => {
+                let item = match seeks_wait(&ask.route) {
+                    Some(_) => NOW.to_owned(),
+                    None => String::new(),
+                };
+                cx.host()
+                    .notify::<AnswerItem>(ItemIs { ask: ask.ask, item });
+            }
+            Err(refused) => cx.log_refused("the host's item asks", &refused),
+        })
+        .detach();
         cx.host().notify::<HostShowing>(NOW.to_owned());
         self.reads(cx);
         Visits::follow_links(
             cx,
             |view| &mut view.visits,
-            |route| (route == NOW).then_some(true),
+            seeks_wait,
             |view, seeks, cx| {
                 view.seek_wait = seeks;
+                if !seeks {
+                    view.scroll.set_offset(Default::default());
+                }
                 view.let_go(cx);
             },
         );

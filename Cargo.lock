@@ -14059,6 +14059,7 @@ dependencies = [
  "sidebar-contract",
  "store",
  "subscriptions",
+ "subscriptions-contract",
  "subscriptions-trait",
  "tasks-trait",
  "view",

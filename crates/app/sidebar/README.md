@@ -295,7 +295,8 @@ that leads nowhere. On a phone the unfolded head then opens the screen, and its 
 
 Between Now and Desk stands one line saying how many things wait on the reader (`waits.rs`), while any do.
 It counts the readable rows of the notifications role's `Asks` for the account, the same question Now stands.
-A press opens Now at those requests, by the same link and on the same condition as `See all`.
+A press opens Now at those requests when `See all` is available. Only the count adds `/waits` to the link;
+`See all` opens Now at the top.
 The words of the requests and the buttons to answer them belong to that screen (`subscriptions-view`).
 
 It comes and goes only while the sidebar is left alone, since it moves Desk. So that it doesn't push Desk down

@@ -85,7 +85,9 @@ so a delivery is over in its block, and no update of yours makes one you heard r
 
 - `duck://example-0a1b2c3d/@ducktape-industries/subscriptions/now` opens Now: the agents at work at this moment
   and on what, and under them the last thing everyone else did, where and how long ago. Send it when
-  somebody asks what everyone is doing. Whatever follows the program's name opens the same screen.
+  somebody asks what everyone is doing.
+- `duck://example-0a1b2c3d/@ducktape-industries/subscriptions/now/waits` brings the first request into sight
+  on that same screen. The sidebar opens it when the reader presses the count of requests.
 
 # Inside subscriptions
 

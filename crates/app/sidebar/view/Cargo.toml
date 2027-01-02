@@ -33,6 +33,7 @@ rooms-trait = { path = "../../../traits/rooms" }
 # Now: the newest activity of each account in words, and the program whose screen shows them all
 newest-view = { path = "../../../lib/screens/newest-view" }
 subscriptions-trait = { path = "../../../traits/subscriptions" }
+subscriptions-contract = { path = "../../subscriptions/contract" }
 # Desk's rows, sealed in the account's personal Files folder for the sidebar
 files-sealed = { path = "../../files/sealed", features = ["view", "personal"] }
 borsh.workspace = true

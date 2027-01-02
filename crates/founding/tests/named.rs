@@ -109,6 +109,11 @@ const PAIRS: &[Pairs] = &[
         "the link to the provider's sign-in form in harness's AI accounts tab, which the agents seat does not promise",
     ),
     (
+        &["sidebar-view"],
+        &["subscriptions"],
+        "the link to the first request in Now, where the subscriptions role promises only the screen itself",
+    ),
+    (
         &["harness-view"],
         &["programs"],
         "Account, carried by programs, has the only file picker for an agent's photo",

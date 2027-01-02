@@ -744,6 +744,63 @@ fn reveals_first(cx: &mut TestAppContext) -> bool {
     }
 }
 
+const AT_REQUESTS: &str = "now/waits";
+
+#[test]
+fn the_count_and_see_all_share_one_item_and_only_the_count_scrolls_down() {
+    let net = Net::of(a_busy_network());
+    for agent in 100..113 {
+        net.begins(work(agent, agent, "Checking a drawing"));
+    }
+    let mut waits = Waits::on(&net, (1..=5).map(a_task).collect());
+    let cx = &mut waits.cx;
+    cx.simulate_resize(826., 912.);
+    cx.run_until_parked();
+    let items = cx.host().stream::<WatchItemAsks>();
+    for (ask, route) in [(1, NOW), (2, AT_REQUESTS), (3, "nowhere")] {
+        items.send(view::methods::ItemAsk {
+            ask,
+            route: route.into(),
+        });
+    }
+    cx.run_until_parked();
+    let answers: Vec<_> = cx
+        .host()
+        .requests::<AnswerItem>()
+        .into_iter()
+        .map(|answer| (answer.ask, answer.item))
+        .collect();
+    assert_eq!(
+        answers,
+        [(1, NOW), (2, NOW), (3, "")].map(|(ask, item)| (ask, item.to_owned()))
+    );
+    let route = cx.host().stream::<HostRoute>();
+    route.send(AT_REQUESTS.to_owned());
+    assert!(reveals_first(cx));
+    let shown = cx.host().requests::<HostShowing>();
+    assert_eq!(shown, [NOW]);
+    let state = cx.snapshot().unwrap();
+    route.send(NOW.to_owned());
+    assert!(!reveals_first(cx));
+    let offsets: Vec<_> = cx
+        .host()
+        .requests::<view::methods::HostWidget>()
+        .into_iter()
+        .filter_map(|command| match command {
+            view::wire::WidgetCommand::ScrollTo { target, x, y } => {
+                (target.last()?.name()? == "now-scrolls").then_some((x, y))
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(offsets, [(0., 0.)]);
+    cx.restore::<Now>(&state).unwrap();
+    cx.host().stream::<HostRoute>().send(shown[0].clone());
+    assert!(!reveals_first(cx));
+    assert_eq!(rows(cx)[0].len(), 13);
+    assert!(cx.find("waits-head").is_some());
+}
+
 #[test]
 fn a_link_brings_the_first_question_into_sight_each_time_and_a_new_question_does_not() {
     for (touch, width) in [(false, 1100.), (false, 320.), (true, 390.)] {
@@ -752,18 +809,18 @@ fn a_link_brings_the_first_question_into_sight_each_time_and_a_new_question_does
         waits.cx.simulate_resize(width, 380.);
         waits.cx.run_until_parked();
         let route = waits.cx.host().stream::<HostRoute>();
-        route.send(NOW.to_owned());
+        route.send(AT_REQUESTS.to_owned());
         assert!(reveals_first(&mut waits.cx));
         *waits.asks.borrow_mut() = vec![a_task(2), a_task(1)];
         waits.node.moved();
         assert!(!reveals_first(&mut waits.cx));
-        route.send(NOW.to_owned());
+        route.send(AT_REQUESTS.to_owned());
         assert!(reveals_first(&mut waits.cx));
     }
 }
 
 #[test]
-fn coming_to_now_before_the_reader_is_known_waits_for_the_first_question() {
+fn pressing_the_count_before_the_reader_is_known_waits_for_the_first_question() {
     let mut cx = TestAppContext::new();
     ada_at_three_things().serve(&cx);
     cx.host().handle::<Asked<notifications_trait::Asked>>(|_| {
@@ -776,7 +833,7 @@ fn coming_to_now_before_the_reader_is_known_waits_for_the_first_question() {
     let route = cx.host().stream::<HostRoute>();
     let session = cx.host().stream::<HostSession>();
     cx.open::<Now>();
-    route.send(NOW.to_owned());
+    route.send(AT_REQUESTS.to_owned());
     cx.run_until_parked();
     session.send(the_readers());
     assert!(reveals_first(&mut cx));

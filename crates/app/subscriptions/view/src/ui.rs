@@ -440,6 +440,7 @@ impl Now {
             .flex_col()
             .pb(space::XS)
             .overflow_y_scroll()
+            .track_scroll(&self.scroll)
             .child(lines);
         div()
             .relative()

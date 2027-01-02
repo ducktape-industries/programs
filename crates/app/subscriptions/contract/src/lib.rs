@@ -2,6 +2,7 @@
 //! and every program subscribed to one of them, to one above it or to one the activity names as
 //! related is handed it once. Whatever program a network seats at the role speaks it.
 mod examples;
+pub mod link;
 
 pub use abi::AccountNumber;
 use abi::open::Open;

@@ -197,7 +197,7 @@ fn the_count_alone_opens_the_current_now_on_a_computer_and_a_phone() {
         }
         assert_eq!(
             waits.cx.host().visited(LinkPlace::Here),
-            ["duck://testnet-0a1b2c3d/@acme/news/now"]
+            ["duck://testnet-0a1b2c3d/@acme/news/now/waits"]
         );
         assert!(!waits.stands("waits-rows"));
     }
