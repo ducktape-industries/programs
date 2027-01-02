@@ -14,10 +14,7 @@ use crate::turn::{day_asked, head, stand};
 use crate::{Address, address};
 
 pub(crate) fn table_name(table: u64, head: &Head) -> String {
-    match head.name.is_empty() {
-        true => format!("Table {table}"),
-        false => head.name.clone(),
-    }
+    tables_contract::table_title(table, &head.name)
 }
 
 /// The name of a row alone, and none where it is gone.

@@ -91,7 +91,7 @@ fn side_alone(view: &Tables, look: Look, cx: &mut Context<Tables>) -> AnyElement
 }
 
 pub(super) fn name(view: &Tables) -> String {
-    let name = view.open.table().map(|table| table.name.clone());
+    let name = view.open.table().map(tables_contract::Table::title);
     name.unwrap_or_else(|| say!(table).to_owned())
 }
 

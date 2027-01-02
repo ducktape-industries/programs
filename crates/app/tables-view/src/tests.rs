@@ -19,6 +19,7 @@ mod beside;
 mod brought;
 mod calls;
 mod cells;
+mod desk;
 mod here;
 mod lights;
 mod made;
@@ -369,7 +370,7 @@ fn a_route_names_the_page_it_opens() {
         Route::View(7, 3),
         Route::Row(7, 12),
     ] {
-        assert_eq!(route_of(&route.tail().join("/")), Some(route));
+        assert_eq!(route_of(&route.place()), Some(route));
     }
     assert_eq!(route_of("customers"), None);
 }

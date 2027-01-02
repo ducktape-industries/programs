@@ -35,7 +35,7 @@ use tables_contract::day::Day;
 use tables_contract::{Address, Listed, Op, PROGRAM, PageRequest, ask};
 use view::Paged;
 use view::accounts::{Accounts, Found};
-use view::methods::ChainHeads;
+use view::methods::{AnswerItem, ChainHeads, ItemIs, WatchItemAsks};
 use view::prelude::*;
 
 use file::{Coming, Going};
@@ -67,8 +67,11 @@ impl Route {
         }
     }
 
-    pub(crate) fn tail(self) -> Vec<String> {
-        self.address().map(Address::path).unwrap_or_default()
+    fn place(self) -> String {
+        self.address()
+            .map(Address::path)
+            .unwrap_or_default()
+            .join("/")
     }
 
     pub(crate) fn depth(self) -> usize {
@@ -210,6 +213,16 @@ impl View for Tables {
             |view| &mut view.accounts,
             |view, cx| view.screens.wear(view.accounts.faces(), cx),
         );
+        cx.follow::<WatchItemAsks>((), |_, asked, cx| match asked {
+            Ok(ask) => {
+                let table = route_of(&ask.route).and_then(Route::table);
+                let item = table.map(|table| table.to_string()).unwrap_or_default();
+                cx.host()
+                    .notify::<AnswerItem>(ItemIs { ask: ask.ask, item });
+            }
+            Err(refused) => cx.log_refused("the host's item asks", &refused),
+        })
+        .detach();
         view::Visits::follow_links(cx, |view| &mut view.visits, route_of, Self::go);
         self.visits = view::Visits::follow(
             cx,
@@ -237,6 +250,11 @@ impl View for Tables {
             view.begins_in_the_first_cell(window, cx);
             view.look_for_whom(window, cx);
             view.settle_card(cx);
+            if view.card.is_a_page() {
+                let title = view.open.table().map(tables_contract::Table::title);
+                cx.set_showing(view.route.place());
+                cx.set_title(title.unwrap_or_default());
+            }
             view.settles_calls(cx);
             view.settles_lights();
             view.settles_who_writes(cx);
@@ -367,10 +385,9 @@ impl Tables {
     }
 
     fn where_it_stands(&self) -> view::Stands {
-        let place = |route: Route| route.tail().join("/");
-        let page = |route: Route| view::Stands::page(route.depth(), place(route));
+        let page = |route: Route| view::Stands::page(route.depth(), route.place());
         match self.route {
-            Route::View(table, _) => page(Route::Table(table)).on(place(self.route)),
+            Route::View(table, _) => page(Route::Table(table)).on(self.route.place()),
             route => page(route),
         }
     }

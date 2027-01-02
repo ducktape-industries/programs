@@ -308,6 +308,19 @@ pub struct Table {
     pub removed: Option<u64>,
 }
 
+pub fn table_title(table: u64, name: &str) -> String {
+    match name.is_empty() {
+        true => format!("Table {table}"),
+        false => name.to_owned(),
+    }
+}
+
+impl Table {
+    pub fn title(&self) -> String {
+        table_title(self.table, &self.name)
+    }
+}
+
 /// A table in a list of them.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Listed {
