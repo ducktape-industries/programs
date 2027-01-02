@@ -1482,7 +1482,11 @@ and the last word counts for every place and window that shows it, and for one t
 keeps no choice of its own: it draws what it hears, `Playback::Idle` for one that stands and
 `Playback::Playing` for one that goes. Before anybody said a word it does as the device has pictures do, so it
 stands under Reduce Motion; `GoOn` has it move there too, since the person asked for that very one. A video
-plays in one place, stands by its `paused` alone and passes over `Hold` and `GoOn`. Of a picture
+plays in one place. The view holds it by `paused`, not `Hold` or `GoOn`. The device too may hold it:
+when a live film reports `Idle` the view sets `paused` and leaves it set until the person plays it again.
+On a resume, `Idle` may still answer the pause or a seek while paused. It says nothing of the new play
+until the player starts again (`Starting` as it opens, or `Playing` directly).
+An older app that reports no length may send `Idle` even for a playing film. Of a picture
 that does not move, a GIF of one frame among them, nothing is told, and a view draws no bar for it.
 
 Opening a `Node::Screen` spends a fresh press. The person picks what to share in the system picker

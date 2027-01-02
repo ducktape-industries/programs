@@ -50,6 +50,8 @@ enum SaidBy {
     Host,
     /// Of a video, which plays in one place.
     View,
+    /// A pause or a seek may still answer Idle until the player starts again.
+    Resuming,
 }
 
 /// The line a hand has hold of, and how far along it.
@@ -138,15 +140,28 @@ impl Played {
     }
 
     pub fn told(&mut self, state: &MediaState) -> PlayTold {
+        let seeks_while_held = self.said_by == SaidBy::Resuming
+            && state.status == MediaStatus::Live
+            && state.playback == Playback::Idle;
+        if seeks_while_held {
+            return PlayTold::Nothing;
+        }
         let before = (self.length_ms, self.stands, self.is_over);
         let second = self.at_ms / 1_000;
         self.length_ms = state.length_ms;
         match state.status {
+            MediaStatus::Starting if self.said_by == SaidBy::Resuming => {
+                self.said_by = SaidBy::View;
+            }
             MediaStatus::Live if self.hand.is_none() => {
-                self.at_ms = state.at_ms;
-                if self.said_by == SaidBy::Host {
-                    self.stands = state.playback == Playback::Idle;
+                let held = state.playback == Playback::Idle;
+                match self.said_by {
+                    SaidBy::Host => self.stands = held,
+                    SaidBy::View if held && self.moves() => self.stands = true,
+                    SaidBy::Resuming => self.said_by = SaidBy::View,
+                    SaidBy::View => {}
                 }
+                self.at_ms = state.at_ms;
             }
             MediaStatus::Gone if self.moves() => {
                 self.at_ms = self.length_ms;
@@ -215,11 +230,12 @@ impl Played {
     }
 
     /// Asks the host to have a picture stand or go on. A video is told by its own `paused`.
-    fn asks_to_stand(&self, stands: bool) {
+    fn asks_to_stand(&mut self, stands: bool) {
         match (self.said_by, stands) {
             (SaidBy::Host, true) => self.handle.hold(),
             (SaidBy::Host, false) => self.handle.go_on(),
-            (SaidBy::View, _) => {}
+            (_, true) => self.said_by = SaidBy::View,
+            (_, false) => self.said_by = SaidBy::Resuming,
         }
     }
 
@@ -237,6 +253,9 @@ impl Played {
         self.at_ms = at_ms.min(self.length_ms);
         if std::mem::take(&mut self.is_over) {
             self.stands = false;
+            if self.said_by != SaidBy::Host {
+                self.said_by = SaidBy::Resuming;
+            }
         }
         self.handle.go_to(self.at_ms);
     }
@@ -604,6 +623,7 @@ mod tests {
     struct Watched {
         #[serde(skip)]
         played: Played,
+        failed: String,
         shown: Shown,
     }
 
@@ -614,6 +634,10 @@ mod tests {
 
     fn piece(watched: &Watched, cx: &mut Context<Watched>) -> AnyElement {
         let told = cx.listener(|watched: &mut Watched, state: &MediaState, _, cx| {
+            if state.status == MediaStatus::Failed {
+                watched.failed = state.detail.clone();
+                cx.notify();
+            }
             if watched.played.told(state) == PlayTold::Look {
                 cx.notify();
             }
@@ -675,7 +699,7 @@ mod tests {
         }
     }
 
-    fn playing(shown: Shown) -> (TestAppContext, Entity<Watched>) {
+    fn opening(shown: Shown) -> (TestAppContext, Entity<Watched>) {
         let mut cx = TestAppContext::new();
         let watched = cx.open::<Watched>();
         cx.update(&watched, |watched, _, cx| {
@@ -686,6 +710,11 @@ mod tests {
             cx.notify();
         });
         cx.run_until_parked();
+        (cx, watched)
+    }
+
+    fn playing(shown: Shown) -> (TestAppContext, Entity<Watched>) {
+        let (mut cx, watched) = opening(shown);
         cx.simulate_media_state("film", at(0));
         cx.simulate_bounds("watched/room", (40., 300.), (400., 20.));
         (cx, watched)
@@ -789,6 +818,82 @@ mod tests {
         assert_eq!(asked(&cx), [PlayCommand::GoOn]);
     }
 
+    fn film(cx: &TestAppContext) -> (bool, u32) {
+        match cx.node("film") {
+            Node::Video {
+                paused,
+                on_state: Some(handler),
+                ..
+            } => (*paused, *handler),
+            other => panic!("no video: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn an_interruption_holds_even_the_first_picture_until_one_press() {
+        let (mut cx, _) = opening(Shown::LargeVideo);
+        cx.simulate_media_state(
+            "film",
+            MediaState {
+                length_ms: 0,
+                ..standing(at(0))
+            },
+        );
+        assert!(!film(&cx).0, "a player too old to tell playback");
+        cx.simulate_media_state("film", standing(at(0)));
+        assert!(film(&cx).0);
+        cx.simulate_click("Play");
+        assert!(!film(&cx).0);
+        cx.simulate_media_state(
+            "film",
+            MediaState {
+                status: MediaStatus::Starting,
+                ..standing(at(0))
+            },
+        );
+        cx.simulate_media_state("film", standing(at(0)));
+        assert!(film(&cx).0, "interrupted while opening the speaker again");
+        cx.simulate_click("Play");
+        cx.simulate_media_state("film", at(300));
+        assert!(!film(&cx).0);
+        cx.simulate_media_state("film", standing(at(1_800)));
+        assert!(film(&cx).0, "the device stopped a playing film");
+    }
+
+    #[test]
+    fn a_seek_heard_after_the_hand_lets_go_does_not_pause_the_film() {
+        let (mut cx, _) = playing(Shown::LargeVideo);
+        cx.simulate_mouse_down(LINE, pressed(240.));
+        assert!(film(&cx).0);
+        cx.simulate_drag(LINE, 100., 0.);
+        cx.simulate_release(LINE);
+        cx.simulate_media_state("film", standing(at(4_000)));
+        cx.simulate_media_state("film", standing(at(6_000)));
+        assert!(!film(&cx).0);
+        cx.simulate_media_state("film", at(6_000));
+        cx.simulate_media_state("film", standing(at(6_100)));
+        assert!(film(&cx).0);
+    }
+
+    #[test]
+    fn a_failure_on_its_way_as_a_person_pauses_reaches_them() {
+        let (mut cx, watched) = playing(Shown::LargeVideo);
+        let (_, handler) = film(&cx);
+        cx.simulate_click("Pause");
+        cx.simulate_event(crate::wire::Event::Media {
+            handler,
+            state: MediaState {
+                status: MediaStatus::Failed,
+                detail: "read refused".into(),
+                ..at(10)
+            },
+        });
+        assert_eq!(
+            cx.update(&watched, |w, _, _| w.failed.clone()),
+            "read refused"
+        );
+    }
+
     #[test]
     fn a_video_that_is_over_stands_at_its_end_and_plays_on_from_where_it_is_taken() {
         let (mut cx, _) = playing(Shown::LargeVideo);
@@ -807,7 +912,10 @@ mod tests {
         assert_eq!(stood(&cx), (true, vec![]));
         cx.simulate_click("Play");
         assert_eq!(stood(&cx), (false, vec![goes_to(0)]), "from the start");
+        cx.simulate_media_state("film", standing(at(0)));
+        assert!(!film(&cx).0, "the installed player seeks before resuming");
         cx.simulate_media_state("film", at(0));
+        assert!(!film(&cx).0);
         cx.simulate_click("Pause");
         assert_eq!(stood(&cx), (true, vec![]), "it stands by its own word");
         cx.simulate_media_state("film", at(1_000));
