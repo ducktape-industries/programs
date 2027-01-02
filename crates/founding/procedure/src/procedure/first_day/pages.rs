@@ -87,7 +87,11 @@ fn here(day: Day<'_>, links: &Links, switches: Option<&Switches<'_>>) -> String 
     ];
     if let Some(switches) = switches {
         queries["/updates"] = switches.followed();
-        lines.push(updates(switches.linked(), links));
+        queries["/channel"] = switches.messages_role();
+        lines.extend([
+            updates(switches.linked(), links),
+            shared_channel(day.network, switches.linked(), links),
+        ]);
     }
     lines.extend([
         line(
@@ -124,6 +128,22 @@ fn updates(linked: &str, links: &Links) -> Value {
             when(come.not.clone(), text(say!(turn_on_updates_about))),
             when(come.so.clone(), text(say!(updates_from_are_on, linked))),
             link(say!(automatic_updates), &links.updates),
+        ],
+    )
+}
+
+fn shared_channel(network: &str, linked: &str, links: &Links) -> Value {
+    let on = Whether::answered("/channel/open");
+    line(
+        &on,
+        say!(talk_with_app_makers),
+        vec![
+            when(
+                on.not.clone(),
+                text(say!(talk_with_app_makers_about, linked, network)),
+            ),
+            when(on.so.clone(), text(say!(chat_with_is_on, linked))),
+            link(say!(talking_to_another), &links.talking),
         ],
     )
 }

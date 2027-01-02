@@ -139,6 +139,10 @@
     "Once chat is on, choose **Open the channel**. Ask about the part you're working on, without pasting your notes or anyone's personal details. For example:\n\n> Hi! We've made a checklist on a page. Can we share just that page with someone who isn't a member?",
     "채팅이 켜지면 ‘채널 열기’를 누르세요. 지금 하고 있는 일에 대해 물어보되, 메모나 다른 사람의 개인 정보는 붙여 넣지 마세요. 예를 들면 이렇게 물어볼 수 있습니다.\n\n> 안녕하세요! 페이지에 체크리스트를 만들었어요. 구성원이 아닌 사람에게 그 페이지만 보여 줄 수 있나요?"
   ],
+  "chat_with_is_on": [
+    "Chat with {linked} is on.",
+    "{linked} 팀과의 채팅이 켜져 있습니다."
+  ],
   "check_who_has_access": [
     "## Review access to your computer\n\nAnyone who can ask the agent for help can ask it to use your computer. Everyone in {network} can read the command output.\n\nBy default, commands run through “Agent commands” can read system files and reach services on your network. On a Mac, they can also see settings other apps started with, including any passwords in those settings.\n\nTo change or turn off access, open **Resources** → [Computers]({nodes}) and choose the computer under **Your computers**.",
     "## 내 컴퓨터를 누가 쓸 수 있는지 확인하기\n\n에이전트에게 부탁할 수 있는 사람은 누구나 내 컴퓨터를 쓰는 일도 부탁할 수 있습니다. 명령이 출력한 내용은 {network} 워크스페이스의 모든 구성원이 읽을 수 있습니다.\n\n따로 바꾸지 않으면 ‘Agent commands’에서 실행한 명령은 시스템 파일을 읽고 내 네트워크에 있는 서비스에 접속할 수 있습니다. Mac에서는 다른 앱이 시작될 때 쓴 설정도 볼 수 있으며, 여기에 비밀번호가 들어 있을 수 있습니다.\n\n접근 권한을 바꾸거나 끄려면 ‘앱’에서 [컴퓨터]({nodes})를 열고 ‘내 컴퓨터’에서 그 컴퓨터를 고르세요."
@@ -690,6 +694,14 @@
   "takes_an_account_and_a_team": [
     "If you haven't connected an AI account and set up your agents yet, open [{title}]({list}) first.",
     "아직 AI 계정을 연결하고 에이전트를 만들지 않았다면 [{title}]({list}) 페이지를 먼저 여세요."
+  ],
+  "talk_with_app_makers": [
+    "Talk with the people who make your apps",
+    "앱을 만드는 사람들과 이야기하기"
+  ],
+  "talk_with_app_makers_about": [
+    "The team at {linked} makes your apps. With a channel you share, you can ask them a question without inviting them into {network}.",
+    "지금 쓰는 앱은 {linked} 팀이 만듭니다. 채널을 함께 쓰면 {network} 워크스페이스에 초대하지 않고도 그 팀에 물어볼 수 있습니다."
   ],
   "talking_intro": [
     "You can ask another team a question about your checklist without inviting them into {network}. Start by asking chief in **#founders**:\n\n> Which workspaces can we chat with? Tell me what they can see of our checklist.",

@@ -482,9 +482,10 @@ a network, a request for phone notices that come through it, which a line of the
 query its page asks of the program that knows (`first_day/pages.rs`), so no agent and no program keeps the
 list, and one more line is one more such query. What the founder turns on and off with the recommended network
 (updates, chat) stands on two tutorials as the link to a switch alone on its line (`first_day/switches.rs`), which
-the page shows as that program's own card: release's for updates, crosspond's for the channel. Each program answers
-what a press sends (`link_actions`, `crosspond-contract`'s `offered`): a `Together` in the founder's own vote, whose
-parts valset carries out one by one, so a part that is done already is refused alone and the same press works again.
+the page shows as that program's own card: release's for updates, crosspond's for the channel. The list has a line for
+each, ticked once the card reads on. Each program answers what a press sends (`link_actions`, `crosspond-contract`'s
+`offered`): a `Together` in the founder's own vote, whose parts valset carries out one by one, so a part that is done
+already is refused alone and the same press works again.
 Where either program is from before its switch, the tutorials explain and offer nothing to press. The first message carries the list's link. The list and tutorials get
 their words from the crate's `pack/`, in every language the founding speaks. They hold the names and rooms of
 `onboarding.toml` and the labels of the buttons they send a founder to, which tests compare with the views' own

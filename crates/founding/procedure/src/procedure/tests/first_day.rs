@@ -5,7 +5,8 @@ use std::collections::BTreeSet;
 
 use abi::open::Open;
 use approvals_contract as approvals;
-use crosspond_contract::offered::{CHANNEL, Offered};
+use crosspond_contract::RoleFrom;
+use crosspond_contract::offered::{CHANNEL, MESSAGES, Offered, Stands};
 use hierarchy_contract::{self as hierarchy, Child, Parent, Placed, Spot};
 use json_render_spec::{Spec, check, misfit, pointer, read_whole};
 use pages_contract as pages;
@@ -639,6 +640,38 @@ fn the_list_says_how_phone_notices_stand_whatever_push_and_crosspond_answer() {
     ];
     for (state, expected) in cases {
         assert_eq!(said_of_phone_notices(desk, &state), expected, "{state}");
+    }
+}
+
+#[test]
+fn the_list_ticks_the_shared_channel_exactly_when_its_switch_reads_on() {
+    let fake = founded("en", Some(RECOMMENDED));
+    let desk = &fake.chain.borrow().desk;
+    let (_, list) = desk.page(SET_UP);
+    let mut specs = screens(list).into_iter().map(|screen| spec(&screen));
+    let spec = specs.find(|spec| spec.queries.contains_key("/channel"));
+    let spec = spec.expect("a screen of the list asks how the channel stands");
+    let question = spec.queries["/channel"].as_ref().unwrap();
+    assert_eq!(question.program, crosspond::PROGRAM);
+    let network = abi::hex(&RECOMMENDED.network);
+    let asked = json!({ "role_from": { "network": network, "role": MESSAGES } });
+    assert_eq!(question.query, asked);
+    let (talking, _) = desk.page(TALKING);
+    let tutorial = format!("duck://{CHAIN}/@{}/{talking}", pages::PROGRAM);
+    let mut elements = spec.elements.values();
+    assert!(elements.any(|element| element.props.get("href") == Some(&json!(tutorial))));
+    for (open, decided) in [(None, false), (None, true), (Some(7), true)] {
+        let role = RoleFrom { open, decided };
+        let on = Stands::of(&role, (open.is_some(), None), None) == Stands::On;
+        let state = json!({ "channel": { "open": open, "decided": decided } });
+        let mut elements = spec.elements.values();
+        let ticked = elements.any(|element| {
+            let stands = element.visible.as_ref();
+            let stands = stands.filter(|stands| stands.to_string().contains("/channel/"));
+            (element.props.get("name") == Some(&json!("CircleCheck")))
+                & stands.is_some_and(|stands| holds(stands, &state))
+        });
+        assert_eq!(ticked, on, "{state}");
     }
 }
 

@@ -3,7 +3,7 @@
 //! (crosspond-contract's `offered`). Here too is how phone notices stand that come through that network.
 
 use crosspond_contract::Op as Crosspond;
-use crosspond_contract::offered::{CHANNEL, Offered};
+use crosspond_contract::offered::{CHANNEL, MESSAGES, Offered};
 use forge_sync_contract::{self as forge_sync, CODE, copy_name};
 use release_contract as release;
 use serde_json::{Value, json};
@@ -97,6 +97,11 @@ impl<'a> Switches<'a> {
     pub fn followed(&self) -> Value {
         let query = json!({ "followed": { "network": self.id(), "channel": release::STABLE } });
         asked(release::PROGRAM, query, "/followed")
+    }
+
+    pub fn messages_role(&self) -> Value {
+        let query = json!({ "role_from": { "network": self.id(), "role": MESSAGES } });
+        asked(CROSSPOND, query, "/role_from")
     }
 
     /// How phone notices stand, for the line of the list that asks `queries` and is ticked as they are on.
