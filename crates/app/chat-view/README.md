@@ -172,7 +172,8 @@ which is English whoever reads.
   the same ids, at the place it last stood. A frame that leaves the tree loses its view, and with it
   everything conversations-view received, so the next room or thread only moves the frame to another
   address. It lies whole under the edge of a box that shows nothing past its edges
-  (`frame::out_of_sight`), where the host finds it off the screen. chat tells such a frame it is put
+  (`frame::out_of_sight`), or, for a thread that stood beside its room, past the right edge of one (`ui::side::shut`),
+  where the host finds it off the screen. chat tells such a frame it is put
   away (`Given::hidden`): it stands as it was while a page that slides off the phone still shows it, and
   then asks the node nothing until it is shown. A page the phone's stack still holds is open under the page over it, so its
   frame is told nothing; the host has it wait, a link chat hands it too, until it is uncovered. Another reader starts with
@@ -240,6 +241,13 @@ which is English whoever reads.
 - `heard.rs` holds what is told: a room's row says its marks with its name (`row`), and what an act did,
   a refusal and what a search found are told once, over the whole view, in Browse, or in the side pane
   while it is a dialog over the room (`told`, `matched`).
+- A pane beside the room slides in from the right as it opens and back out as it shuts, in the house's times, and
+  turns back from where it is when it is opened or shut on its way (`ui/side.rs`, `open` and `shut`). Only the pane
+  moves: the room gives way to it, and has its whole width again, at once, so its words wrap once. Its place is drawn
+  whether it is open or not, since the app eases only what it drew before; shut, it lies past the view's right edge,
+  with the thread's frame in it. Details and the widget's pane go from the state at once, and the app draws what they
+  showed until they are out (`Motion::exit`). Nothing slides as a room comes or goes with its pane, as one pane takes
+  the place of another (`Turns`), or where the pane is a dialog over a narrow room.
 - Channel details and the widget's pane take the keyboard as they open and give it back as they close.
   So does a thread a press opens (`Chat::thread_takes_the_keys`): its pane at once and, where the
   press asked to write, its reply field as the frame draws it. As it closes the room's composer has it.

@@ -37,6 +37,8 @@ pub struct Chat {
     pub(crate) threads_open: crate::threads_open::ThreadsOpening,
     #[serde(skip)]
     pub(crate) frames: crate::frame::Frames,
+    #[serde(skip)]
+    pub(crate) beside: crate::ui::side::Turns,
     /// How often this view began, counted on in the one that takes its place: `Given::start`.
     #[serde(default)]
     pub(crate) starts: u64,

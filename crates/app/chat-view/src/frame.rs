@@ -314,7 +314,7 @@ impl Chat {
         self.framed(key, (id, root), given, cx)
     }
 
-    fn frame_hidden(
+    pub(crate) fn frame_hidden(
         &self,
         key: &'static str,
         id: &str,

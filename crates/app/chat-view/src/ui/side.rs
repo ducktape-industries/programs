@@ -1,8 +1,10 @@
 //! Thread and channel-details panes: the thread beside the room is conversations-view's, drawn in an
-//! embed under chat's header.
+//! embed under chat's header. Each pane beside the room slides in as it opens and out as it shuts
+//! ([`open`], [`shut`]).
 
+use view::motion::{Exit, Motion};
 use view::prelude::*;
-use view::{Div, Stateful};
+use view::{Div, Stateful, relative};
 
 use crate::frame::out_of_sight;
 use crate::members::{Line, Seatable};
@@ -11,19 +13,54 @@ use crate::ui::{dialogs, notices, room, sealing, widget};
 use crate::words;
 use crate::{ChannelInfo, Chat, Details, Press};
 use chat_contract::Principal;
-use view::design::Ladder;
+use view::design::{Ladder, Moved, SidePane};
 
 pub(super) const DETAILS_CLOSE: &str = "chat-details-close";
 pub(crate) const THREAD_PANE: &str = "chat-thread-pane";
+const THREAD_FRAME: &str = "chat-thread-frame";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Beside {
+pub(crate) enum Beside {
     Details,
     Thread,
     Widget,
 }
 
+/// What stood beside each room and what came of it, so that a pane slides as it opens or shuts, never
+/// as the room comes with it.
+pub(crate) type Turns = design::Moves<Option<String>, Option<Beside>>;
+
 impl Beside {
+    pub(super) const EVERY: [Self; 3] = [Self::Details, Self::Widget, Self::Thread];
+
+    /// Its place beside the room, and what slides in there.
+    fn names(self) -> (&'static str, &'static str) {
+        match self {
+            Self::Details => ("chat-details-place", "chat-details-slides"),
+            Self::Thread => ("chat-thread-place", "chat-thread-slides"),
+            Self::Widget => ("chat-widget-place", "chat-widget-slides"),
+        }
+    }
+
+    /// The pane it is beside the room, where the view is wide enough to dock it.
+    pub(super) fn docked(self, chat: &Chat, cx: &App) -> Option<SidePane> {
+        let side = match self {
+            Self::Details | Self::Widget => chat.layout.details_pane(),
+            Self::Thread => chat.thread_pane(cx),
+        };
+        Some(side).filter(|&side| cx.measure(move |size| side.docks(size.width)))
+    }
+
+    /// How it goes to where it is, now that `now` stands beside the room. Of two panes that take turns
+    /// neither slides: the place beside the room stays open.
+    pub(super) fn goes(self, now: Option<Self>, turn: Option<&Moved<Option<Self>>>) -> Motion {
+        match (now, turn.map(|turn| turn.from)) {
+            (Some(now), Some(None)) if now == self => design::eases(design::ARRIVE),
+            (None, Some(Some(was))) if was == self => design::eases(design::LEAVE),
+            _ => design::stands(),
+        }
+    }
+
     pub(super) fn of(chat: &Chat, cx: &App) -> Option<Self> {
         let details = chat.details.is_some() && chat.room.is_some();
         let thread = chat.thread_beside(cx).is_some();
@@ -58,15 +95,143 @@ impl Chat {
     }
 }
 
+/// Where a pane stands beside the room, as wide open as shut. It is drawn either way: the app eases only
+/// what it drew before, and turns back what is still on its way from where that is.
+fn place(beside: Beside, side: SidePane) -> Stateful<Div> {
+    let (place, _) = beside.names();
+    side.pane(div().id(place).h_full())
+}
+
+/// What slides in the pane's place, and lies past the view's right edge while that is shut.
+fn slides(beside: Beside, is_open: bool, goes: Motion, theme: &Theme) -> Stateful<Div> {
+    let (_, slides) = beside.names();
+    let past_the_edge = match is_open {
+        true => 0.,
+        false => 1.,
+    };
+    div()
+        .id(slides)
+        .relative()
+        .left(relative(past_the_edge))
+        .size_full()
+        .bg(theme.background)
+        .motion(goes)
+}
+
+/// The open pane in its place, in a row with the room: that gives way at once, so its words wrap once.
+pub(super) fn open(
+    beside: Beside,
+    side: SidePane,
+    goes: Motion,
+    pane: Stateful<Div>,
+    theme: &Theme,
+) -> Stateful<Div> {
+    let pane = match beside {
+        Beside::Details | Beside::Widget => pane.motion(stays_as_it_leaves()),
+        Beside::Thread => pane,
+    };
+    place(beside, side)
+        .motion(design::stands())
+        .child(slides(beside, true, goes, theme).child(pane))
+}
+
+/// The place of a pane that is shut, over the room, which has its whole width again at once. The pane
+/// takes its edge along as it slides out, and no press: one would take the keys with it.
+pub(super) fn shut(
+    chat: &Chat,
+    beside: Beside,
+    side: SidePane,
+    goes: Motion,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Div {
+    let left = match beside {
+        Beside::Details | Beside::Widget => None,
+        Beside::Thread => thread_left(chat, cx, theme, ladder),
+    };
+    let line = || div().w(px(1.)).h_full();
+    let edge = line().absolute().top_0().left(px(-1.)).bg(theme.border);
+    let no_press = div().absolute().inset_0().occlude();
+    let slides = slides(beside, false, goes.clone(), theme)
+        .child(edge)
+        .children(left)
+        .child(no_press);
+    let place = place(beside, side).invisible().motion(goes);
+    div()
+        .absolute()
+        .inset_0()
+        .flex()
+        .overflow_hidden()
+        .child(side.rest(div()))
+        .child(line().flex_none())
+        .child(place.child(slides))
+}
+
+/// What a pane holds goes as its state does. The app draws it on for as long as its place slides out.
+fn stays_as_it_leaves() -> Motion {
+    Motion {
+        exit: Some(Exit {
+            timing: design::LEAVE,
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
 pub fn thread(
     chat: &Chat,
     cx: &mut Context<Chat>,
     theme: &Theme,
     ladder: &Ladder,
 ) -> Stateful<Div> {
+    let shown = chat.thread_beside(cx);
+    let pane = thread_headed(chat, shown, cx, theme, ladder)
+        .focusable()
+        .tab_stop(false);
+    match chat.room.as_ref().zip(shown) {
+        Some((open, root)) => pane.child(room::frame(
+            chat,
+            THREAD_FRAME,
+            &open.id,
+            Some(root),
+            cx,
+            (theme, ladder),
+        )),
+        None => pane.child(empty_state(
+            "chat-thread-empty",
+            "messages-square",
+            say!(no_thread_open),
+            say!(choose_reply_from_room),
+            ladder,
+            theme,
+        )),
+    }
+}
+
+/// The thread that stood beside the room last, as it slides out. Its frame goes on past the edge, for
+/// the thread that opens next.
+fn thread_left(
+    chat: &Chat,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Option<Stateful<Div>> {
+    let (id, root) = chat.frames.thread_stood.as_ref()?;
+    let frame = chat.frame_hidden(THREAD_FRAME, id, Some(*root), cx)?;
+    let pane = thread_headed(chat, Some(*root), cx, theme, ladder);
+    Some(pane.child(frame.flex_1().min_h(px(0.)).w_full()))
+}
+
+fn thread_headed(
+    chat: &Chat,
+    shown: Option<u64>,
+    cx: &mut Context<Chat>,
+    theme: &Theme,
+    ladder: &Ladder,
+) -> Stateful<Div> {
     let close =
         cx.listener(|chat, _: &ClickEvent, window, cx| chat.shut(Beside::Thread, window, cx));
-    let shown = chat.thread_beside(cx);
     let offers = |root: &u64| chat.offers_huddle(Some(*root));
     let huddle = shown.filter(offers).map(|root| {
         let open = cx.listener(move |chat, _: &ClickEvent, _, cx| chat.open_huddle(Some(root), cx));
@@ -74,10 +239,8 @@ pub fn thread(
         let named = words::in_this_thread(&label);
         button("chat-thread-huddle", label, ladder, theme, open).named(named)
     });
-    let pane = div()
+    div()
         .id(THREAD_PANE)
-        .focusable()
-        .tab_stop(false)
         .h_full()
         .flex()
         .flex_col()
@@ -106,40 +269,13 @@ pub fn thread(
                             close,
                         )),
                 )),
-        );
-    match chat.room.as_ref().zip(shown) {
-        Some((open, root)) => pane.child(room::frame(
-            chat,
-            "chat-thread-frame",
-            &open.id,
-            Some(root),
-            cx,
-            (theme, ladder),
-        )),
-        None => pane.child(empty_state(
-            "chat-thread-empty",
-            "messages-square",
-            say!(no_thread_open),
-            say!(choose_reply_from_room),
-            ladder,
-            theme,
-        )),
-    }
+        )
 }
 
-pub(super) fn thread_kept(
-    chat: &Chat,
-    cx: &mut Context<Chat>,
-) -> (Option<AnyElement>, Option<AnyElement>) {
-    let Some(pane) = chat.thread_kept(THREAD_PANE, cx) else {
-        return (None, None);
-    };
-    let side = chat.thread_pane(cx);
-    let kept = Some(out_of_sight(side.pane(pane)));
-    match cx.measure(move |size| side.docks(size.width)) {
-        true => (kept, None),
-        false => (None, kept),
-    }
+/// The thread that stood, kept over a room too narrow to have it beside, where it opens over all of it.
+pub(super) fn thread_kept_over(chat: &Chat, cx: &mut Context<Chat>) -> Option<AnyElement> {
+    let pane = chat.thread_kept(THREAD_PANE, cx)?;
+    Some(out_of_sight(chat.thread_pane(cx).pane(pane)))
 }
 
 pub(super) fn details_title(chat: &Chat) -> &'static str {

@@ -162,6 +162,8 @@ fn connected(
 ) -> impl IntoElement {
     let beside = Beside::of(chat, cx);
     let docked = docked(chat, cx);
+    let room = chat.room.as_ref().map(|room| room.id.clone());
+    let turn = chat.beside.row(room, beside, cx);
     let main = |main: Stateful<Div>| match docked {
         Some(side) => side.rest(main),
         None => main,
@@ -176,17 +178,26 @@ fn connected(
         .relative()
         .flex()
         .size_full()
+        .overflow_hidden()
         .child(main);
     let room_drawn = chat.room.is_some() && !chat.inbox_open;
     let room_kept = match room_drawn {
         true => None,
         false => chat.room_out_of_sight("chat-room", cx),
     };
-    let (kept_beside, kept_over) = match beside {
-        Some(Beside::Thread) => (None, None),
-        _ => side::thread_kept(chat, cx),
-    };
-    let panes = panes.children(room_kept).children(kept_beside);
+    let (mut shut, mut kept_over) = (Vec::new(), None);
+    let others = Beside::EVERY.into_iter();
+    for other in others.filter(|other| beside != Some(*other)) {
+        match (other.docked(chat, cx), other) {
+            (Some(side), _) => {
+                let goes = other.goes(beside, turn.as_ref());
+                shut.push(side::shut(chat, other, side, goes, cx, theme, ladder));
+            }
+            (None, Beside::Thread) => kept_over = side::thread_kept_over(chat, cx),
+            (None, Beside::Details | Beside::Widget) => {}
+        }
+    }
+    let panes = panes.children(room_kept).children(shut);
     let title = match beside {
         Some(Beside::Details) => side::details_title(chat),
         Some(Beside::Thread) => words::THREAD.said(),
@@ -213,10 +224,12 @@ fn connected(
                     chat.shut(beside, window, cx);
                 }
             });
-            let pane = side
-                .pane(pane)
+            let pane = pane
+                .size_full()
                 .on_key_down(escape)
                 .consumes_keys(["escape"]);
+            let goes = beside.goes(Some(beside), turn.as_ref());
+            let pane = side::open(beside, side, goes, pane, theme);
             let divider = divider(chat, beside, cx, theme);
             (panes.child(divider).child(pane), None)
         }
@@ -236,11 +249,7 @@ fn connected(
 
 /// The pane beside the room, where the view is wide enough to dock it.
 fn docked(chat: &Chat, cx: &App) -> Option<design::SidePane> {
-    let side = match Beside::of(chat, cx)? {
-        Beside::Details | Beside::Widget => chat.layout.details_pane(),
-        Beside::Thread => chat.thread_pane(cx),
-    };
-    Some(side).filter(|&side| cx.measure(move |size| side.docks(size.width)))
+    Beside::of(chat, cx)?.docked(chat, cx)
 }
 
 fn drawn(
