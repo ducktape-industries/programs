@@ -1039,6 +1039,16 @@
       }
     ],
     [
+      "Later<Option<LimitReached>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<LimitReached>"
+          ]
+        }
+      }
+    ],
+    [
       "Later<Option<NoticeSealed>>",
       {
         "tuple": {
@@ -1110,6 +1120,25 @@
           "fields": {
             "unnamed_fields": [
               "Told"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "LimitReached",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "day",
+                "u64"
+              ],
+              [
+                "a_day",
+                "u64"
+              ]
             ]
           }
         }
@@ -2119,6 +2148,26 @@
               1,
               "Some",
               "BlobId"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<LimitReached>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "LimitReached"
             ]
           ]
         }
@@ -5459,6 +5508,10 @@
               [
                 "sent/",
                 "Relayed"
+              ],
+              [
+                "limit-reached",
+                "LimitReached"
               ]
             ]
           }
@@ -5929,6 +5982,10 @@
               [
                 "through",
                 "Option<[u8; 32]>"
+              ],
+              [
+                "limit_reached",
+                "Later<Option<LimitReached>>"
               ]
             ]
           }

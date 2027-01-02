@@ -1,13 +1,16 @@
 //! The most wakes the relay may hand on for a linked network in a day, and what it counted of each. The
 //! relay asks for both before a batch, and tells what it counted by its own key, which may say that and
-//! nothing else here.
+//! nothing else here. A network that sends through another's relay keeps what that one said of its limit.
 use std::collections::BTreeMap;
 
 use abi::open::Open;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use crosspond_contract::lets::by_whoever_holds_links;
 use program::{Error, ExecCtx, QueryCtx, invalid, not_found};
-use push_contract::{Counted, DAY_MS, Limits, LinkId, MaySend, NetworkId, ROLE, SentBy, Tallied};
+use push_contract::{
+    Counted, DAY_MS, LimitReached, Limits, LinkId, MaySend, NetworkId, ROLE, Routed, SentBy,
+    Tallied,
+};
 use store::{Item, Map, PageRequest, PageResponse};
 
 use crate::{ROUTED, sender};
@@ -18,6 +21,7 @@ const PAGE: u64 = 500;
 pub(crate) const FOR_ALL: Item<u64> = Item::new("limit");
 pub(crate) const OF_ONE: Map<NetworkId, u64> = Map::new("limits/");
 pub(crate) const SENT: Map<NetworkId, Relayed> = Map::new("sent/");
+pub(crate) const REACHED: Item<LimitReached> = Item::new("limit-reached");
 
 /// What the relay told of one network.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -83,6 +87,25 @@ pub(crate) fn may_send(ctx: &QueryCtx, link: Option<LinkId>) -> Result<MaySend, 
         day,
         counted,
     })
+}
+
+pub(crate) fn relay_answered(
+    ctx: &ExecCtx,
+    route: &Routed,
+    reached: Option<LimitReached>,
+) -> Result<(), Error> {
+    if ROUTED.get(ctx)?.as_ref() == Some(route) {
+        match reached {
+            Some(reached) => REACHED.put(ctx, &reached),
+            None => REACHED.remove(ctx),
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn reached(ctx: &QueryCtx) -> Result<Option<LimitReached>, Error> {
+    let today = ctx.env().time / DAY_MS;
+    Ok(REACHED.get(ctx)?.filter(|reached| reached.day >= today))
 }
 
 fn counted_on(ctx: &QueryCtx, network: &NetworkId, day: u64) -> Result<Counted, Error> {

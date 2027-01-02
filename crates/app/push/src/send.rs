@@ -1,6 +1,6 @@
-//! A sender's batch leaves through egress to the route's relay, and `HANDED` keeps how it stands: its
-//! sender hands one that failed again and goes on past one that is over. The relay's receipt names the
-//! wakes whose provider called the device gone, which retire their registrations.
+//! A sender's batch leaves through egress to the route's relay, and `HANDED` keeps how it stands: a failed
+//! one is handed again, and one that is over is gone past. The relay answers which devices are gone, whose
+//! registrations end, and in a header that this network reached its limit of the day.
 use abi::role::halo::http;
 use abi::{BlobId, HashKind};
 use borsh::BorshDeserialize;
@@ -8,12 +8,13 @@ use egress_trait::{Request, WEB};
 use pending_trait::Delivery;
 use program::{Ctx, Error, ExecCtx, unauthorized, wrong_state};
 use push_contract::{
-    BATCH_HEADER, BATCH_TARGET, Handed, Receipt, Routed, Signed, Stands, header_value, never_taken,
+    BATCH_HEADER, BATCH_TARGET, Handed, LIMIT_REACHED_HEADER, LimitReached, Receipt, Routed,
+    Signed, Stands, header_value, never_taken,
 };
 use store::Item;
 
-use crate::ROUTED;
 use crate::devices::{Retired, retire_gone};
+use crate::{ROUTED, limit};
 
 pub(crate) const HANDED: Item<Handed> = Item::new("handed");
 const BODY: &str = "push-batch";
@@ -62,6 +63,12 @@ fn receipt(response: &http::Response) -> Result<Receipt, Error> {
     }
 }
 
+fn limit_reached(response: &http::Response) -> Option<LimitReached> {
+    let mut headers = response.headers.iter();
+    let (_, said) = headers.find(|(name, _)| name.eq_ignore_ascii_case(LIMIT_REACHED_HEADER))?;
+    LimitReached::read(said)
+}
+
 /// How the batch stands by what came of this try. A batch has two where no computer answered the first:
 /// it is over by the answer of either, and failed by the newest alone.
 fn stands(ctx: &ExecCtx, tried: &Handed, stands: Stands) -> Result<(), Error> {
@@ -97,9 +104,10 @@ pub(crate) async fn send_batch(
     HANDED.put(ctx, &tried);
     let body = ctx.blob_put_on(HashKind::Sha256, BODY, body, THE_BATCH_ON_ITS_WAY_OUT)?;
     let answer = egress_trait::request(ctx, request(&route, signed, body)).await;
-    match answer.and_then(|response| receipt(&response)) {
-        Ok(receipt) => {
+    match answer.and_then(|response| Ok((receipt(&response)?, limit_reached(&response)))) {
+        Ok((receipt, reached)) => {
             stands(ctx, &tried, Stands::Over)?;
+            limit::relay_answered(ctx, &route, reached)?;
             retire_gone(ctx, &wakes, &receipt.gone)
         }
         Err(Error { message: why, .. }) => stands(ctx, &tried, Stands::Failed { why }),

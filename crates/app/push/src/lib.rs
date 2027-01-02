@@ -13,7 +13,7 @@ mod send;
 mod tests;
 mod through;
 
-use abi::open::Open;
+use abi::open::{Later, Open};
 use abi::role::halo::Capability;
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use crosspond_trait::Packet;
@@ -90,6 +90,7 @@ impl Program for Push {
         limit::FOR_ALL.table(),
         limit::OF_ONE.table(),
         limit::SENT.table(),
+        limit::REACHED.table(),
     ];
 
     const IMPLEMENTS: Option<::program::implements::Implements> =
@@ -252,7 +253,12 @@ fn waking(ctx: &QueryCtx) -> Result<Option<Waking>, Error> {
         Path::Local { .. } => None,
         Path::Linked { relay, .. } => Some(relay.network),
     };
-    Ok(its_slot.map(|_| Waking { key, through }))
+    let limit_reached = Later(limit::reached(ctx)?);
+    Ok(its_slot.map(|_| Waking {
+        key,
+        through,
+        limit_reached,
+    }))
 }
 
 fn sender(ctx: &QueryCtx, link: Option<LinkId>) -> Result<Option<Authority>, Error> {
@@ -346,6 +352,7 @@ fn keep(ctx: &ExecCtx, route: Option<&Routed>) {
         None => ROUTED.remove(ctx),
     }
     ROUTE.remove(ctx);
+    limit::REACHED.remove(ctx);
 }
 
 async fn set(ctx: &Ctx, route: Option<Routed>) -> Result<(), Error> {

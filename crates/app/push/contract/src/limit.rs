@@ -10,6 +10,7 @@ use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use crate::Authority;
 
 pub const DAY_MS: u64 = 86_400_000;
+pub const LIMIT_REACHED_HEADER: &str = "push-limit-reached";
 
 /// What the relay counted of a network's wakes, those that show nothing among them: how many it handed
 /// on, how many of those went nowhere though no device was gone, and how many it kept back past the limit.
@@ -61,6 +62,28 @@ pub struct MaySend {
     pub a_day: Option<u64>,
     pub day: u64,
     pub counted: Counted,
+}
+
+/// What the relay says beside its receipt, in `LIMIT_REACHED_HEADER`, to a network that sent as many as it
+/// may a day: no more of it reach a phone before this day, in UTC from 1970, is over.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct LimitReached {
+    pub day: u64,
+    pub a_day: u64,
+}
+
+impl LimitReached {
+    pub fn header_value(&self) -> String {
+        format!("{} {}", self.day, self.a_day)
+    }
+
+    pub fn read(value: &str) -> Option<Self> {
+        let (day, a_day) = value.split_once(' ')?;
+        Some(Self {
+            day: day.parse().ok()?,
+            a_day: a_day.parse().ok()?,
+        })
+    }
 }
 
 /// What the relay counted of a link's network from the start of a day, so telling it again adds nothing.

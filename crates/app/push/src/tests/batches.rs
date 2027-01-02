@@ -1,5 +1,6 @@
 use awaits_role::Resolve as _;
 use program::Ticket;
+use push_contract::{DAY_MS, LimitReached};
 
 use super::*;
 use crate::batch::{Batch, Class, Wake};
@@ -94,11 +95,13 @@ struct Relay;
 const OPEN: Item<Vec<Ticket>> = Item::new("open");
 const BODIES: Item<Vec<Vec<u8>>> = Item::new("bodies");
 
-/// What comes of the open request at this place: the relay's status and body, or a cut connection.
+/// What comes of the open request at this place: the relay's status and body, or a cut connection, and
+/// what the relay says of the limit beside it.
 #[derive(Clone, Debug, BorshSerialize, BorshDeserialize, BorshSchema)]
 struct Comes {
     of: u32,
     answer: Option<(u16, Vec<u8>)>,
+    limit: Option<String>,
 }
 
 impl Program for Relay {
@@ -109,14 +112,17 @@ impl Program for Relay {
     type Query = ();
     type Reply = Vec<Vec<u8>>;
 
-    fn execute(ctx: &ExecCtx, Comes { of, answer }: Comes) -> Result<(), Error> {
+    fn execute(ctx: &ExecCtx, Comes { of, answer, limit }: Comes) -> Result<(), Error> {
         let mut open = OPEN.get(ctx)?.unwrap_or_default();
         let ticket = open.remove(of as usize);
         OPEN.put(ctx, &open);
         let answer = match answer {
             Some((status, body)) => Ok(abi::encode(&abi::role::halo::http::Response {
                 status,
-                headers: Vec::new(),
+                headers: limit
+                    .map(|said| ("Push-Limit-Reached".into(), said))
+                    .into_iter()
+                    .collect(),
                 body,
             })),
             None => Err(program::wrong_state("the connection was cut")),
@@ -201,7 +207,12 @@ impl Sending {
     }
 
     fn comes(&self, of: u32, answer: Option<(u16, Vec<u8>)>) {
-        let comes = Comes { of, answer };
+        self.comes_saying(of, answer, None);
+    }
+
+    fn comes_saying(&self, of: u32, answer: Option<(u16, Vec<u8>)>, limit: Option<&str>) {
+        let limit = limit.map(str::to_owned);
+        let comes = Comes { of, answer, limit };
         self.chain
             .submit(Origin::Root, Relay::NAME, &comes)
             .unwrap();
@@ -215,6 +226,14 @@ impl Sending {
         let handed = handed.read().unwrap();
         assert_eq!(handed.key, KEY);
         (handed.sequence, handed.at, handed.stands)
+    }
+
+    fn limit_reached(&self, time: u64) -> Option<LimitReached> {
+        let now = Env {
+            time,
+            ..MockHost::env(PROGRAM)
+        };
+        crate::limit::reached(&self.push.query(now)).unwrap()
     }
 
     fn holds_a_body(&self) -> bool {
@@ -311,4 +330,43 @@ fn a_batch_on_its_way_as_the_program_changes_fails_and_one_that_is_over_stays_so
     sending.comes(1, Some((200, receipt())));
     changes();
     assert_eq!(sending.stands(), (1, 2, Stands::Over));
+}
+
+#[test]
+fn a_network_knows_that_its_limit_is_reached_until_the_day_is_over_or_the_relay_says_no_more_of_it()
+{
+    let sending = Sending::started();
+    let reached = LimitReached { day: 5, a_day: 40 };
+    let (that_day, the_next) = (6 * DAY_MS - 1, 6 * DAY_MS);
+    let answers = |sequence, status, said: Option<&str>| {
+        sending.hands_as(KEY, sequence).unwrap();
+        sending.comes_saying(0, Some((status, receipt())), said);
+        sending.limit_reached(that_day)
+    };
+    assert_eq!(answers(1, 200, None), None);
+    assert_eq!(
+        answers(2, 200, Some(&reached.header_value())),
+        Some(reached)
+    );
+    assert_eq!(sending.limit_reached(the_next), None);
+    assert_eq!(
+        answers(3, 503, None),
+        Some(reached),
+        "a relay that is down says nothing"
+    );
+    assert_eq!(answers(3, 200, Some("many")), None);
+
+    sending.hands_as(KEY, 4).unwrap();
+    let another = Routed {
+        link: None,
+        key: [13; 32],
+        relay: relay(),
+    };
+    ROUTED.put(&sending.push.exec(MockHost::env(PROGRAM)), &another);
+    sending.comes_saying(0, Some((200, receipt())), Some(&reached.header_value()));
+    assert_eq!(
+        sending.limit_reached(that_day),
+        None,
+        "said of the route before"
+    );
 }

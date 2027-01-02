@@ -370,6 +370,14 @@ fn a_new_key_that_came_to_nothing_leaves_the_link_to_the_one_the_route_has() {
     assert_eq!(routed(&chain), Some(over(LINK, KEY)));
 }
 
+fn wakes(through: Option<NetworkId>) -> Option<Waking> {
+    Some(Waking {
+        key: KEY,
+        through,
+        limit_reached: Later(None),
+    })
+}
+
 #[test]
 fn notices_wake_a_phone_while_the_route_is_open_and_its_sender_runs() {
     let chain = founded(&[LINK]);
@@ -379,7 +387,7 @@ fn notices_wake_a_phone_while_the_route_is_open_and_its_sender_runs() {
     assert_eq!(waking(&chain), None, "it has no route yet");
     answers(&chain, LINK, 1, &Ok(Open::from(relay())));
     let through = Some(PEER);
-    assert_eq!(waking(&chain), Some(Waking { key: KEY, through }));
+    assert_eq!(waking(&chain), wakes(through));
     PLACED.set(Vec::new());
     assert_eq!(waking(&chain), None, "nothing sends there any more");
     PLACED.set(vec![KEY]);
@@ -392,7 +400,7 @@ fn notices_wake_a_phone_while_the_route_is_open_and_its_sender_runs() {
     let route = Some(here);
     by_the_holder(&chain, Op::SetRoute { route }).unwrap();
     let through = None;
-    assert_eq!(waking(&chain), Some(Waking { key: KEY, through }));
+    assert_eq!(waking(&chain), wakes(through));
 }
 
 #[test]

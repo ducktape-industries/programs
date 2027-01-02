@@ -2,18 +2,19 @@
 //! and the batch handed to the relay last.
 use abi::NetworkId;
 use abi::carrier::crosspond::LinkId;
-use abi::open::Open;
+use abi::open::{Later, Open};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 
-use crate::{Key, RelayAt};
+use crate::{Key, LimitReached, RelayAt};
 
 /// How notices reach devices whose app is closed, while they do: the sending key, held by a computer
-/// this program runs on, and the network whose relay they go through, none for a relay of this
-/// network's own.
+/// this program runs on, the network whose relay they go through, none for a relay of this network's
+/// own, and the limit of today where that network set one and it is reached.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Waking {
     pub key: Key,
     pub through: Option<NetworkId>,
+    pub limit_reached: Later<Option<LimitReached>>,
 }
 
 /// What a peer told a sending key answers: its relay as another network reaches it, by its URL, or

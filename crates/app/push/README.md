@@ -31,11 +31,13 @@ Go down these in order. The first that answers as described is the reason.
 8. The route goes over a link and that network turned this one's phone notifications off: crosspond's
    `{"connection": {"network": "<their genesis id>"}}` lists `push` under `theirs` as declined, or not at all. Its relay
    then drops what this network sends, and nothing here says so: `handed` reads `over`. Only its people turn it on
-   again, and notices go at once from then on, without those of the time between. It may also have limited how many
-   a day it takes: past that no phone here rings until the next day begins in UTC, `handed` still reads `over`, and
-   only its people see it, as `## Limit what linked networks send` has it. Ask them.
-9. What happened doesn't ring at all, or they silenced it themselves, the whole app or one room: attribution's
-   guide, `## Reach a person who is away`.
+   again, and notices go at once from then on, without those of the time between.
+9. That network lets only so many of this one's go a day, and as many went: `"waking"` answers `limit_reached` with the
+   `day` and how many it takes, `a_day`. No phone here rings, for a call neither, until that day is over in UTC.
+   People find what came meanwhile in the app. Say until when in their own time, and ask that network's people for
+   more if it was an ordinary day.
+10. What happened doesn't ring at all, or they silenced it themselves, the whole app or one room: attribution's
+    guide, `## Reach a person who is away`.
 
 Say which one it was in a sentence, not the list you went through.
 
@@ -95,7 +97,8 @@ every notification of theirs, and a linked network that goes wrong can send with
    `a_day` null takes either away, and `"limits"` answers what stands. Take a number far above the busiest day `sent`
    shows: an ordinary day must never reach it. A network past it rings no phone, for a call neither, until the next
    day begins in UTC. What it sent meanwhile is not sent later, its people find it in the app, and `kept_back` counts
-   it. Whom crosspond's `Holder` names sets it, else the validators' vote: ask them through approvals.
+   it. Its own `"waking"` tells them so. Whom crosspond's `Holder` names sets it, else the validators' vote: ask them
+   through approvals.
 3. **Stop one.** crosspond keeps who may do what here, so it is asked there, by whom `Holder` names or the vote:
 
    ```json
@@ -171,6 +174,10 @@ notice travels through crosspond.
   (`lets::by_whoever_holds_links`). The relay reads what holds with each batch, lets so many wakes through that the
   day's count does not pass it, and keeps the rest of the batch back. It takes such a batch like any other, or its
   sender would hand it again for hours and ring all of it at midnight.
+- The sending network learns that its limit is reached from the relay alone: the answer to each batch says it in the
+  header `push-limit-reached`, as `<day> <a day>`, for as long as it is so. It is no field of `Receipt`, since a push
+  from before batches were handed again takes a longer receipt for a fault. push keeps what the newest answer said
+  (`limit-reached`), and `Waking` answers it until that day is over here. Another route forgets it.
 - Only the relay knows how many went, since no notice travels over this chain. So it tells: `Tally` holds what it
   counted of each network from the start of a day, and the same told again, or less of it, adds nothing. It is signed
   with the relay's own key, which `routed` names and which holds no account, so it is let past the first line of
