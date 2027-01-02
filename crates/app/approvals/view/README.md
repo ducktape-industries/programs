@@ -15,7 +15,8 @@ Embedded cards leave scrolling to the page that holds them.
 
 A decision opens alone. Its card in a thread and its own screen use `decision::show`. The original
 post opens beside the asker, even after answering. `DecisionContext` gives the work's current title
-and the next number if replaced. Pictures are read at the given snapshots. Each point shows today,
+and the next number if replaced. Pictures are read at the given snapshots. The SDK's `picture::in_its_shape`
+keeps each caption and the choices just below the picture at the width it fits. Each point shows today,
 both outcomes, the cost if any, what can be undone and why the asker prefers one answer.
 
 A single point has two answers. For several, each starts at the recommendation except an irreversible

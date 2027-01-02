@@ -292,13 +292,11 @@ pub(crate) fn show(
                 .and_then(Option::as_ref);
             if let Some(pic) = drawn {
                 let (w, h) = pic.size;
-                today = today.child(
-                    blob_img(pic.blobs.clone())
-                        .max_w_full()
-                        .w(rem(f64::from(w)))
-                        .aspect_ratio(w as f32 / h as f32)
-                        .flex_none(),
-                );
+                let pixels = |side: u32| f32::from(rem(f64::from(side)).to_pixels(cx.rem_size()));
+                today = today.child(view::picture::in_its_shape(
+                    blob_img(pic.blobs.clone()),
+                    (pixels(w), pixels(h)),
+                ));
             }
             let caption = if drawn.is_some() {
                 file.alt.clone()

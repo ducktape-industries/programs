@@ -16,6 +16,133 @@ fn question(n: u64, change: impl FnOnce(&mut Decision)) -> Approval {
     asked(n, &asks, Target::Decision(decision))
 }
 
+fn picture_file(cx: &TestAppContext, width: u32, height: u32) {
+    use files_trait::{EntryInfo, Held, Node, Piece, Query, Reply, Stood};
+
+    let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
+    png.extend(width.to_be_bytes());
+    png.extend(height.to_be_bytes());
+    let size = png.len() as u64;
+    cx.host()
+        .handle::<view::methods::BlobGet>(move |_| Ok(Some(png.clone())));
+    cx.host()
+        .handle::<Asks<files_trait::Asked>>(move |query| match query {
+            Query::Stat { path, at } => Ok(Reply::Stood(Stood {
+                snapshot: at,
+                entry: Some(EntryInfo {
+                    path,
+                    node: Node::File {
+                        file: BlobId::Sha256([1; 32]),
+                        size,
+                        exec: false,
+                    },
+                    meta: BTreeMap::new(),
+                }),
+            })),
+            Query::Held { file } => Ok(Reply::Held(Some(Held {
+                size,
+                meta: BTreeMap::new(),
+                pieces: vec![Piece {
+                    blob: file,
+                    len: size,
+                }],
+                sealed: false,
+            }))),
+            other => panic!("unexpected picture query: {other:?}"),
+        });
+}
+
+#[test]
+fn the_choices_follow_the_caption_at_the_height_the_picture_fits() {
+    let picture = |alt: &str| approvals_contract::Picture {
+        path: "/shared/desk.png".into(),
+        snapshot: [2; 32],
+        alt: alt.into(),
+    };
+    for (pane, (w, h), touch, card, multiple) in [
+        (1440., (1280, 860), false, false, false),
+        (280., (1280, 860), false, true, true),
+        (390., (600, 1200), true, false, true),
+        (390., (130, 65), true, false, false),
+    ] {
+        let ask = question(3, |d| {
+            d.points[0].pictures = vec![picture("Morning")];
+            if multiple {
+                d.points[0].asks = Some("Weekdays?".into());
+                d.points.push(d.points[0].clone());
+                d.points[1].asks = Some("Weekends?".into());
+                d.points[1].pictures = vec![picture("Evening")];
+                d.points[0].pictures.insert(0, picture("Before opening"));
+            }
+        });
+        let signer = ask.signers[0];
+        let book = Book::of(vec![ask]).came_from(3, POST);
+        let mut cx = hosting(&book);
+        picture_file(&cx, w, h);
+        let framing = cx.host().stream::<FramingGiven>();
+        cx.open::<Requests>();
+        framing.send(match card {
+            true => Framing {
+                layout: FrameLayout::Flow,
+                ..Framing::default()
+            },
+            false => Framing::default(),
+        });
+        cx.host().stream::<HostRoute>().send("3".into());
+        cx.simulate_resize(pane, 844.);
+        cx.simulate_touch(touch);
+        if touch {
+            cx.simulate_rem_size(18.);
+        }
+        cx.run_until_parked();
+        sign_in(&cx, signer);
+        cx.run_until_parked();
+        let check = |cx: &TestAppContext| {
+            let page = view::testing::laid::laid(cx.node("decision"), cx.styles(), pane);
+            let column = page.place("decision").unwrap().width();
+            let width = f32::from(view::design::rem(w.into()).to_pixels(cx.rem_size())).min(column);
+            let root = view::px(view::design::ROOT as f32);
+            let between = f32::from(view::design::space::XS.to_pixels(root));
+            let after = f32::from(view::design::space::MD.to_pixels(root));
+            let captions = page.said();
+            let caption = |alt: &str| captions.iter().find(|s| s.says == alt).unwrap().within;
+            let pictures = page.pictures();
+            let before = |alt: &str| {
+                let top = caption(alt).top;
+                let picture = pictures
+                    .iter()
+                    .find(|p| (top - p.bottom - between).abs() <= 1.)
+                    .unwrap();
+                assert!((picture.width() - width).abs() <= 1.);
+                assert!((picture.height() - width * h as f32 / w as f32).abs() <= 1.);
+                picture.top
+            };
+            let choices = |point, alt| {
+                let options = page.place(&format!("decision-3-{point}")).unwrap();
+                let gap = options.top - caption(alt).bottom;
+                assert!((gap - after).abs() <= 1., "{pane}: {gap} below {alt}");
+            };
+            choices(0, "Morning");
+            let morning = before("Morning");
+            if multiple {
+                before("Before opening");
+                assert!((morning - caption("Before opening").bottom - between).abs() <= 1.);
+                before("Evening");
+                choices(1, "Evening");
+            }
+        };
+        check(&cx);
+        let send = if multiple {
+            "decision-all"
+        } else {
+            "decision-yes"
+        };
+        press(&mut cx, send);
+        assert!(cx.has_text("Chosen"));
+        check(&cx);
+    }
+}
+
 #[test]
 fn an_answer_in_the_thread_still_leaves_the_exact_post_and_the_work_with_the_answer() {
     let ask = question(3, |d| d.points[0].yes.says = approvals::APPROVE.into());
