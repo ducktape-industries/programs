@@ -330,6 +330,19 @@ impl Conversation {
         }
     }
 
+    pub(crate) fn cancel_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(menu) = self.menu.as_ref().filter(|menu| menu.mode == Mode::Editing) else {
+            return;
+        };
+        if menu.keyed {
+            window.focus(crate::ui::timeline::grid_id(self, menu.pane));
+        } else {
+            self.focus_field(menu.pane.root(), window);
+        }
+        self.close_menu();
+        cx.notify();
+    }
+
     /// The message the open menu edits, as its composer's target.
     pub(crate) fn editing(&self) -> Option<Target> {
         let menu = self.menu.as_ref().filter(|m| m.mode == Mode::Editing)?;

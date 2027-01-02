@@ -415,9 +415,8 @@ fn composed(
     let commit = match target {
         Target::Post { .. } => Commit::Send,
         Target::Edit { .. } => Commit::Save {
-            cancel: Box::new(cx.listener(|chat, _: &ClickEvent, _, cx| {
-                chat.close_menu();
-                cx.notify();
+            cancel: Box::new(cx.listener(|chat, _: &ClickEvent, window, cx| {
+                chat.cancel_edit(window, cx);
             })),
         },
     };

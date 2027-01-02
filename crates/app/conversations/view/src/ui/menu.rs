@@ -156,9 +156,18 @@ pub fn editing(
     if chat.menu.as_ref()?.pane != pane {
         return None;
     }
+    let cancel = cx.listener(|chat, event: &KeyDownEvent, window, cx| {
+        if super::bare_escape(event) {
+            chat.cancel_edit(window, cx);
+        }
+    });
     Some(
         div()
             .id("chat-message-editing")
+            .role(Role::Group)
+            .aria_label(words::EDITED_MESSAGE)
+            .on_key_down(cancel)
+            .consumes_keys(["escape"])
             .px(design::space::LG)
             .py(design::space::XXS)
             .child(crate::ui::room::composer(

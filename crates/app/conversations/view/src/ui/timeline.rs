@@ -273,6 +273,16 @@ fn at_the_head(line: Stateful<Div>) -> AnyElement {
         .into_any_element()
 }
 
+pub(crate) fn grid_id(chat: &Conversation, pane: Pane) -> ElementId {
+    match pane {
+        Pane::Timeline => MESSAGE_LIST.into(),
+        Pane::Thread(root) if chat.hangs(pane) => {
+            ElementId::Name(format!("chat-thread-list-{root}").into())
+        }
+        Pane::Thread(_) => "chat-thread-list".into(),
+    }
+}
+
 pub(super) fn grid(
     chat: &Conversation,
     pane: Pane,
@@ -299,64 +309,57 @@ pub(super) fn grid(
     let reveal = Rc::new(reveal);
     let reaches = reveal.clone();
     let taken = messages.clone();
-    let composite = design::composite(
-        match pane {
-            Pane::Timeline => MESSAGE_LIST,
-            Pane::Thread(_) => "chat-thread-list",
-        },
-        Role::Grid,
-        full::held_in(pane),
-    )
-    .active(at, messages.len())
-    .cells(cell)
-    .on_move(cx.processor(move |chat, index: usize, _, cx| {
-        chat.let_go();
-        chat.set_cursor(pane, Cursor::on(moved_to[index].id.clone()));
-        reveal(index);
-        cx.notify();
-    }))
-    .on_move_cell(cx.processor(move |chat, step: design::CellStep, _, cx| {
-        let cursor = chat.cursor(pane);
-        let row = cursor.id.as_ref().or(cell_row.as_ref());
-        let message = stepped.iter().find(|message| Some(&message.id) == row);
-        let folded = |message: &&ChatMessage| {
-            let burst = stepped_groups.get(&message.id);
-            burst.is_some_and(|burst| !burst.expanded)
-        };
-        let last = message
-            .filter(|message| !folded(message))
-            .map_or(0, |message| message::controls(chat, message, pane).len());
-        let cell = step.land(cursor.cell, last);
-        chat.set_cursor(pane, Cursor { cell, ..cursor });
-        cx.notify();
-    }))
-    .on_press(cx.listener(move |chat, press: &design::Press, window, cx| {
-        let message = &pressed[press.index];
-        let from = chat.layout.pressed_by(&press.click);
-        if pressed_groups
-            .get(&message.id)
-            .is_some_and(|burst| !burst.expanded)
-        {
-            let opens = chat.toggle_burst(pane, &message.id, cx);
-            chat.stands_as_it_opens(opens, from, window);
-            return;
-        }
-        let (id, seq) = (message.id.clone(), message.seq);
-        let control = match press.cell.unwrap_or(chat.cursor(pane).cell) {
-            0 => None,
-            cell if pressed_row.as_ref() == Some(&id) => {
-                let controls = message::controls(chat, message, pane);
-                Some(controls.get(cell - 1).cloned())
+    let composite = design::composite(grid_id(chat, pane), Role::Grid, full::held_in(pane))
+        .active(at, messages.len())
+        .cells(cell)
+        .on_move(cx.processor(move |chat, index: usize, _, cx| {
+            chat.let_go();
+            chat.set_cursor(pane, Cursor::on(moved_to[index].id.clone()));
+            reveal(index);
+            cx.notify();
+        }))
+        .on_move_cell(cx.processor(move |chat, step: design::CellStep, _, cx| {
+            let cursor = chat.cursor(pane);
+            let row = cursor.id.as_ref().or(cell_row.as_ref());
+            let message = stepped.iter().find(|message| Some(&message.id) == row);
+            let folded = |message: &&ChatMessage| {
+                let burst = stepped_groups.get(&message.id);
+                burst.is_some_and(|burst| !burst.expanded)
+            };
+            let last = message
+                .filter(|message| !folded(message))
+                .map_or(0, |message| message::controls(chat, message, pane).len());
+            let cell = step.land(cursor.cell, last);
+            chat.set_cursor(pane, Cursor { cell, ..cursor });
+            cx.notify();
+        }))
+        .on_press(cx.listener(move |chat, press: &design::Press, window, cx| {
+            let message = &pressed[press.index];
+            let from = chat.layout.pressed_by(&press.click);
+            if pressed_groups
+                .get(&message.id)
+                .is_some_and(|burst| !burst.expanded)
+            {
+                let opens = chat.toggle_burst(pane, &message.id, cx);
+                chat.stands_as_it_opens(opens, from, window);
+                return;
             }
-            _ => Some(None),
-        };
-        cx.notify();
-        match control {
-            None => chat.press_message(pane, seq, &press.click),
-            Some(Some(control)) => chat.act((pane, seq), control, from, window, cx),
-            Some(None) => {}
-        }
-    }));
+            let (id, seq) = (message.id.clone(), message.seq);
+            let control = match press.cell.unwrap_or(chat.cursor(pane).cell) {
+                0 => None,
+                cell if pressed_row.as_ref() == Some(&id) => {
+                    let controls = message::controls(chat, message, pane);
+                    Some(controls.get(cell - 1).cloned())
+                }
+                _ => Some(None),
+            };
+            cx.notify();
+            match control {
+                None => chat.press_message(pane, seq, &press.click),
+                Some(Some(control)) => chat.act((pane, seq), control, from, window, cx),
+                Some(None) => {}
+            }
+        }));
     let items = composite.items();
     let grid = (composite.build()).aria_description(words::SHOWS_ITS_ACTIONS);
     let grid = chat.holding(pane, messages.len(), grid);

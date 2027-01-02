@@ -157,14 +157,17 @@ impl Conversation {
     }
 }
 
+fn bare_escape(event: &KeyDownEvent) -> bool {
+    event.keystroke.key == "escape" && !event.keystroke.modifiers.modified()
+}
+
 /// The desktop's conversation: a window under a pointer (a phone draws
 /// [`phone::render`] instead).
 pub fn render(chat: &Conversation, cx: &mut Context<Conversation>) -> impl IntoElement {
     let theme = floating::theme(chat, cx.global::<Theme>());
     let ladder = &chat.layout.ladder;
     let escape = cx.listener(|chat, event: &KeyDownEvent, _window, cx| {
-        let is_escape = event.keystroke.key == "escape" && !event.keystroke.modifiers.modified();
-        let let_go = is_escape && chat.let_go();
+        let let_go = bare_escape(event) && chat.let_go();
         if let_go {
             cx.notify();
         }

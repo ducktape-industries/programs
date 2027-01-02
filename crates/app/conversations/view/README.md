@@ -975,8 +975,11 @@ The view draws nothing at all, and takes no keyboard, before the first messages 
 (`Conversation::is_yet_to_float`), and from then on its field, or a notice in its place with the messages over it.
 So the embedder keeps what it shows in their place until the frame is as tall as the field, and does not go by any
 height: the app draws a line of its own in the frame while this view loads.
-Escape is heard while something here is there to let go (a chosen message, a mention's list), and is the
-embedder's otherwise.
+Escape goes first to the input method while composing a letter, then to an open list of names.
+In the desktop edit box the next Escape does what Cancel does: it leaves the message and the separate
+draft unchanged. The message list gets the keyboard back for an edit opened by key, the pane's
+composer for one opened by pointer. Outside the box Escape releases a chosen message or a copy range.
+Otherwise it belongs to the embedder.
 
 ## Words at their whole width
 

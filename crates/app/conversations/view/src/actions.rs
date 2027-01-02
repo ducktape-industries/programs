@@ -65,10 +65,6 @@ impl Conversation {
         self.take(pane, taken.map_or(from, |range| range.anchor), to);
     }
 
-    /// The chosen message and the copy range let go: Escape, a press
-    /// anywhere else, the arrows moving to another message. A menu open
-    /// over the message (More, the picker, the confirmation, the edit
-    /// field) is dismissed by its own overlay, not here.
     pub(crate) fn let_go(&mut self) -> bool {
         let anything_showed = self.holds();
         if self.chosen().is_some() {
