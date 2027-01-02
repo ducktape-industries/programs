@@ -9,11 +9,11 @@ use std::rc::Rc;
 use abi::open::Open;
 use agents_trait::{Which, Work};
 use conversation::frame::RowsAsk;
+use files_trait::{BlobId, Snapshot};
 use gallery_view::Still;
 use messaging_trait::message::{Attachment, Block};
 use messaging_trait::{Address, Message, Speaker, every_block, plain_text};
 use view::file_preview::{Shows, is_picture};
-use view::pictures::picture_in_chunks;
 use view::prelude::*;
 use view::renamed::Names;
 use view::talk;
@@ -192,21 +192,35 @@ pub(crate) enum Pictured {
     NotShown(String),
 }
 
-async fn drawn(host: &Host, file: &Attachment) -> Result<Option<Still>, Error> {
+async fn drawn(host: &Host, file: &Attachment) -> Result<Pictured, Error> {
     let attached = messaging_trait::ask::Attached {
         path: file.path.clone(),
         snapshot: file.snapshot,
     };
-    let Some(blob) = host.query(attached).await? else {
-        return Ok(None);
+    let held = async {
+        match host.query(attached).await? {
+            Some(file) => file_reads::whole(host, &file).await.map(Some),
+            None => Ok(None),
+        }
     };
-    let chunks = file_reads::whole(host, &blob).await?.blobs();
-    let picture = picture_in_chunks(host, &chunks, Shows::default()).await?;
-    Ok(picture.map(|picture| Still {
+    let (at, shows) = (
+        Snapshot::named(BlobId::Sha256(file.snapshot)),
+        Shows::default(),
+    );
+    let sides = file_reads::sides(host, &file.path, Some(at), shows);
+    let (held, sides) = futures::join!(held, sides);
+    let not_shown = || Pictured::NotShown(file.name.clone());
+    let Some(held) = held? else {
+        return Ok(not_shown());
+    };
+    let chunks = held.blobs();
+    let picture = file_reads::picture_of(host, &chunks, sides?, shows).await?;
+    let drawn = |size| Still {
         name: file.name.clone(),
         chunks,
-        size: picture.size,
-    }))
+        size,
+    };
+    Ok(picture.map_or_else(not_shown, |picture| Pictured::Drawn(drawn(picture.size))))
 }
 
 /// The pictures the message at a link carries, in their order.
@@ -217,18 +231,11 @@ pub(crate) async fn read_pictures(
 ) -> Result<Vec<Pictured>, Error> {
     let message = message_at(&host, &chain, &link).await?;
     let blocks = message.map_or_else(Vec::new, |message| message.blocks);
-    let mut pictures = Vec::new();
-    for block in every_block(&blocks) {
-        let Block::Attachment(file) = block else {
-            continue;
-        };
-        if is_picture(&file.content_type, &file.name) {
-            let still = drawn(&host, file).await?;
-            let not_shown = || Pictured::NotShown(file.name.clone());
-            pictures.push(still.map_or_else(not_shown, Pictured::Drawn));
-        }
-    }
-    Ok(pictures)
+    let pictures = every_block(&blocks).filter_map(|block| match block {
+        Block::Attachment(file) if is_picture(&file.content_type, &file.name) => Some(file),
+        _ => None,
+    });
+    futures::future::try_join_all(pictures.map(|file| drawn(&host, file))).await
 }
 
 async fn past_empty_pages<T>(

@@ -772,8 +772,16 @@ Files folder through files-sealed's `settings` (see its README), and offers the 
 device kept before, which stand only where the account keeps none of its own. A
 changed list replaces the shown one without reacting or moving the open conversation.
 
-The view remembers an attachment’s file object id under its snapshot and full path in the
-host’s per-network, per-account view store. On a miss it asks conversations (`Attached`),
+Of a picture in a message the view reads only its sides, by the file's first bytes (`file-reads`,
+`sides`), so that its tile has its shape before it is seen. The picture itself is the host's to read, as
+it comes near to being seen (`host_image`), so what is in sight comes first and what nobody scrolls to
+is never fetched. Until the sides are known the tile holds the place of a large picture, and a video's
+card that of its film. Files has let go of some old snapshots, and a file the message sealed is in no
+files: there the first chunk says the sides, as it says a text's first lines.
+
+The view remembers where an attachment is (`attach::Known`: its file object, how files holds it and a
+picture's sides) under its snapshot and full path in the
+host’s per-network, per-account view store, so the next run draws its tile with nothing asked. On a miss it asks conversations (`Attached`),
 then files if the message holds no object: `Stat` at the recorded snapshot, then `Stands` for
 what the path holds now. Until a file is found those answers are followed, so one that lands later
 shows by itself. Only a match at the recorded snapshot is kept, never a sealed file’s wrapped object or a different version found at the head
@@ -793,8 +801,8 @@ that asked). Until the host answers, each Download of that file turns and takes 
 file on the reader's device says Download, as it does in Files: Save here is an edit, and Save message
 the reader's own list. A read that failed puts Try again where Download stands, since there is nothing
 yet to keep. A refused download stands in the open gallery, under the file it is about
-(`Gallery::unsaved`), else over the messages. A picture nothing here can draw says so in its place and
-that Download takes it elsewhere.
+(`Gallery::unsaved`), else over the messages. A picture that was not read or that nothing here can
+draw says so in its place. A press reads it again, whole, and there Download takes it elsewhere.
 
 Between a press that picks files and the files being on this device, a phone's composer says it is
 getting them (`Conversation::picks_for`): a photo may still have to come from the cloud. A desktop's

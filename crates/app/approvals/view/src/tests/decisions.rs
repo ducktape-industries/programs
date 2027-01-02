@@ -17,16 +17,19 @@ fn question(n: u64, change: impl FnOnce(&mut Decision)) -> Approval {
 }
 
 fn picture_file(cx: &TestAppContext, width: u32, height: u32) {
-    use files_trait::{EntryInfo, Held, Node, Piece, Query, Reply, Stood};
+    use files_trait::{Contents, EntryInfo, Held, Node, Piece, Query, Reply, Stood};
 
     let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
     png.extend(width.to_be_bytes());
     png.extend(height.to_be_bytes());
     let size = png.len() as u64;
     cx.host()
-        .handle::<view::methods::BlobGet>(move |_| Ok(Some(png.clone())));
-    cx.host()
         .handle::<Asks<files_trait::Asked>>(move |query| match query {
+            Query::Begins { at, .. } => Ok(Reply::Contents(Contents {
+                snapshot: at.expect("the snapshot a picture was offered at"),
+                bytes: png.clone(),
+                ends: true,
+            })),
             Query::Stat { path, at } => Ok(Reply::Stood(Stood {
                 snapshot: at,
                 entry: Some(EntryInfo {

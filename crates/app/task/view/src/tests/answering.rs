@@ -4,7 +4,7 @@ use super::parts::a_block_moved_it;
 use super::waits::{ASKS_EDDY, EDDY, seat};
 use super::*;
 use ::task::WaitState;
-use view::methods::{BlobGet, Submit};
+use view::methods::Submit;
 use view::testing::applied;
 
 type Posts = Submit<messaging_trait::Asked>;
@@ -163,6 +163,13 @@ fn shown_with_it(query: messaging_trait::Query) -> Result<messaging_trait::Reply
 pub(super) fn keeps_its_file(cx: &TestAppContext) {
     cx.host()
         .handle::<Asked<files_trait::Asked>>(|query| match query {
+            files_trait::Query::Begins { at, .. } => {
+                Ok(files_trait::Reply::Contents(files_trait::Contents {
+                    snapshot: at.expect("the snapshot a question came with"),
+                    bytes: png(1200, 800),
+                    ends: true,
+                }))
+            }
             files_trait::Query::Held { .. } => {
                 let held = files_trait::Held {
                     size: 24,
@@ -177,7 +184,6 @@ pub(super) fn keeps_its_file(cx: &TestAppContext) {
             }
             other => panic!("unexpected files query: {other:?}"),
         });
-    cx.host().handle::<BlobGet>(|_| Ok(Some(png(1200, 800))));
 }
 
 #[test]

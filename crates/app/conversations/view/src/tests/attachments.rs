@@ -40,8 +40,42 @@ pub(super) fn files_reply(query: files_trait::Query) -> files_trait::Reply {
     match query {
         files_trait::Query::Stat { path, .. } => stat(path, OBJECT),
         files_trait::Query::Held { .. } => files_trait::Reply::Held(Some(kept_in(CHUNK))),
+        files_trait::Query::Begins { .. } => begins(png(96, 96)),
         query => panic!("unexpected files query: {query:?}"),
     }
+}
+
+/// What files says a file begins with, where that is all of it.
+pub(super) fn begins(bytes: Vec<u8>) -> files_trait::Reply {
+    files_trait::Reply::Contents(files_trait::Contents {
+        snapshot: files_trait::Snapshot::named(BlobId::Sha256(SNAPSHOT)),
+        bytes,
+        ends: true,
+    })
+}
+
+/// Files whose every file begins as `bytes` do.
+fn files_begin_as(cx: &TestAppContext, bytes: Vec<u8>) {
+    cx.host()
+        .handle::<Ask<files_trait::Asked>>(move |query| match query {
+            files_trait::Query::Begins { .. } => Ok(begins(bytes.clone())),
+            query => Ok(files_reply(query)),
+        });
+}
+
+/// Files that let go of every snapshot a message names, so that a picture's sides are read off its first
+/// chunk, and none is drawn before that came.
+fn files_let_go(cx: &TestAppContext) {
+    cx.host()
+        .handle::<Ask<files_trait::Asked>>(|query| match query {
+            files_trait::Query::Begins { .. } => Err(let_go()),
+            query => Ok(files_reply(query)),
+        });
+}
+
+/// What files says of a snapshot it let go of.
+pub(super) fn let_go() -> view::host::Error {
+    view::host::Error::new(program::code::NOT_FOUND, "pruned")
 }
 
 pub(super) fn stat(path: String, object: [u8; 32]) -> files_trait::Reply {
@@ -161,13 +195,82 @@ fn a_picture_in_words_the_embedder_supplies_is_read_as_one_posted_here_is() {
 fn a_file_said_to_be_a_picture_that_holds_none_ends_its_read_as_no_picture() {
     let talk = Talk::new();
     *talk.rows.borrow_mut() = with_a_picture();
-    let (_cx, view, _talk) = open_on(talk, |cx| {
-        cx.host()
-            .handle::<Ask<files_trait::Asked>>(|query| Ok(files_reply(query)));
-        cx.host()
-            .handle::<BlobGet>(|_| Ok(Some(b"a tape's notes, no picture".to_vec())));
+    let (cx, view, _talk) = open_on(talk, |cx| {
+        files_begin_as(cx, b"a tape's notes, no picture".to_vec());
     });
     view.read(|chat| assert_eq!(chat.files().tile(&tape()), crate::attach::Tile::NoPicture));
+    assert!(cx.host().requests::<BlobGet>().is_empty());
+}
+
+#[test]
+fn a_room_of_pictures_has_every_tile_in_its_shape_and_reads_no_byte_of_any() {
+    let pictures = || (0..20).map(|at| picture_at(format!("/chat/general/m4/{at}.png")));
+    let (cx, view, _) = open_on(carrying(pictures().collect()), |cx| {
+        files_host(cx);
+        files_begin_as(cx, png(480, 320));
+    });
+    view.read(|chat| {
+        for file in pictures() {
+            let picture = chat.files().picture(&file).expect("its sides are known");
+            assert_eq!(picture.size, (480, 320));
+            assert_eq!(picture.blobs, [blob_id(&CHUNK)]);
+        }
+    });
+    assert!(cx.host().requests::<BlobGet>().is_empty());
+    let asked = cx.host().requests::<Ask<files_trait::Asked>>();
+    let begun = asked.iter().filter_map(|query| match query {
+        files_trait::Query::Begins { len, .. } => Some(*len),
+        _ => None,
+    });
+    let begun: Vec<u64> = begun.collect();
+    assert_eq!(begun.len(), 20, "each once");
+    assert!(begun.iter().all(|len| *len <= 4096), "{begun:?}");
+}
+
+#[test]
+fn a_picture_whose_first_bytes_end_before_its_sides_has_them_read_off_its_first_chunk() {
+    let (cx, view, _) = open_on(carrying(vec![tape()]), |cx| {
+        files_host(cx);
+        cx.host()
+            .handle::<Ask<files_trait::Asked>>(|query| match query {
+                files_trait::Query::Begins { .. } => {
+                    let mut contents = begins(png(96, 96)[..20].to_vec());
+                    if let files_trait::Reply::Contents(contents) = &mut contents {
+                        contents.ends = false;
+                    }
+                    Ok(contents)
+                }
+                query => Ok(files_reply(query)),
+            });
+    });
+    assert!(drawn(&view));
+    assert_eq!(cx.host().requests::<BlobGet>(), [blob_id(&CHUNK)]);
+}
+
+#[test]
+fn a_picture_not_known_yet_holds_the_place_of_one_and_not_of_a_file() {
+    for coming in [tape(), clip()] {
+        let (mut cx, view, _) = open_on(carrying(vec![coming.clone()]), |cx| {
+            files_host(cx);
+            cx.host()
+                .handle_or_hold::<Ask<files_trait::Asked>>(|_| None);
+        });
+        let tall = |cx: &TestAppContext| {
+            let row = laid(cx.node("chat-message-m4-row"), cx.styles(), 1100.);
+            row.place(CARD).expect("its place").height()
+        };
+        let before = tall(&cx);
+        assert!(before >= 240., "{before}: {}", coming.name);
+        cx.host()
+            .handle::<Ask<files_trait::Asked>>(|query| match query {
+                files_trait::Query::Begins { .. } => Ok(begins(png(360, 240))),
+                query => Ok(files_reply(query)),
+            });
+        cx.host().answer_held::<Ask<files_trait::Asked>>();
+        cx.run_until_parked();
+        assert!(view.read(|chat| chat.files().unread(&coming).is_none()));
+        assert_eq!(tall(&cx), before, "{}", coming.name);
+    }
 }
 
 #[test]
@@ -228,6 +331,7 @@ fn a_picture_whose_read_is_out_when_its_conversation_closes_is_read_again_when_i
     *talk.rows.borrow_mut() = with_a_picture();
     let (mut cx, view, talk) = open_on(talk, |cx| {
         files_host(cx);
+        files_let_go(cx);
         cx.host().never::<BlobGet>();
     });
     let key = (TAPE.to_owned(), SNAPSHOT);
@@ -258,6 +362,7 @@ fn a_picture_that_lands_draws_the_messages_and_not_the_composer() {
     *talk.rows.borrow_mut() = with_a_picture();
     let (mut cx, view, _) = open_on(talk, |cx| {
         files_host(cx);
+        files_let_go(cx);
         cx.host().never::<BlobGet>();
     });
     cx.memo_checks(false);
@@ -437,19 +542,19 @@ fn reopening_reads_the_held_object_without_asking_where_it_is_and_every_other_fi
 }
 
 #[test]
-fn an_exact_stat_survives_restart_and_a_missing_blob_is_not_a_metadata_miss() {
+fn a_picture_located_once_is_in_its_place_in_the_next_run_with_nothing_asked() {
     let (first, view, talk) = opened_with_a_picture();
     assert_eq!(stats(&first), 1);
     assert!(drawn(&view));
     let (next, view, talk) = open_on(talk, |cx| {
         cx.host().share_store(&first.host());
         files_host(cx);
-        cx.host().handle::<BlobGet>(|_| Ok(None));
+        cx.host().never::<Ask<files_trait::Asked>>();
     });
     assert!(asked_for(&next).is_empty());
-    assert_eq!(stats(&next), 0);
-    assert_eq!(next.host().requests::<BlobGet>(), [blob_id(&CHUNK)]);
-    view.read(|chat| assert_eq!(chat.files().tile(&tape()), crate::attach::Tile::Failed));
+    assert!(next.host().requests::<Ask<files_trait::Asked>>().is_empty());
+    assert!(next.host().requests::<BlobGet>().is_empty());
+    assert!(drawn(&view));
     let (other, view, _) = open_on(talk, files_host);
     assert_eq!(stats(&other), 1);
     assert!(drawn(&view));
@@ -463,7 +568,8 @@ fn a_pruned_snapshots_head_fallback_does_not_become_its_identity() {
         files_host(cx);
         cx.host()
             .handle::<Ask<files_trait::Asked>>(|query| match query {
-                files_trait::Query::Stat { at: Some(_), .. } => {
+                files_trait::Query::Stat { at: Some(_), .. }
+                | files_trait::Query::Begins { .. } => {
                     Err(view::host::Error::new(program::code::NOT_FOUND, "pruned"))
                 }
                 files_trait::Query::Stands { path } => Ok(at_the_head(path, true)),
@@ -494,6 +600,7 @@ fn a_wrapped_file_is_not_remembered_across_reader_checks() {
                         ..kept_in(CHUNK)
                     }))
                 }
+                files_trait::Query::Begins { .. } => begins(vec![7; 40]),
                 query => files_reply(query),
             })
         });
@@ -620,6 +727,7 @@ fn a_picture_whose_bytes_never_came_is_read_again_once_the_connection_is_back() 
     *talk.rows.borrow_mut() = with_a_picture();
     let (mut cx, view, _) = open_on(talk, |cx| {
         files_host(cx);
+        files_let_go(cx);
         cx.host().handle::<BlobGet>(|_| Ok(None));
     });
     view.read(|chat| assert_eq!(chat.files().tile(&tape()), crate::attach::Tile::Failed));
@@ -868,7 +976,7 @@ fn asked_of(cx: &TestAppContext, piece: &str) -> (Option<bool>, Vec<wire::PlayCo
 fn a_picture_that_moves_says_how_far_it_is_in_its_message_and_whole_and_one_that_stands_nowhere() {
     let (mut cx, _, _) = open_on(carrying(vec![tape()]), |cx| {
         files_host(cx);
-        cx.host().handle::<BlobGet>(|_| Ok(Some(png(480, 320))));
+        files_begin_as(cx, png(480, 320));
     });
     let (film, line) = (format!("{CARD}/film"), format!("{CARD}/play/line"));
     assert!(cx.find(&line).is_none());
@@ -908,7 +1016,7 @@ fn a_picture_in_a_narrow_pane_keeps_its_shape_and_its_line_right_beneath_it() {
     (tape.name, tape.content_type) = ("tape.gif".into(), "image/gif".into());
     let (mut cx, _, _) = open_on(carrying(vec![tape]), |cx| {
         files_host(cx);
-        cx.host().handle::<BlobGet>(|_| Ok(Some(png(480, 240))));
+        files_begin_as(cx, png(480, 240));
     });
     let tall = |cx: &TestAppContext, pane| {
         let row = laid(cx.node("chat-message-m4-row"), cx.styles(), pane);
@@ -966,7 +1074,7 @@ fn what_follows_a_picture_that_moves_stands_right_beneath_it_in_a_pane_of_any_wi
         talk.rows.borrow_mut().last_mut().expect("it").blocks = blocks;
         let (mut cx, _, _) = open_on(talk, |cx| {
             files_host(cx);
-            cx.host().handle::<BlobGet>(|_| Ok(Some(png(480, 240))));
+            files_begin_as(cx, png(480, 240));
         });
         cx.simulate_touch(touch);
         let given = conversations::frame::Given {

@@ -331,6 +331,7 @@ impl Files {
     fn read(&mut self, file: Attachment, sealed: Option<SealedFile>, cx: &mut Context<Self>) {
         let key = key_of(&file);
         let (once, sought) = (cx.host(), (file.clone(), sealed.clone()));
+        let shows = self.shows.unwrap_or_default();
         let unread = Unread::Reading;
         self.unread.insert(
             key.clone(),
@@ -344,7 +345,7 @@ impl Files {
         let follow = cx.keep(
             move |_, reading| {
                 let (file, sealed) = sought.clone();
-                super::locate(reading.host(), once.clone(), file, sealed)
+                super::locate(reading.host(), once.clone(), file, sealed, shows)
             },
             move |files, located, cx| files.located(at.clone(), located, cx),
         );

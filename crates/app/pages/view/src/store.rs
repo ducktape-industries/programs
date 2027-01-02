@@ -5,9 +5,9 @@ use messaging_trait::{Address, Post, Said};
 use pages_contract::{BlockEdit, PageId, Place};
 use resource_trait::{Posting, Readers};
 use view::bulk;
+use view::file_preview::Shows;
 use view::host::Ended;
 use view::methods::{BulkStep, Bulked, Submit, Submitted, decode, encode};
-use view::pictures::picture_in_chunks;
 use view::prelude::*;
 
 use crate::sync::{Sync, Tree};
@@ -195,9 +195,6 @@ pub(crate) async fn random(host: Host) -> Result<u64, Error> {
 }
 
 pub(crate) async fn picture(host: Host, path: String) -> Result<Option<Picture>, Error> {
-    let Some(file) = file_reads::at(&host, &path).await? else {
-        return Ok(None);
-    };
-    let blobs = file_reads::whole(&host, &file).await?.blobs();
-    picture_in_chunks(&host, &blobs, view::file_preview::Shows::default()).await
+    let file = file_reads::at(&host, &path);
+    file_reads::picture(&host, &path, None, Shows::default(), file).await
 }

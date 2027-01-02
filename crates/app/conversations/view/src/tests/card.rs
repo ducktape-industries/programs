@@ -7,8 +7,8 @@ use super::*;
 use conversations::frame::{Given, SHOWN};
 use conversations::{Block, LinkedPage, Linking, Mark, Query, Span, WebPage};
 use view::methods::{
-    BlobGet, FrameAsk, FrameLayout, FrameTell, Framing, FramingGiven, LinkPlace, LinkVisit,
-    StoreGet, StoreSet, TellShown,
+    FrameAsk, FrameLayout, FrameTell, Framing, FramingGiven, LinkPlace, LinkVisit, StoreGet,
+    StoreSet, TellShown,
 };
 use view::testing::drawn_px;
 use view::wire::Node;
@@ -263,6 +263,8 @@ fn shows_a_picture(talk: &Talk, seq: u64) {
     said.expect("the message is there").blocks = vec![conversations::Block::Attachment(picture)];
 }
 
+type FilesAsk = Ask<files_trait::Asked>;
+
 /// A picture is as tall as its file says, and one that can't be read is a line that says why.
 #[test]
 fn a_card_takes_no_room_until_the_pictures_it_opens_with_are_read() {
@@ -275,7 +277,7 @@ fn a_card_takes_no_room_until_the_pictures_it_opens_with_are_read() {
             let (mut cx, _view) = unfolds_on(&talk, root, |cx| {
                 cx.simulate_touch(touch);
                 super::attachments::files_host(cx);
-                cx.host().never::<BlobGet>();
+                cx.host().handle_or_hold::<FilesAsk>(|_| None);
             });
             let reading = cx.node("chat-messages-loading");
             assert_eq!(shapes(reading), 2, "its region, and nothing in it");
@@ -284,9 +286,9 @@ fn a_card_takes_no_room_until_the_pictures_it_opens_with_are_read() {
                 true => super::attachments::files_host(&mut cx),
                 false => cx
                     .host()
-                    .refuse::<BlobGet>("unavailable", "nobody holds it"),
+                    .refuse::<FilesAsk>("unavailable", "nobody holds it"),
             }
-            cx.host().answer_held::<BlobGet>();
+            cx.host().answer_held::<FilesAsk>();
             cx.run_until_parked();
             is_laid_out(&mut cx);
             assert!(cx.has_text(SAID), "{:?}", cx.texts());

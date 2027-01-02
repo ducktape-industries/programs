@@ -173,7 +173,7 @@
     "n1_byte": "1 byte",
     "n1_line": "1 line",
     "name_attached": "{name} attached",
-    "name_cant_be_shown_here": "{name} can't be shown here. Download it to open it elsewhere.",
+    "name_cant_be_shown_here": "{name} can't be shown here. Press it to try again.",
     "name_didnt_upload_why": "{name} didn’t upload: {why}",
     "name_is_typing": "{name} is typing",
     "name_unread_replies": "{name}, unread replies",

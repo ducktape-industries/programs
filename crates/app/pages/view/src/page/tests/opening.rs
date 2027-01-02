@@ -275,8 +275,14 @@ fn holds_the_picture(cx: &TestAppContext, object: [u8; 32]) {
     png.extend(2296u32.to_be_bytes());
     png.extend(1488u32.to_be_bytes());
     let host = cx.host();
-    host.handle::<view::methods::BlobGet>(move |_| Ok(Some(png.clone())));
     host.handle::<view::methods::Query<files_trait::Asked>>(move |query| match query {
+        files_trait::Query::Begins { .. } => {
+            Ok(files_trait::Reply::Contents(files_trait::Contents {
+                snapshot: files_trait::Snapshot::named(files_trait::BlobId::Sha256(object)),
+                bytes: png.clone(),
+                ends: true,
+            }))
+        }
         files_trait::Query::Stands { path } => {
             let entry = files_trait::EntryInfo {
                 path,

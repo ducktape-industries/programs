@@ -39,6 +39,7 @@ days-view = { path = "../../../lib/screens/days-view" }
 working-view = { path = "../../../lib/screens/working-view" }
 # reads the pictures a question came with
 file-reads = { path = "../../../lib/screens/file-reads" }
+files-trait = { path = "../../../traits/files" }
 # draws the brief, which is written in message markdown
 markdown = { path = "../../../lib/text/markdown" }
 futures.workspace = true
@@ -56,8 +57,6 @@ view = { path = "../../../sdk/view", features = ["laid"] }
 calendar-trait = { path = "../../../traits/calendar" }
 task = { path = ".." }
 forge = { path = "../../forge" }
-# the fake host answers which blobs hold a picture's file
-files-trait = { path = "../../../traits/files" }
 # the fake host answers the program lookups a link's label reads
 programs-role = { path = "../../../roles/programs" }
 # the interface that lookup finds, which the label is asked by

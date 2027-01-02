@@ -65,6 +65,13 @@ fn filed() -> Submitted {
 fn holds_every_picture(query: files_trait::Query) -> Result<files_trait::Reply, view::host::Error> {
     let size = png(4, 3).len() as u64;
     match query {
+        files_trait::Query::Begins { .. } => {
+            Ok(files_trait::Reply::Contents(files_trait::Contents {
+                snapshot: stands_from(),
+                bytes: png(4, 3),
+                ends: true,
+            }))
+        }
         files_trait::Query::Stands { path } => {
             let entry = files_trait::EntryInfo {
                 path,

@@ -5464,6 +5464,7 @@ dependencies = [
 name = "file-reads"
 version = "0.1.0"
 dependencies = [
+ "error",
  "files-trait",
  "futures",
  "ownership-role",

@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+error = { path = "../../../sdk/error" }
 files-trait = { path = "../../../traits/files" }
 futures.workspace = true
 ownership-role = { path = "../../../roles/ownership" }

@@ -1,5 +1,6 @@
 //! A voice from the press that starts it to the post that carries it, and the card it plays on, on a
 //! pointer and on touch, against a host that says what its microphone and its speaker do.
+use super::attachments::{begins, png};
 use super::full_width::{drawn, page_wide};
 use super::kept_drafts::{hears_the_change, record};
 use super::seals::{elsewhere, lands};
@@ -49,7 +50,7 @@ impl Kept {
         self.0.borrow_mut().push((path.to_owned(), held));
     }
 
-    fn answer(&self, query: files_trait::Query) -> files_trait::Reply {
+    pub(super) fn answer(&self, query: files_trait::Query) -> files_trait::Reply {
         let kept = self.0.borrow();
         match query {
             files_trait::Query::Stat { path, .. } => {
@@ -78,6 +79,7 @@ impl Kept {
                 snapshot: None,
                 entry: None,
             }),
+            files_trait::Query::Begins { .. } => begins(png(96, 96)),
             query => panic!("unexpected files query: {query:?}"),
         }
     }

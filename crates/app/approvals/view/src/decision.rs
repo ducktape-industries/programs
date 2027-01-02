@@ -3,6 +3,7 @@ mod choices;
 use approvals_contract::{Decision, Picture, Response, State, ask};
 use files_trait::{BlobId, Node, Snapshot};
 use view::design::{Kind, Ladder, rem, space};
+use view::file_preview::Shows;
 use view::pictures::Picture as Drawn;
 use view::prelude::*;
 use view::{Div, FontWeight};
@@ -60,18 +61,17 @@ impl Edition {
     }
 }
 
-async fn picture(host: &Host, file: &Picture) -> Result<Option<Drawn>, Error> {
-    let at = Some(Snapshot::named(BlobId::Sha256(file.snapshot)));
-    let stat = files_trait::ask::Stat {
-        path: file.path.clone(),
-        at,
+async fn picture(host: &Host, asked: &Picture) -> Result<Option<Drawn>, Error> {
+    let at = Some(Snapshot::named(BlobId::Sha256(asked.snapshot)));
+    let file = async {
+        let path = asked.path.clone();
+        let stood = host.query(files_trait::ask::Stat { path, at }).await?;
+        Ok(stood.entry.and_then(|entry| match entry.node {
+            Node::File { file, .. } => Some(file),
+            Node::Dir { .. } | Node::Symlink { .. } => None,
+        }))
     };
-    let Some(Node::File { file, .. }) = host.query(stat).await?.entry.map(|entry| entry.node)
-    else {
-        return Ok(None);
-    };
-    let blobs = file_reads::whole(host, &file).await?.blobs();
-    view::pictures::picture_in_chunks(host, &blobs, view::file_preview::Shows::default()).await
+    file_reads::picture(host, &asked.path, at, Shows::default(), file).await
 }
 
 impl Shown {

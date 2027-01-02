@@ -744,8 +744,8 @@
     "{name} 첨부됨"
   ],
   "name_cant_be_shown_here": [
-    "{name} can't be shown here. Download it to open it elsewhere.",
-    "{name}: 미리보기를 지원하지 않습니다. 내려받아 다른 앱에서 여세요."
+    "{name} can't be shown here. Press it to try again.",
+    "{name}: 표시할 수 없습니다. 누르면 다시 시도합니다."
   ],
   "name_didnt_upload_why": [
     "{name} didn’t upload: {why}",

@@ -1,7 +1,7 @@
 //! A file a message has, attached to a new one from its menu and from the attach button, by a pointer
 //! and by a finger, in every composer: its bytes are put no second time, and once the message is sent
 //! it goes as a file of the message it is in now.
-use super::attachments::{on_a_phone, png};
+use super::attachments::{let_go, on_a_phone, png};
 use super::menus::holds;
 use super::seals::lands;
 use super::staged_pictures::{chips, under};
@@ -395,8 +395,14 @@ fn two_versions_of_one_path_are_offered_each_as_itself() {
 fn a_picture_attached_again_before_it_is_read_is_read_as_the_file_it_lands_as() {
     for touch in [false, true] {
         let (talk, kept) = carrying(&[(picture(4, "tape.png"), FIRST)]);
+        let answers = kept.clone();
         let (mut cx, view, talk) = open_on(talk, move |cx| {
             reads(cx, &kept);
+            cx.host()
+                .handle::<Ask<files_trait::Asked>>(move |query| match query {
+                    files_trait::Query::Begins { .. } => Err(let_go()),
+                    query => Ok(answers.answer(query)),
+                });
             cx.host().never::<BlobGet>();
         });
         if touch {

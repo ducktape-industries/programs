@@ -3286,7 +3286,14 @@ mod row_tests {
         png.extend(1488u32.to_be_bytes());
         let mut cx = on_a_network();
         let host = cx.host();
-        host.handle::<view::methods::Query<files_trait::Asked>>(|query| match query {
+        host.handle::<view::methods::Query<files_trait::Asked>>(move |query| match query {
+            files_trait::Query::Begins { .. } => {
+                Ok(files_trait::Reply::Contents(files_trait::Contents {
+                    snapshot: files_trait::Snapshot::named(files_trait::BlobId::Sha256(OBJECT)),
+                    bytes: png.clone(),
+                    ends: false,
+                }))
+            }
             files_trait::Query::Stands { path } => {
                 let entry = files_trait::EntryInfo {
                     path,
@@ -3315,7 +3322,6 @@ mod row_tests {
             }
             _ => Err(view::host::malformed("not asked in this test".to_owned())),
         });
-        host.handle::<view::methods::BlobGet>(move |_| Ok(Some(png.clone())));
         let pages = cx.open::<Pages>();
         cx.simulate_resize(1800., 1000.);
         cx.update(&pages, |view, _, cx| {
@@ -3348,11 +3354,7 @@ mod row_tests {
             data,
             &Some(view::wire::ImageData::Blobs(vec![named(&CHUNK)]))
         );
-        let read = host.requests::<view::methods::Query<files_trait::Asked>>();
-        assert!(read.iter().all(|query| matches!(
-            query,
-            files_trait::Query::Stands { .. } | files_trait::Query::Held { .. }
-        )));
+        assert!(host.requests::<view::methods::BlobGet>().is_empty());
         let style = cx.style("pages-image-5");
         assert_eq!(style.size.width, Some(super::rem(720.).into()));
         assert_eq!(style.max_size.width, Some(view::relative(1.).into()));

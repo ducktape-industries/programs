@@ -3,7 +3,8 @@
 //! message leaves for an open place the file as it is, committed to files under that message), and how
 //! a file a message carries is read: by the file object conversations holds for it, else by its path
 //! and snapshot, and a sealed message's by what the message says opens it, which the host does
-//! (`blob.unseal`).
+//! (`blob.unseal`). Of a picture only its sides are read, so that its tile is right before it is seen:
+//! its bytes are the host's to read, as it comes near to being seen.
 pub(crate) mod files;
 pub(crate) mod gallery;
 pub(crate) mod handed_in;
@@ -15,10 +16,12 @@ use std::sync::Arc;
 
 pub(crate) use view::pictures::Picture;
 
+use borsh::{BorshDeserialize, BorshSerialize};
 use conversations_contract::message::Attachment;
 use conversations_contract::{Block, KeptFile, SealedFile};
+use file_reads::Sides;
 use file_reads::picked::only_names;
-use files_trait::{BlobId, Change, Commit, Node, Snapshot};
+use files_trait::{BlobId, Change, Commit, Held, Node, Snapshot};
 use futures::StreamExt;
 use seal::segments;
 use view::file_preview::{Preview, Shows, drawn_format, of_type};
@@ -222,8 +225,34 @@ struct Located {
     file: Option<BlobId>,
     size: u64,
     blobs: Vec<BlobId>,
+    sides: Sides,
     voice: Option<Voice>,
     locked: Locked,
+}
+
+/// What this device keeps of a file it located once, so that the next run has its tile with nothing
+/// asked: a path and a snapshot name bytes that never change.
+#[derive(BorshSerialize, BorshDeserialize)]
+struct Known {
+    file: BlobId,
+    held: Held,
+    sides: Option<(u32, u32)>,
+}
+
+impl From<Known> for Located {
+    fn from(Known { file, held, sides }: Known) -> Self {
+        Located {
+            file: Some(file),
+            size: held.size,
+            blobs: held.blobs(),
+            sides: sides.map_or(Sides::Unsaid, Sides::Of),
+            voice: Voice::in_meta(&held.meta),
+            locked: match held.sealed {
+                true => Locked::ByItsFolder,
+                false => Locked::No,
+            },
+        }
+    }
 }
 
 pub(crate) struct Opening {
@@ -1451,6 +1480,7 @@ async fn unsealed(
         file: None,
         size: file.size,
         blobs: sealed.chunks.iter().copied().map(BlobId::Sha256).collect(),
+        sides: Sides::Unsaid,
         voice: Voice::in_meta(&sealed.meta),
         locked: Locked::ByItsMessage(sealed),
     }))
@@ -1461,6 +1491,7 @@ async fn locate(
     once: Host,
     file: Attachment,
     sealed: Option<SealedFile>,
+    shows: Shows,
 ) -> Result<Option<Located>, Error> {
     if SealedFile::named_by(&file).is_some() {
         return match sealed {
@@ -1469,44 +1500,64 @@ async fn locate(
         };
     }
     let key = format!("attachment/{}/{}", abi::hex(&file.snapshot), file.path);
-    let kept = view::store::get::<BlobId>(&once, &key).await.ok().flatten();
-    let (id, reusable) = match kept {
-        Some(id) => (Some(id), false),
-        None => {
-            let attached = conversations_contract::ask::Attached {
-                path: file.path.clone(),
-                snapshot: file.snapshot,
-            };
-            match standing.query(attached).await? {
-                Some(id) => (Some(id), true),
-                None => match at_its_snapshot(&once, &file).await {
-                    Err(refusal) if refusal.code == program::code::NOT_FOUND => {
-                        (file_reads::at(&standing, &file.path).await?, false)
-                    }
-                    answer => (answer?, true),
-                },
-            }
+    let known = view::store::get::<Known>(&once, &key).await.ok().flatten();
+    if let Some(known) = known {
+        return Ok(Some(known.into()));
+    }
+    let snapshot = Snapshot::named(BlobId::Sha256(file.snapshot));
+    let sides = async {
+        match of_type(&file.content_type, &file.name, shows) {
+            Preview::Picture => file_reads::sides(&once, &file.path, Some(snapshot), shows).await,
+            _ => Ok(Sides::NoPicture),
         }
+    };
+    let (kept, sides) = futures::join!(kept_as(&standing, &once, &file), sides);
+    let Some((id, held, is_its_own)) = kept? else {
+        return Ok(None);
+    };
+    let sides = sides?;
+    let known = Known {
+        file: id,
+        sides: match sides {
+            Sides::Of(sides) => Some(sides),
+            Sides::NoPicture | Sides::Unsaid => None,
+        },
+        held,
+    };
+    if is_its_own && !known.held.sealed {
+        view::store::set(&once, &key, Some(&known));
+    }
+    Ok(Some(Located {
+        sides,
+        ..Located::from(known)
+    }))
+}
+
+/// The object conversations holds for a message's file, else the one at its path as its snapshot has it,
+/// else the one there now, and whether it is surely the one that was attached.
+async fn kept_as(
+    standing: &Host,
+    once: &Host,
+    file: &Attachment,
+) -> Result<Option<(BlobId, Held, bool)>, Error> {
+    let attached = conversations_contract::ask::Attached {
+        path: file.path.clone(),
+        snapshot: file.snapshot,
+    };
+    let (id, is_its_own) = match standing.query(attached).await? {
+        Some(id) => (Some(id), true),
+        None => match at_its_snapshot(once, file).await {
+            Err(refusal) if refusal.code == program::code::NOT_FOUND => {
+                (file_reads::at(standing, &file.path).await?, false)
+            }
+            answer => (answer?, true),
+        },
     };
     let Some(id) = id else {
         return Ok(None);
     };
-    let held = file_reads::whole(&standing, &id).await?;
-    let locked = match held.sealed {
-        true => Locked::ByItsFolder,
-        false => Locked::No,
-    };
-    let keep = reusable && locked == Locked::No;
-    if keep {
-        view::store::set(&once, &key, Some(&id));
-    }
-    Ok(Some(Located {
-        file: Some(id),
-        size: held.size,
-        blobs: held.blobs(),
-        voice: Voice::in_meta(&held.meta),
-        locked,
-    }))
+    let held = file_reads::whole(standing, &id).await?;
+    Ok(Some((id, held, is_its_own)))
 }
 
 async fn read_attachment(
@@ -1519,12 +1570,13 @@ async fn read_attachment(
         file: id,
         size,
         blobs,
+        sides,
         voice,
         locked,
     } = located;
     let preview = of_type(&file.content_type, &file.name, shows);
     let picture = match preview {
-        Preview::Picture => view::pictures::picture_in_chunks(&host, &blobs, shows).await?,
+        Preview::Picture => file_reads::picture_of(&host, &blobs, sides, shows).await?,
         _ => None,
     };
     let text = match (shows_its_text(preview), blobs.first()) {

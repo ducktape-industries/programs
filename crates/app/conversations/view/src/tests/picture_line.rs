@@ -1,11 +1,11 @@
 //! A message's pictures stand in one line, each in its own shape at one height, and a sideways drag
 //! begun on one is the line's wherever the message is drawn. A picture turned to is brought into it.
 use super::attachments::{
-    blob_id, files_host, files_reply, kept_in, on_a_phone, picture_at, png, stat,
+    begins, files_host, files_reply, kept_in, on_a_phone, picture_at, png, stat,
 };
 use super::*;
 use files_trait::BlobId;
-use view::methods::{BlobGet, HostWidget};
+use view::methods::HostWidget;
 use view::testing::drawn_px;
 use view::wire::gpui::Overflow;
 use view::wire::{Interactivity, Node, Pans, WidgetCommand};
@@ -21,11 +21,17 @@ fn path(at: usize) -> String {
 fn shaped(shapes: &'static [(u32, u32)]) -> impl Fn(&mut TestAppContext) {
     move |cx| {
         files_host(cx);
-        cx.host().handle::<Ask<files_trait::Asked>>(|query| {
+        cx.host().handle::<Ask<files_trait::Asked>>(move |query| {
+            let which = |asked: &str| (0..u8::MAX).find(|at| path((*at).into()) == asked);
+            let which = move |asked: &str| which(asked).expect("a picture of the line");
             Ok(match query {
                 files_trait::Query::Stat { path: asked, .. } => {
-                    let at = (0..u8::MAX).find(|at| path((*at).into()) == asked);
-                    stat(asked, [at.expect("a picture of the line"); 32])
+                    let object = [which(&asked); 32];
+                    stat(asked, object)
+                }
+                files_trait::Query::Begins { path: asked, .. } => {
+                    let (width, height) = shapes[usize::from(which(&asked))];
+                    begins(png(width, height))
                 }
                 files_trait::Query::Held { file, .. } => {
                     let BlobId::Sha256(object) = file else {
@@ -35,12 +41,6 @@ fn shaped(shapes: &'static [(u32, u32)]) -> impl Fn(&mut TestAppContext) {
                 }
                 query => files_reply(query),
             })
-        });
-        cx.host().handle::<BlobGet>(move |asked| {
-            let named = |at: &usize| blob_id(&[*at as u8; 32]) == asked;
-            let at = (0..shapes.len()).find(named).expect("a picture's bytes");
-            let (width, height) = shapes[at];
-            Ok(Some(png(width, height)))
         });
     }
 }

@@ -58,6 +58,19 @@ fn in_its_shape<E: Styled>(drawn: E, (wide, high): (f32, f32)) -> E {
         .flex_none()
 }
 
+/// The place of a picture until its sides are known, as large as one is drawn here at most, which most
+/// are: what stands around it is then moved little, or not at all, once they are.
+fn coming(id: String, name: &str, theme: &Theme) -> Stateful<Div> {
+    in_its_shape(div().id(id).flex(), (FILE_W.into(), PICTURE_H.into()))
+        .items_center()
+        .justify_center()
+        .bg(theme.surface)
+        .role(Role::Button)
+        .aria_label(words::open(name))
+        .aria_busy(true)
+        .child(design::reading("opening", words::OPENING, theme))
+}
+
 fn not_drawn(name: &str, theme: &Theme) -> Div {
     design::quiet(words::not_drawn(name), theme)
         .p(design::space::SM)
@@ -215,6 +228,16 @@ fn itself(
             .child(holds.child(button).children(line))
             .into_any_element();
     }
+    let unread = files.unread(file);
+    let is_coming = unread == Some(Unread::Reading);
+    let preview = view::file_preview::of_type(
+        &file.content_type,
+        &file.name,
+        files.shows.unwrap_or_default(),
+    );
+    if is_coming && preview == view::file_preview::Preview::Picture {
+        return coming(id, &file.name, theme).into_any_element();
+    }
     if let Some(text) = shown.and_then(|shown| shown.text.as_deref()) {
         let pane = holder.map(|(pane, _)| pane);
         return crate::ui::snippet::view(chat, pane, id, file, text, cx, theme, ladder);
@@ -224,7 +247,6 @@ fn itself(
         true => "image",
         false => "file",
     };
-    let unread = files.unread(file);
     let act = match unread {
         Some(Unread::Failed) => {
             let again = cx.listener(|chat, _: &ClickEvent, _, cx| {
@@ -245,11 +267,6 @@ fn itself(
             save.enabled(saves).into_any_element()
         }
     };
-    let preview = view::file_preview::of_type(
-        &file.content_type,
-        &file.name,
-        files.shows.unwrap_or_default(),
-    );
     let video = files.plays_video(file);
     let started = files.started_here(&key, &id);
     let watching = match pane {
@@ -309,7 +326,7 @@ fn itself(
             theme,
             ladder,
         )),
-        None if started.is_some() => Some(
+        None if started.is_some() || (video && is_coming) => Some(
             div()
                 .w(FILE_W)
                 .max_w_full()
