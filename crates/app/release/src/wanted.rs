@@ -58,7 +58,7 @@ pub(crate) fn linked(ctx: &ExecCtx, Known { link, network }: Known) -> Result<()
 /// wanted stands where release opened to that network again meanwhile.
 pub(crate) fn what_is_let_changed(ctx: &ExecCtx, change: Let) -> Result<(), Error> {
     let Let { network, role, by } = change;
-    if role != ROLE || by.is_some() {
+    if by.is_some() {
         return Ok(());
     }
     let stands = ctx.ask_role(RoleFrom { network, role })?;

@@ -200,6 +200,7 @@ fn offering(blob: BlobId, len: u64) -> Op {
 
 fn offered(chain: &MockChain, body: &[u8]) -> (BlobId, u64) {
     let (blob, len) = (held(chain, body), body.len() as u64);
+    open_port(chain, PROTOCOL, vec![LINK]);
     by_board(chain, &offering(blob, len)).unwrap();
     (blob, len)
 }
@@ -479,6 +480,7 @@ fn a_request_an_earlier_build_took_ends_with_its_link() {
 #[test]
 fn a_blob_offered_to_a_link_goes_to_the_halo_that_claimed_it_as_often_as_it_asks() {
     let chain = linked();
+    open_port(&chain, PROTOCOL, vec![LINK]);
     let body = b"release bytes";
     let blob = held(&chain, body);
     let len = body.len() as u64;
@@ -508,6 +510,18 @@ fn a_blob_offered_to_a_link_goes_to_the_halo_that_claimed_it_as_often_as_it_asks
     by_board(&chain, &withdraw).unwrap();
     let withdrawn = asked(&chain, FETCHER, &asking);
     assert_eq!(withdrawn.unwrap_err(), code::NOT_FOUND);
+}
+
+#[test]
+fn a_blob_offered_to_a_network_is_handed_over_only_while_that_network_may_use_the_role_it_is_for() {
+    let chain = linked();
+    let (blob, len) = offered(&chain, b"release bytes");
+    let asking = proven_there(&claimed_there(blob, len));
+    open_port(&chain, PROTOCOL, vec![]);
+    let shut_out = asked(&chain, FETCHER, &asking);
+    assert_eq!(shut_out.unwrap_err(), code::UNAUTHORIZED);
+    open_port(&chain, PROTOCOL, vec![LINK]);
+    assert_eq!(asked(&chain, FETCHER, &asking), Ok(blob));
 }
 
 #[test]

@@ -110,6 +110,8 @@ as long as that one's code names it (`SPLIT_OFF`, programs `### The next version
 
 1. **Have it run here first, and use it.** Others get no chance to try it before their people see it. Then read `subscribers`
    for who will be told. A network can follow you once you are linked and the link carries `crosspond/release`.
+   Shut that role to one (crosspond, `## Say who can connect`) and it is told nothing and handed no app from then on. It still
+   stands in `subscribers`, and as you open the role again it gets what your channel carries by then.
 2. **Hold the new code against the one they run** with `schema-diff` (programs, `### The next version`). What only grew goes in there
    by itself. What reads old rows otherwise, changes `params` or takes on an office (programs, `Filled`) stops at every one of
    them and waits for a person. A seat it takes on goes into the vote their network asks for by itself.
@@ -184,14 +186,21 @@ Telling a release offers its bytes, takes back the offers of those of its subjec
 before, and sends the release for release's own account.
 
 `Publish` tells the links that have no page to answer, those told least first (`IDLE_FOLLOWERS`): a page
-of packets a run, and `Send { channel, n }` is the run after it, booked through the scheduler while any of
-them is left. It reads nothing of the links that still have a page to answer. Those are told as they
-answer: the last answer of a page books `CatchUp { channel, link }`, in a run of its own, since crosspond
-brings an answer once and nothing that is refused later may lose it. A link that begins to follow, or asks
-again, is told from the first place the same way. release asks crosspond of each link it is to tell
-whether it is open: one that closed loses its own subscription there and the others are told as ever. The
-first thing a network that comes back hears is the page it had not answered, of releases whose bytes may
-be gone here; what the next page tells takes their place.
+of packets a run, and `Send { channel, n }` is the run after it, booked through the scheduler while any
+of them is left. It reads nothing of the links that still have a page to answer. Those are told as they
+answer: the last answer of a page books `CatchUp { channel, link }`, in a run of its own, since
+crosspond brings an answer once and nothing that is refused later may lose it. A link that begins to
+follow, or asks again, is told from the first place the same way. release asks crosspond of each link it
+is to tell whether it is open, and whether the network there may still use `crosspond/release` here
+(`crosspond_trait::opened_by`): release keeps no answer to either, so a link that closed or a role that
+was shut counts from that block on. One that closed loses its own subscription, as release also hears it
+did (`CLOSED_KIND`). A network the role is shut to keeps its subscription and loses its place
+(`TOLD_TO`), so it is told nothing and no later `Publish` reads it. release hears the role open again
+(`LET_KIND`, which it listens for from its first follower on) and then tells it from the first place,
+what it had been told before too, since crosspond handed over none of those bytes meanwhile. A page it
+had not answered as the role was shut stays the only one under way until it does. The first thing a
+network that comes back hears is the page it had not answered, of releases whose bytes may be gone here;
+what the next page tells takes their place.
 
 What a follower made of a release comes back as the answer to its packet (`Taken`, crosspond's
 alone), and `Answers { channel }` keeps each follower's last answer of each subject: taken in
@@ -772,6 +781,9 @@ of an app that did not run here. As after any `Follow` said again, what had fail
 withdrawn here is fetched anew. The last
 walk judges anew all that waits here. It begins again with every upgrade, since each may judge otherwise than
 the code before it.
+
+Before any of that, release listens for the networks it keeps anything of, those it wants a channel of and
+those that follow one here: a build that had followers alone did not, and would miss that one was shut out.
 
 ## On a screen
 

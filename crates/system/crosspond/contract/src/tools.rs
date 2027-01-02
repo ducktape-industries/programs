@@ -567,7 +567,7 @@ impl Described for Ops {
             ),
             op(
                 "Offer",
-                "A program's own: the one that fills the protocol role port lets a link's network fetch these blobs, by id and length, as often as it asks. Hold each for as long as you offer it, since crosspond holds none; Withdraw ends the offer. Refused not_found for a blob not held here at that length.",
+                "A program's own: the one that fills the protocol role port lets a link's network fetch these blobs, by id and length, as often as it asks while it may use port here: what it asks for while crosspond keeps it out ends as failed. Hold each for as long as you offer it, since crosspond holds none; Withdraw ends the offer. Refused not_found for a blob not held here at that length.",
                 Op::Offer {
                     link: LINK,
                     port: "crosspond/release".into(),

@@ -10,10 +10,10 @@ use std::collections::BTreeSet;
 
 use awaits_role::{Ending, Ends as _, Unhindered, WorkEnd, WorkWent};
 use borsh::BorshDeserialize;
-use crosspond_contract::lets::{LET_KIND, NETWORK, let_use};
+use crosspond_contract::lets::{LET_KIND, Let, NETWORK, let_use};
 use crosspond_trait::{
-    Carried, Carrying, Delivery, LINKED_KIND, LinkId, Which, by_the_links_keeper, is_open,
-    needs_role_open,
+    CLOSED_KIND, Carried, Carrying, Delivery, LINKED_KIND, LinkId, Which, by_the_links_keeper,
+    is_open, needs_role_open,
 };
 use identity_role::RequireAccount as _;
 use notifications_trait::{Noted, Report, Strength};
@@ -1323,8 +1323,6 @@ pub(crate) fn hear(ctx: &ExecCtx) -> Result<(), Error> {
     Ok(())
 }
 
-/// Hears whichever program keeps the links say that one's other end is known, and that a role opened to
-/// a network here or shut.
 pub(crate) fn hear_of_networks(ctx: &ExecCtx) -> Result<(), Error> {
     if subscriptions_trait::seated(ctx).is_none() {
         return Err(wrong_state(
@@ -1338,10 +1336,11 @@ pub(crate) fn hear_of_networks(ctx: &ExecCtx) -> Result<(), Error> {
     Ok(())
 }
 
-/// Asked as new code comes in too: an earlier build that kept a wish heard of links alone.
-pub(crate) fn hear_for_what_is_wanted(ctx: &ExecCtx) -> Result<(), Error> {
+pub(crate) fn hear_of_networks_it_keeps(ctx: &ExecCtx) -> Result<(), Error> {
     let is_any_wanted = !WANTED.scan(ctx, WANTED.prefix_of(&()).limit(1))?.is_empty();
-    match is_any_wanted && subscriptions_trait::seated(ctx).is_some() {
+    let any_follower = SUBSCRIBERS.scan(ctx, SUBSCRIBERS.prefix_of(&()).limit(1))?;
+    let keeps_any = is_any_wanted || !any_follower.is_empty();
+    match keeps_any && subscriptions_trait::seated(ctx).is_some() {
         true => hear_of_networks(ctx),
         false => Ok(()),
     }
@@ -1358,7 +1357,7 @@ pub(crate) fn begin_to_hear(ctx: &ExecCtx, after: Option<String>) -> Result<(), 
             .ok_or_else(|| invalid(format!("{announces} has no duck:// address")))?;
         subscriptions_trait::subscribe(ctx, address, Hears::All)?;
     }
-    hear_for_what_is_wanted(ctx)?;
+    hear_of_networks_it_keeps(ctx)?;
     let (newest, more) = newest_after(ctx, after)?;
     for unheard in newest {
         settle(ctx, unheard)?;
@@ -1390,9 +1389,18 @@ pub(crate) fn announced(ctx: &ExecCtx, activity: &Announcement) -> Result<(), Er
 fn network_moved(ctx: &ExecCtx, activity: &Announcement) -> Result<(), Error> {
     match activity.kind.as_str() {
         LINKED_KIND => wanted::linked(ctx, crosspond_trait::known(&activity.event)?),
-        LET_KIND => wanted::what_is_let_changed(ctx, let_use(&activity.event)?),
+        CLOSED_KIND => telling::link_closed(ctx, crosspond_trait::closed(&activity.event)?),
+        LET_KIND => what_is_let_changed(ctx, let_use(&activity.event)?),
         _ => Ok(()),
     }
+}
+
+fn what_is_let_changed(ctx: &ExecCtx, change: Let) -> Result<(), Error> {
+    if change.role != crate::ROLE {
+        return Ok(());
+    }
+    telling::what_is_let_changed(ctx, &change)?;
+    wanted::what_is_let_changed(ctx, change)
 }
 
 fn event_of<T: BorshDeserialize>(activity: &Announcement) -> Result<T, Error> {

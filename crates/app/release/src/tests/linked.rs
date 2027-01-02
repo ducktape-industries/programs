@@ -671,20 +671,97 @@ fn followers(chain: &MockChain) -> Vec<u64> {
 #[test]
 fn a_follower_that_never_answers_is_owed_one_release_and_none_once_its_link_closes() {
     let chain = founded();
-    let follow = release_protocol::Op::Follow {
-        channel: STABLE.into(),
-    };
-    says(&chain, &follow).unwrap();
+    follows_us(&chain);
     for build in 1..=3 {
-        let update = publishes(STABLE, code(&chain, build).blob);
-        vote(&chain, PROGRAM, &update);
-        all_is_heard(&chain);
+        publishes_build(&chain, build);
     }
     assert_eq!(releases_owed(&chain), [1]);
     assert_eq!(followers(&chain), [OPENED]);
     vote(&chain, CROSSPOND, &crosspond::Op::Close { link: OPENED });
     all_is_heard(&chain);
     assert_eq!((releases_owed(&chain), followers(&chain)), (vec![], vec![]));
+}
+
+fn follows_us(chain: &MockChain) {
+    let follow = release_protocol::Op::Follow {
+        channel: STABLE.into(),
+    };
+    says(chain, &follow).unwrap();
+    all_is_heard(chain);
+}
+
+fn publishes_build(chain: &MockChain, build: u8) {
+    vote(chain, PROGRAM, &publishes(STABLE, code(chain, build).blob));
+    all_is_heard(chain);
+}
+
+fn its_follower_takes(chain: &MockChain, n: u64) {
+    let answers = Op::Taken {
+        channel: STABLE.into(),
+        link: OPENED,
+        n,
+        delivery: Delivery {
+            to: OPENED,
+            seq: n,
+            result: Ok(abi::encode(&Answer::Arrival(Taken::Announced))),
+        },
+    };
+    let crosspond = Origin::Program(CROSSPOND.into());
+    chain.submit(crosspond, PROGRAM, &answers).unwrap();
+    all_is_heard(chain);
+}
+
+fn decides(chain: &MockChain, decision: &crosspond::Op) {
+    vote(chain, CROSSPOND, decision);
+    all_is_heard(chain);
+}
+
+#[test]
+fn a_follower_shut_out_is_told_nothing_and_what_it_missed_once_it_is_let_in_again() {
+    let chain = founded();
+    follows_us(&chain);
+    publishes_build(&chain, 1);
+    its_follower_takes(&chain, 1);
+    decides(&chain, &takes_releases_no_more(THERE_NETWORK));
+    publishes_build(&chain, 2);
+    assert_eq!(releases_owed(&chain), [1]);
+    assert_eq!(followers(&chain), [OPENED]);
+    decides(&chain, &takes_releases_from(THERE_NETWORK));
+    assert_eq!(releases_owed(&chain), [1, 2]);
+}
+
+#[test]
+fn a_follower_let_in_again_is_told_once_more_what_it_may_not_have_been_handed_the_bytes_of() {
+    let chain = founded();
+    follows_us(&chain);
+    publishes_build(&chain, 1);
+    its_follower_takes(&chain, 1);
+    decides(&chain, &takes_releases_no_more(THERE_NETWORK));
+    decides(&chain, &takes_releases_from(THERE_NETWORK));
+    assert_eq!(releases_owed(&chain), [1, 1]);
+}
+
+#[test]
+fn a_page_under_way_as_its_follower_is_shut_out_stays_the_only_one_until_it_is_answered() {
+    let chain = founded();
+    follows_us(&chain);
+    publishes_build(&chain, 1);
+    decides(&chain, &takes_releases_no_more(THERE_NETWORK));
+    decides(&chain, &takes_releases_from(THERE_NETWORK));
+    assert_eq!(releases_owed(&chain), [1]);
+    its_follower_takes(&chain, 1);
+    assert_eq!(releases_owed(&chain), [1, 1]);
+}
+
+#[test]
+fn a_follower_shut_out_whose_link_closes_is_none_any_more() {
+    let chain = founded();
+    follows_us(&chain);
+    publishes_build(&chain, 1);
+    its_follower_takes(&chain, 1);
+    decides(&chain, &takes_releases_no_more(THERE_NETWORK));
+    decides(&chain, &crosspond::Op::Close { link: OPENED });
+    assert!(followers(&chain).is_empty());
 }
 
 const FAR_NETWORK: NetworkId = [0x33; 32];

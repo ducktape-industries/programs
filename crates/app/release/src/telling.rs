@@ -1,16 +1,21 @@
 //! What a channel carries, in the order it was published, and how far each follower was told of it: a
-//! page at a time, and the next one only as the last is answered. So a follower that never answers
-//! costs one page however much is published, and one that answers again hears only what stands by then.
-use ::program::{AccountNumber, Error, ExecCtx, QueryCtx, Range, not_found, wrong_state};
-use crosspond_trait::{Delivery, LinkId, by_the_links_keeper, is_open};
+//! page at a time, the next one only as the last is answered, so one that never answers costs a page
+//! however much is published, and nothing while its network may not use release here.
+use ::program::{
+    AccountNumber, Error, ExecCtx, NetworkId, QueryCtx, Range, not_found, wrong_state,
+};
+use crosspond_contract::lets::Let;
+use crosspond_trait::{Delivery, LinkId, by_the_links_keeper, is_open, links_to, opened_by};
 use protocol::Peer;
 use release_protocol::{Answer, Bundled, Released};
 use scheduler_role::{again_next_block, run_apart};
 
-use crate::rules::{PAGE, PORT, blob_ids, channel_name, own_account, told_as};
+use crate::rules::{
+    PAGE, PORT, blob_ids, channel_name, hear_of_networks_it_keeps, own_account, told_as,
+};
 use crate::state::{
-    ANSWERS, BUNDLES, CARRIES, CAUGHT_UP_TO, IDLE_FOLLOWERS, PUBLISHED, Place, SUBSCRIBERS,
-    TOLD_TO, Told,
+    ANSWERS, BUNDLES, CARRIES, CAUGHT_UP_TO, IDLE_FOLLOWERS, NEXT_IN, PUBLISHED, Place,
+    SUBSCRIBERS, TOLD_TO, Told,
 };
 use crate::upgrade::{THOSE_WHO_BEGAN, has_walked};
 use crate::{Answered, Op, Published, Took, checksum};
@@ -67,26 +72,80 @@ pub(crate) fn followed(ctx: &ExecCtx, peer: &Peer, channel: String) -> Result<()
     channel_name(&channel)?;
     let follower = (channel, peer.link);
     SUBSCRIBERS.insert(ctx, &follower);
-    if !has_walked(ctx, THOSE_WHO_BEGAN)? {
-        CAUGHT_UP_TO.put(ctx, &follower, &None);
-        return Ok(());
+    hear_of_networks_it_keeps(ctx)?;
+    match starts_over(ctx, &follower)? {
+        Begins::Now => catch_up(ctx, follower.0, follower.1),
+        Begins::AfterTheUpgrade => Ok(()),
     }
-    tell_from_the_first(ctx, &follower)?;
-    catch_up(ctx, follower.0, follower.1)
+}
+
+enum Begins {
+    Now,
+    /// What each channel carries is still being put in order, and whoever waits is told then.
+    AfterTheUpgrade,
+}
+
+fn starts_over(ctx: &ExecCtx, follower: &Follower) -> Result<Begins, Error> {
+    if !has_walked(ctx, THOSE_WHO_BEGAN)? {
+        CAUGHT_UP_TO.put(ctx, follower, &None);
+        return Ok(Begins::AfterTheUpgrade);
+    }
+    tell_from_the_first(ctx, follower)?;
+    Ok(Begins::Now)
 }
 
 pub(crate) fn unfollowed(ctx: &ExecCtx, peer: &Peer, channel: String) -> Result<(), Error> {
-    let follower = (channel, peer.link);
+    let_go(ctx, &(channel, peer.link))
+}
+
+fn let_go(ctx: &ExecCtx, follower: &Follower) -> Result<(), Error> {
     let page_under_way = TOLD_TO
-        .get(ctx, &follower)?
+        .get(ctx, follower)?
         .is_some_and(|told| told.awaits.is_some());
     match page_under_way {
         true => {
-            unsubscribe(ctx, &follower);
+            unsubscribe(ctx, follower);
             Ok(())
         }
-        false => forget(ctx, &follower),
+        false => forget(ctx, follower),
     }
+}
+
+pub(crate) fn what_is_let_changed(ctx: &ExecCtx, change: &Let) -> Result<(), Error> {
+    for follower in followers_of(ctx, change.network)? {
+        let goes_on_where_it_was = change.by.is_some() && TOLD_TO.has(ctx, &follower);
+        if goes_on_where_it_was {
+            continue;
+        }
+        match starts_over(ctx, &follower)? {
+            Begins::Now => catch_up_apart(ctx, follower),
+            Begins::AfterTheUpgrade => {}
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn link_closed(ctx: &ExecCtx, link: LinkId) -> Result<(), Error> {
+    let followers = followers_over(ctx, link)?;
+    followers
+        .iter()
+        .try_for_each(|follower| let_go(ctx, follower))
+}
+
+fn followers_of(ctx: &QueryCtx, network: NetworkId) -> Result<Vec<Follower>, Error> {
+    let mut followers = Vec::new();
+    for link in links_to(ctx, network)? {
+        followers.extend(followers_over(ctx, link)?);
+    }
+    Ok(followers)
+}
+
+fn followers_over(ctx: &QueryCtx, link: LinkId) -> Result<Vec<Follower>, Error> {
+    let published_in = NEXT_IN.all(ctx)?.into_iter();
+    let channels = published_in.map(|(channel, _)| (channel, link));
+    Ok(channels
+        .filter(|follower| SUBSCRIBERS.has(ctx, follower))
+        .collect())
 }
 
 fn unsubscribe(ctx: &ExecCtx, follower: &Follower) {
@@ -199,6 +258,11 @@ fn tell(ctx: &ExecCtx, follower: &Follower, most: u64) -> Result<u64, Error> {
     let still_follows = SUBSCRIBERS.has(ctx, follower) && is_open(ctx, *link)?;
     if !still_follows {
         forget(ctx, follower)?;
+        return Ok(0);
+    }
+    let is_shut_out = opened_by(ctx, *link, PORT)?.is_none();
+    if is_shut_out {
+        keep_told(ctx, follower, None)?;
         return Ok(0);
     }
     let onward = CARRIES

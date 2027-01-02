@@ -14,12 +14,12 @@ use crate::{Op, Place, Rows, light};
 
 use crate::queries::{Owed, Waits, link_of, owed_page, page, waits};
 use crate::state::{
-    AGAIN, ALLOWS, ASKS, AWAITED, BEGINNING, CARRIAGES, CLAIMS, CLOSED, CONNECTING, EVERY_LINK,
-    FORMATS, GENESIS, HALOS, HEARD, HEARING, HOME, KNOCKS, LETTERS, LINE, LINKS, LOWS, LinkRow,
-    MEETING, MEETS, NAMED, NEXT_LOOK, OFFERS, OPEN_TO, OPENED, OUTBOX, PAIRED, PEER_READS, PERIODS,
-    POSITION, READS, RECEIPTS, RECORDING, REFUSED, RELAYS, REPEATED, REPORTED, SETTLED_AT, SINCE,
-    SPOKE, SPOKEN, STANDS, STANDS_FROM, STOOD, TAKEN, THEIRS, UNCLAIMED, UNTOLD, WRITTEN, WROTE,
-    Wrote,
+    AGAIN, ALLOWS, ASKS, AWAITED, BEGINNING, CARRIAGES, CLAIMS, CLOSED, CLOSING, CONNECTING,
+    EVERY_LINK, FORMATS, GENESIS, HALOS, HEARD, HEARING, HOME, KNOCKS, LETTERS, LINE, LINKS, LOWS,
+    LinkRow, MEETING, MEETS, NAMED, NEXT_LOOK, OFFERS, OPEN_TO, OPENED, OUTBOX, PAIRED, PEER_READS,
+    PERIODS, POSITION, READS, RECEIPTS, RECORDING, REFUSED, RELAYS, REPEATED, REPORTED, SETTLED_AT,
+    SINCE, SPOKE, SPOKEN, STANDS, STANDS_FROM, STOOD, TAKEN, THEIRS, UNCLAIMED, UNTOLD, WRITTEN,
+    WROTE, Wrote,
 };
 use crate::{
     AccountNumber, Allows, Asks, Beginning, Carriage, Carrying, Connecting, EveryLink, Genesis,
@@ -493,14 +493,22 @@ pub fn hears(
         let another = waits || kept.versions != versions;
         return Ok(another && kept.height <= height);
     }
-    let allows = match LINKS.row_of(ctx, program, &link)? {
-        Some(row) => ALLOWS.row_of(ctx, program, &row.network)?,
-        None => None,
+    let network = LINKS.row_of(ctx, program, &link)?.map(|row| row.network);
+    let is_open = match network {
+        Some(network) => may_use(ctx, program, &network, role)?,
+        None => false,
     };
-    let let_in = allows.is_some_and(|allows| allows.lets(role));
+    Ok(waits || is_open)
+}
+
+fn may_use(ctx: &QueryCtx, program: &str, network: &NetworkId, role: &str) -> Result<bool, Error> {
+    if CLOSING.row_of(ctx, program)?.is_some() {
+        return Ok(false);
+    }
+    let allows = ALLOWS.row_of(ctx, program, network)?;
+    let by_its_list = allows.is_some_and(|allows| allows.lets(role));
     let to_all = every_link(ctx, program, role)?;
-    let to_all = to_all.is_some_and(|open| crate::queries::fills(ctx, role, &open));
-    Ok(waits || let_in || to_all)
+    Ok(by_its_list || to_all.is_some_and(|open| crate::queries::fills(ctx, role, &open)))
 }
 
 pub fn hearing(ctx: &QueryCtx, program: &str, link: LinkId) -> Result<Vec<String>, Error> {
@@ -646,6 +654,7 @@ pub fn offered(
     let since = SINCE.row_of(ctx, program, &link)?;
     unlapsed(&ours, period, since, ctx.env().time)?;
     let peer = peer_of(link, &ours)?;
+    let network = ours.network;
     let root = root_at(ctx, ours, &asking.header, asking.height)?;
     let place = Place::Carriage { request };
     let row = |row: &&Row| Place::of(&row.key).as_ref() == Some(&place);
@@ -668,6 +677,12 @@ pub fn offered(
         return Err(unauthorized(format!(
             "request {request} is {:?}, not claimed by the halo whose stream asks",
             asked.state
+        )));
+    }
+    if !may_use(ctx, program, &network, &asked.port)? {
+        return Err(unauthorized(format!(
+            "the role {} is shut here to the network at the other end of link {link}, so nothing offered for it is handed over until its people open it again",
+            asked.port
         )));
     }
     let offer = OFFERS.row_of(ctx, program, &offer_key(link, &asked.port, &asked.blob))?;
