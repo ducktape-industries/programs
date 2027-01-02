@@ -57,6 +57,51 @@ pub struct Part {
     pub is: Is,
 }
 
+/// The part of a network in which something goes wrong, each resting on the next.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum Layer {
+    /// The programs it runs, and the agents, calls and builds that go through them.
+    Program = 0,
+    /// The app people open, and what its screens wait for.
+    App = 1,
+    /// One computer.
+    Node = 2,
+    /// All of its computers together, and what goes to others and comes from them.
+    Network = 3,
+}
+
+impl Layer {
+    pub const ALL: [Layer; 4] = [Layer::Program, Layer::App, Layer::Node, Layer::Network];
+}
+
+/// What is asked of each layer, in the order in which a no is the worst.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+#[borsh(use_discriminant = true)]
+#[repr(u8)]
+pub enum Asks {
+    /// Is it there, and does it do anything at all?
+    Alive = 0,
+    /// Does it come before somebody has waited too long?
+    InTime = 1,
+    /// Does it go wrong, though it comes?
+    Fails = 2,
+    /// Is there enough left of what it uses up?
+    Room = 3,
+}
+
+impl Asks {
+    pub const ALL: [Asks; 4] = [Asks::Alive, Asks::InTime, Asks::Fails, Asks::Room];
+}
+
+/// The question a trigger answers: one of the four, of one of the four layers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
+pub struct Question {
+    pub layer: Layer,
+    pub asks: Asks,
+}
+
 /// What a trigger is set to.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
 pub struct Terms {

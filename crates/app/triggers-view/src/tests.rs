@@ -4,10 +4,11 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use abi::open::Later;
 use metrics_contract::{Figure, From as ComesFrom, Kind, Of, Takes, Tongue, Unit};
 use triggers_contract::{
-    Contract, Crossing, Ended, Found, Is, MILLION, Op, Over, PageResponse, Part, Query as Asks,
-    Reply, Silent, Span, Stamp, Stood, Terms, Than, Trigger,
+    Asks, Contract, Crossing, Ended, Found, Is, Layer, MILLION, Op, Over, PageResponse, Part,
+    Query, Question, Reply, Silent, Span, Stamp, Stood, Terms, Than, Trigger,
 };
 use view::methods::{ChainHeads, Head, HostNavigate, HostRoute, HostSession, Navigation, Session};
 use view::prelude::{Query as Asked, Submit};
@@ -85,7 +86,13 @@ fn watching(id: u64, words: &str) -> Card {
         trigger,
         last: None,
         silent: None,
+        question: Later(None),
     }
+}
+
+fn asking(mut card: Card, layer: Layer, asks: Asks) -> Card {
+    card.question = Later(Some(Question { layer, asks }));
+    card
 }
 
 fn firing(n: u64, over: Option<Over>, found: Option<&str>) -> Firing {
@@ -186,24 +193,24 @@ fn page<T>(items: Vec<T>) -> PageResponse<T> {
     }
 }
 
-fn answer(world: &World, asked: Asks) -> Reply {
+fn answer(world: &World, asked: Query) -> Reply {
     match asked {
-        Asks::Triggers { .. } => Reply::Triggers(page(world.triggers.clone()).map(From::from)),
-        Asks::Trigger { trigger } => {
+        Query::Triggers { .. } => Reply::Triggers(page(world.triggers.clone()).map(From::from)),
+        Query::Trigger { trigger } => {
             let mut triggers = world.triggers.iter();
             let card = triggers.find(|card| card.trigger.id == trigger).cloned();
             Reply::Trigger(card.map(From::from))
         }
-        Asks::Firings { trigger, .. } => {
+        Query::Firings { trigger, .. } => {
             let firings = world.firings.iter();
             let firings = firings.filter(|firing| Some(firing.trigger) == trigger);
             Reply::Firings(page(firings.cloned().collect()).map(From::from))
         }
-        Asks::Firing { firing, .. } => {
+        Query::Firing { firing, .. } => {
             let mut firings = world.firings.iter();
             Reply::Firing(firings.find(|one| one.n == firing).cloned().map(From::from))
         }
-        Asks::Crossings { .. } => Reply::Crossings(page(world.crossings.clone()).map(From::from)),
+        Query::Crossings { .. } => Reply::Crossings(page(world.crossings.clone()).map(From::from)),
         other => panic!("the view asks triggers {other:?}"),
     }
 }
@@ -298,7 +305,6 @@ fn the_list_says_how_each_stands_and_who_has_one_that_is_met() {
     says(&cx, "Not judged since 11:00 AM");
     says(&cx, "Not judged since 10:00 AM");
     says(&cx, say!(judged_from_the_next_reading));
-    says(&cx, say!(watching));
     let texts = cx.texts();
     let at = |said: &str| texts.iter().position(|text| text.contains(said));
     assert!(
@@ -308,10 +314,43 @@ fn the_list_says_how_each_stands_and_who_has_one_that_is_met() {
 }
 
 #[test]
+fn each_question_stands_over_what_answers_it_and_one_nobody_asks_says_so() {
+    const DISK: &str = "A disk is nearly full";
+    const OLD: &str = "Set before there were questions";
+    let disk = asking(watching(8, DISK), Layer::Node, Asks::Room);
+    let waits = asking(met(), Layer::Program, Asks::InTime);
+    let cx = opened_by(CY, a_world(vec![watching(4, OLD), disk, waits]), "");
+    let texts = cx.texts();
+    let at = |said: &str| {
+        let at = texts.iter().position(|text| text == said);
+        at.unwrap_or_else(|| panic!("{said:?} is not among {texts:?}"))
+    };
+    let in_order = [
+        say!(met_now),
+        WORDS,
+        say!(the_programs),
+        say!(it_is_met_above),
+        say!(the_app),
+        say!(a_devices_room_stays_on_it),
+        say!(the_computers),
+        DISK,
+        say!(the_workspace),
+        say!(other_triggers),
+        OLD,
+    ];
+    let places = in_order.map(at);
+    assert!(places.is_sorted(), "{places:?} of {texts:?}");
+    let asked_by_nobody = say!(no_trigger_watches_this);
+    let gaps = texts.iter().filter(|text| *text == asked_by_nobody);
+    assert_eq!(gaps.count(), 16 - 3, "{texts:?}");
+}
+
+#[test]
 fn a_trigger_says_its_limits_in_its_figures_words() {
-    let mut card = met();
+    let mut card = asking(met(), Layer::Program, Asks::InTime);
     card.trigger.absent = vec!["harbour-kiosk".into()];
     let cx = opened_by(CY, a_world(vec![card]), "7");
+    says(&cx, "Programs · Is it in time?");
     says(&cx, "There is no value for harbour-kiosk now.");
     says(&cx, "Orders waiting, over an hour");
     says(&cx, "over 20");

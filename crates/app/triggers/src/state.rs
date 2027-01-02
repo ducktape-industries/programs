@@ -6,7 +6,7 @@ use ::program::{Error, ExecCtx, QueryCtx, not_found};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use store::{Item, Map, Set};
 
-use crate::{Crossing, Firing, Trigger, TriggerId};
+use crate::{Crossing, Firing, Question, Trigger, TriggerId};
 
 /// A thing of a trigger that is not plainly within its limits: whether it is taken for crossed, and how
 /// many readings in a row say otherwise by now, since which one, and which was the last looked at.
@@ -29,6 +29,8 @@ pub struct Round {
 
 pub const LAST: Item<TriggerId> = Item::new("last");
 pub const TRIGGERS: Map<TriggerId, Trigger> = Map::new("triggers/");
+/// What a trigger answers, where whoever set it said.
+pub const QUESTIONS: Map<TriggerId, Question> = Map::new("questions/");
 pub const STANDING: Set<TriggerId> = Set::new("standing/");
 pub const ENDED: Set<TriggerId> = Set::new("ended/");
 
@@ -57,6 +59,7 @@ pub const CROSSED: Map<(TriggerId, u64, String), Crossing> = Map::new("crossed/"
 pub const TABLES: &[Table] = &[
     LAST.table(),
     TRIGGERS.table(),
+    QUESTIONS.table(),
     STANDING.table(),
     ENDED.table(),
     JUDGED.table(),

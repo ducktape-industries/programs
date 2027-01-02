@@ -6,10 +6,10 @@ use ownership_role::operates;
 use subscriptions_trait::{Hears, seated, subscribe, unsubscribe};
 
 use crate::figures::{self, are_of_the_same};
-use crate::state::{ENDED, JUDGED, ON, STANDING, TRIGGERS, numbered, trigger};
+use crate::state::{ENDED, JUDGED, ON, QUESTIONS, STANDING, TRIGGERS, numbered, trigger};
 use crate::{
-    Ended, Part, Span, Stamp, Terms, Than, Trigger, TriggerId, WasSet, accounts, firing, judging,
-    telling,
+    Ended, Part, Question, Span, Stamp, Terms, Than, Trigger, TriggerId, WasSet, accounts, firing,
+    judging, telling,
 };
 
 pub(crate) fn stamp(ctx: &ExecCtx) -> Result<Stamp, Error> {
@@ -21,10 +21,12 @@ pub(crate) fn stamp(ctx: &ExecCtx) -> Result<Stamp, Error> {
     })
 }
 
+/// Sets a trigger. One that says no question answers that of the one it stands in for.
 pub(crate) fn set(
     ctx: &ExecCtx,
     terms: Terms,
     in_place_of: Option<TriggerId>,
+    question: Option<Question>,
 ) -> Result<(), Error> {
     let at = stamp(ctx)?;
     may_stand(ctx, &terms, at.by)?;
@@ -34,7 +36,14 @@ pub(crate) fn set(
     if let Some(before) = &before {
         may_end(ctx, before)?;
     }
+    let question = match (question, in_place_of) {
+        (None, Some(before)) => QUESTIONS.get(ctx, &before)?,
+        (question, _) => question,
+    };
     let id = numbered(ctx)?;
+    if let Some(question) = question {
+        QUESTIONS.put(ctx, &id, &question);
+    }
     let trigger = Trigger {
         id,
         terms,

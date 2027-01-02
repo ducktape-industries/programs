@@ -6,7 +6,7 @@ use view::prelude::*;
 
 use super::Look;
 use super::list::stands;
-use super::parts::{Listed, Row, column, facts_to_come, head, ink, pressed, refused, verbs};
+use super::parts::{Listed, Piece, Row, column, facts_to_come, head, ink, pressed, refused, verbs};
 use crate::words::{self, Figures};
 use crate::{Route, Triggers};
 
@@ -27,6 +27,7 @@ pub(super) fn page(
     let watched = card.clone();
     let judged = cx.timed(move |now| words::judged(&watched, now)).flatten();
     let judged = judged.map(|judged| design::quiet(judged, look.theme));
+    let question = card.question.0.map(words::question);
     let why = trigger.terms.why.clone();
     let who = view.named(trigger.set.by);
     let set = trigger.set.time;
@@ -38,6 +39,7 @@ pub(super) fn page(
             1,
             look.theme,
         ))
+        .children(question.map(|question| design::quiet(question, look.theme)))
         .child(stood)
         .children(silent)
         .children(judged)
@@ -124,12 +126,16 @@ fn times(view: &Triggers, trigger: &Trigger, look: Look, cx: &mut Context<Trigge
         named: say!(each_time_it_was_met),
         held: |view| view.open.times.as_mut(),
         stands: |view| &mut view.open.stand,
-        leads: |_| false,
         refused: |why| say!(this_did_not_read, why),
     };
     let held = view.open.times.as_ref();
-    let row = |firing: &Firing, cx: &mut Context<Triggers>| time(view, firing, cx);
-    list.drawn(held, &view.open.stand, row, look, cx)
+    let rows = |times: &[Firing], cx: &mut Context<Triggers>| {
+        let times = times.iter();
+        times
+            .map(|firing| Piece::Row(time(view, firing, cx)))
+            .collect()
+    };
+    list.drawn(held, &view.open.stand, rows, look, cx)
 }
 
 fn time(view: &Triggers, firing: &Firing, cx: &mut Context<Triggers>) -> Row {

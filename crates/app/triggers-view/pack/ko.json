@@ -1,4 +1,8 @@
 {
+  "a_devices_room_stays_on_it": [
+    "A device never tells how much room it has left, so this can't be seen here",
+    "기기에 남은 공간은 앱 밖으로 나오지 않아 여기서 볼 수 없습니다"
+  ],
   "about_one": [
     "Of {thing}",
     "{thing}에 대해"
@@ -67,6 +71,10 @@
     "How it stands shows here.",
     "현재 상태를 확인할 수 있습니다."
   ],
+  "it_is_met_above": [
+    "It is met now, see the top of the list",
+    "맨 위에서 작동 중입니다"
+  ],
   "it_was_never_met": [
     "It was never met.",
     "아직 작동한 적이 없습니다."
@@ -95,9 +103,17 @@
     "Judged last {when}",
     "마지막 확인: {when}"
   ],
+  "last_met": [
+    "Last met {when}",
+    "마지막 작동: {when}"
+  ],
   "leave_it_as_it_is": [
     "Leave it as it is",
     "그대로 두기"
+  ],
+  "met_now": [
+    "Met now",
+    "지금 작동 중"
   ],
   "met_since_who": [
     "Since {since} · Sent to {who}",
@@ -114,6 +130,10 @@
   "minutes": [
     "{amount} min",
     "{amount}분"
+  ],
+  "no_trigger_watches_this": [
+    "No trigger watches this",
+    "지켜보는 트리거가 없습니다"
   ],
   "no_value_now": [
     "There is no value for {things} now.",
@@ -147,6 +167,10 @@
     "{before}, or else {next}",
     "{before}, 없으면 {next}"
   ],
+  "other_triggers": [
+    "Other triggers",
+    "그 밖의 트리거"
+  ],
   "over_a_day": [
     "{figure}, over a day",
     "{figure}, 하루 동안"
@@ -162,6 +186,10 @@
   "pick_trigger": [
     "Pick a trigger",
     "트리거 고르기"
+  ],
+  "question_of_a_layer": [
+    "{layer} · {asks}",
+    "{layer} · {asks}"
   ],
   "reading": [
     "Reading",
@@ -207,9 +235,25 @@
     "Tell an agent what it should notice by itself. It picks the figure and the limit and sets it here.",
     "자동으로 감지할 상황을 에이전트에게 알려 주세요. 에이전트가 지표와 기준값을 정해 트리거를 설정합니다."
   ],
+  "the_app": [
+    "Ducktape app",
+    "Ducktape 앱"
+  ],
+  "the_computers": [
+    "Computers",
+    "컴퓨터"
+  ],
+  "the_programs": [
+    "Programs",
+    "프로그램"
+  ],
   "the_whole_network": [
     "The whole workspace",
     "워크스페이스 전체"
+  ],
+  "the_workspace": [
+    "Workspace",
+    "워크스페이스"
   ],
   "this_did_not_read": [
     "This did not read: {why}.",
@@ -239,10 +283,6 @@
     "Watching",
     "확인 중"
   ],
-  "watching_last_met": [
-    "Watching, last met {when}",
-    "확인 중 · 마지막 작동 {when}"
-  ],
   "what_crossed": [
     "What crossed",
     "기준을 벗어난 항목"
@@ -258,6 +298,22 @@
   "what_it_was": [
     "What it was",
     "원인"
+  ],
+  "whether_it_fails": [
+    "Does it fail?",
+    "실패하는지"
+  ],
+  "whether_it_is_alive": [
+    "Is it alive?",
+    "살아 있는지"
+  ],
+  "whether_it_is_in_time": [
+    "Is it in time?",
+    "제때 하는지"
+  ],
+  "whether_there_is_room": [
+    "Is there room left?",
+    "자리가 남았는지"
   ],
   "who_writes_it_down": [
     "{who} writes it down once it is known.",

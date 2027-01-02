@@ -171,6 +171,43 @@ fn one_set_in_place_of_another_goes_on_from_it() {
 }
 
 #[test]
+fn a_question_goes_on_to_the_one_set_in_its_place_until_another_is_said() {
+    let world = world();
+    let question = |asks| Question {
+        layer: Layer::Program,
+        asks,
+    };
+    let set = |asks: Option<Asks>, in_place_of| {
+        let terms = world.terms();
+        world
+            .submit(
+                MAKER,
+                &match asks {
+                    Some(asks) => Op::SetFor {
+                        question: question(asks),
+                        terms,
+                        in_place_of,
+                    },
+                    None => Op::Set { terms, in_place_of },
+                },
+            )
+            .unwrap();
+    };
+    set(None, None);
+    set(Some(Asks::InTime), Some(1));
+    set(None, Some(2));
+    set(Some(Asks::Room), Some(3));
+    let answers = [1, 2, 3, 4].map(|trigger| world.card(trigger).question.0);
+    let said = [
+        None,
+        Some(Asks::InTime),
+        Some(Asks::InTime),
+        Some(Asks::Room),
+    ];
+    assert_eq!(answers, said.map(|asks| asks.map(question)));
+}
+
+#[test]
 fn changing_the_limit_midway_keeps_the_notes_but_is_no_new_occurrence() {
     let world = world();
     world.sets(world.terms());

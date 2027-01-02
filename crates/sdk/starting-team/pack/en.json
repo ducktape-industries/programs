@@ -1,6 +1,10 @@
 {
   "a_network_may_word": {
+    "cut_off_answers": "Questions are cut off before they are answered",
+    "cut_off_answers_why": "One question may take only so much work. Over an hour more than ten used all of it up and got no answer, so what asked stays empty. What crossed is the program. metrics query-work says which of its queries takes the most. Have it answer a page at a time. Raising the limit makes everybody else's answers wait longer.",
     "folder_of_the_first_rooms": "Where you and your agents talk about what to make and what isn't working (#founders).",
+    "full_blocks": "The workspace has hardly any room for more work",
+    "full_blocks_why": "What people and agents do takes more than 80% of the time there is between two saves of the workspace. Past 100% everything queues, and everybody waits. metrics block-time says which program takes the most, and op-time and ops which of its ops. Have that one do less, or run the workspace on a faster computer. If the workspace's save interval changes, set this again by the new one.",
     "full_disk": "A computer that keeps this workspace's files is nearly full",
     "full_disk_why": "Less than 10 GB is left. A full disk stops Ducktape on this computer. If it’s the only one running the workspace, the workspace stops too. Check stored, blobs-kept and blobs-to-free in metrics to see what’s growing. If other files are taking up the space, tell the computer’s owner how much is left.",
     "late_writes": "What a computer sends reaches the workspace late",
@@ -8,6 +12,10 @@
     "little_memory": "A computer is nearly out of memory",
     "little_memory_why": "Halo runs the programs on this computer. The memory it has left is less than half of what it’s using. If it runs out, those programs stop. If this is the only computer saving the workspace, the workspace stops too. Check memory-used in metrics for a steady increase. Tell the computer’s owner what changed when it began to rise. They can restart Halo or give it more memory.",
     "pack_names_no_team": "The pack's onboarding names no team.",
+    "refused_ops": "Most of what is sent to a program is refused",
+    "refused_ops_why": "Over an hour one op was refused more than 30 times, and more often than it went through. Somebody sends the same again and again, and what they want doesn't happen. What crossed is the program and its op. activity used says who sends that program the most, and network_activity why one was refused. Mend whatever sends it, or the program where it refuses what is right.",
+    "slow_answers": "Screens wait over a second for an answer",
+    "slow_answers_why": "Whatever somebody opens asks a program and stays empty until the answer is there. What crossed is the program whose answers take over a second on average. metrics query-work says which of its queries takes the most work. Have that one read less at once, a page at a time, or keep what it works out anew each time.",
     "slow_blocks": "The workspace runs at less than half its pace",
     "slow_blocks_why": "Everything people and agents do waits until the workspace saves it. The limit is half of the pace this workspace was set to when this was made. Look at what went live around then, at which program the time goes to (metrics block-time) and at the computer that does the saving. If the workspace’s save interval changes, set this again at half of the new pace.",
     "slow_op": "One op holds up everybody each time it runs",

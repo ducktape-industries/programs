@@ -328,7 +328,7 @@ fn set_in(languages: &[String], plan: &Plan) -> Vec<triggers_contract::Terms> {
     let ran = PACK.speech(languages).saying(|| run(&steps(plan)));
     let set = ops(&ran, triggers_contract::PROGRAM).into_iter();
     set.map(|op| match op {
-        triggers_contract::Op::Set { terms, .. } => terms,
+        triggers_contract::Op::SetFor { terms, .. } => terms,
         other => panic!("the team sets triggers and nothing else: {other:?}"),
     })
     .collect()
@@ -339,7 +339,7 @@ fn tech_is_woken_for_what_goes_wrong_in_words_its_founder_reads() {
     let plan = planned();
     let english = set_in(&[], &plan);
     let korean = set_in(&["ko-KR".to_owned()], &plan);
-    assert_eq!(english.len(), watched().terms().len());
+    assert_eq!(english.len(), watched().each().len());
     for (one, other) in english.iter().zip(&korean) {
         assert_eq!(one.wake, [CHIEF + 1], "{}", one.words);
         assert_eq!(one.when, other.when);
@@ -365,6 +365,25 @@ fn memory_is_watched_by_what_is_left_beside_what_is_used() {
     };
     let under_it = Is::Under(half_of_what_is_used);
     assert_eq!(memory.map(|part| &part.is), Some(&under_it));
+}
+
+#[test]
+fn nothing_is_watched_that_a_laptop_does_each_time_it_wakes() {
+    let set = set_in(&[], &planned());
+    let figures: Vec<&str> = set
+        .iter()
+        .flat_map(|terms| terms.figures())
+        .map(String::as_str)
+        .collect();
+    let as_it_wakes = [
+        Counted::HaloBehind,
+        Counted::HaloStarted,
+        Counted::HeadsBegun,
+        Counted::LinksBroken,
+    ];
+    for figure in as_it_wakes {
+        assert!(!figures.contains(&figure.name()), "{}", figure.name());
+    }
 }
 
 /// A network on which harness runs under another name, and where a block comes and is to come this often.
@@ -414,13 +433,13 @@ fn limits(now: Option<u64>, next: Option<u64>) -> Vec<(String, u64)> {
     let network = Renamed { now, next };
     let watched = futures::executor::block_on(watched::on(&network)).unwrap();
     let watched = watched.unwrap();
-    let each = PACK.speech(&[]).saying(|| watched.terms());
+    let each = PACK.speech(&[]).saying(|| watched.each());
     let limit = |is: &Is| match is {
         Is::Over(Than::Number(number)) | Is::Under(Than::Number(number)) => Some(*number),
         Is::Over(Than::ShareOf { .. }) | Is::Under(Than::ShareOf { .. }) => None,
         other => panic!("nothing is held against a week before: {other:?}"),
     };
-    let parts = each.iter().flat_map(|terms| &terms.when);
+    let parts = each.iter().flat_map(|watch| &watch.terms.when);
     parts
         .filter_map(|part| Some((part.figure.clone(), limit(&part.is)?)))
         .collect()

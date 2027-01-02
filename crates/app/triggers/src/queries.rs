@@ -1,13 +1,15 @@
 //! What triggers answers: each trigger and how it stands, each time one was met and what crossed it, and what
 //! its links are called, stand at and end with.
 use ::program::{Error, QueryCtx, Range};
-use abi::open::Open;
+use abi::open::{Later, Open};
 use store::ends::WaitEnd;
 use store::standings::{On, Stage, Standing, Tone};
 use store::{Listing, Set};
 
 use crate::figures::Asked;
-use crate::state::{BEGAN, CROSSED, ENDED, FIRINGS, JUDGED, STANDING, TRIGGERS, firing, trigger};
+use crate::state::{
+    BEGAN, CROSSED, ENDED, FIRINGS, JUDGED, QUESTIONS, STANDING, TRIGGERS, firing, trigger,
+};
 use crate::{
     Card, Crossing, Firing, Over, PageRequest, PageResponse, Query, Reply, Trigger, TriggerId,
     Waited, firing_named,
@@ -68,10 +70,12 @@ fn backwards(whole: Range, listing: &Listing) -> Range {
 fn card(ctx: &QueryCtx, asked: &mut Asked, trigger: Trigger) -> Result<Card, Error> {
     let last = FIRINGS.get(ctx, &(trigger.id, trigger.firings))?;
     let silent = asked.silent(&trigger)?;
+    let question = Later(QUESTIONS.get(ctx, &trigger.id)?);
     Ok(Card {
         trigger,
         last,
         silent,
+        question,
     })
 }
 
@@ -165,6 +169,7 @@ fn stands(card: Card) -> (Stage, u64) {
         trigger,
         last,
         silent,
+        question: _,
     } = card;
     if let Some(ended) = trigger.ended {
         return (is("ended", Tone::Quiet), ended.at.time);

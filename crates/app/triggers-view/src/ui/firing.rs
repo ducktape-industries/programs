@@ -5,7 +5,7 @@ use view::design::{self, Kind};
 use view::prelude::*;
 
 use super::Look;
-use super::parts::{Listed, Row, column, facts_to_come, head, ink, pressed, up, verbs};
+use super::parts::{Listed, Piece, Row, column, facts_to_come, head, ink, pressed, up, verbs};
 use crate::words::{self, Figures};
 use crate::{Route, Triggers};
 
@@ -60,12 +60,18 @@ fn crossed(
         named: say!(what_crossed),
         held: |view| view.open.crossings.as_mut(),
         stands: |view| &mut view.open.crossed,
-        leads: |crossing: &Crossing| crossing.back.is_none(),
         refused: |why| say!(this_did_not_read, why),
     };
     let held = view.open.crossings.as_ref();
-    let row = |one: &Crossing, cx: &mut Context<Triggers>| thing(view, trigger, one, cx);
-    list.drawn(held, &view.open.crossed, row, look, cx)
+    // What is over its limit still stands first.
+    let rows = |crossings: &[Crossing], cx: &mut Context<Triggers>| {
+        let (over, back): (Vec<_>, Vec<_>) = crossings.iter().partition(|one| one.back.is_none());
+        let crossings = over.into_iter().chain(back);
+        crossings
+            .map(|one| Piece::Row(thing(view, trigger, one, cx)))
+            .collect()
+    };
+    list.drawn(held, &view.open.crossed, rows, look, cx)
 }
 
 fn thing(

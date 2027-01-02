@@ -110,15 +110,20 @@ pub(super) struct Row {
     pub(super) press: Option<Press>,
 }
 
-/// A list that is read a page at a time: what it is called, where it is held, which of it goes before
-/// the rest, and what it says where it does not read.
+/// What a list is made of, from top to bottom: a row, and what stands between two and is not walked.
+pub(super) enum Piece<R = Row> {
+    Row(R),
+    Between(AnyElement),
+}
+
+/// A list that is read a page at a time: what it is called, where it is held, and what it says where
+/// it does not read.
 pub(super) struct Listed<T: 'static> {
     pub(super) id: &'static str,
     pub(super) more: &'static str,
     pub(super) named: &'static str,
     pub(super) held: fn(&mut Triggers) -> Option<&mut Paged<T, Triggers>>,
     pub(super) stands: fn(&mut Triggers) -> &mut Stand,
-    pub(super) leads: fn(&T) -> bool,
     pub(super) refused: fn(&str) -> String,
 }
 
@@ -127,7 +132,7 @@ impl<T: PartialEq + Clone + 'static> Listed<T> {
         self,
         held: Option<&Paged<T, Triggers>>,
         stand: &Stand,
-        row: impl Fn(&T, &mut Context<Triggers>) -> Row,
+        pieces: impl FnOnce(&[T], &mut Context<Triggers>) -> Vec<Piece>,
         look: Look,
         cx: &mut Context<Triggers>,
     ) -> AnyElement {
@@ -152,11 +157,7 @@ impl<T: PartialEq + Clone + 'static> Listed<T> {
         if held.is_loading() {
             return coming();
         }
-        let (first, rest): (Vec<&T>, Vec<&T>) =
-            held.rows().iter().partition(|one| (self.leads)(one));
-        let rows: Vec<Row> = { first.iter().chain(&rest) }
-            .map(|one| row(one, cx))
-            .collect();
+        let pieces = pieces(held.rows(), cx);
         let more = pressed(cx, move |view, cx| {
             if let Some(list) = list_held(view) {
                 list.more(cx);
@@ -167,16 +168,17 @@ impl<T: PartialEq + Clone + 'static> Listed<T> {
         div()
             .flex()
             .flex_col()
-            .child(self.walked(stand, rows, held.goes_on(), look, cx))
+            .child(self.walked(stand, pieces, held.goes_on(), look, cx))
             .children(more)
             .into_any_element()
     }
 
-    /// The rows, walked by the arrow keys from where the list stands.
+    /// The rows, walked by the arrow keys from where the list stands. Where heads part them, no line
+    /// does.
     fn walked(
         &self,
         stand: &Stand,
-        rows: Vec<Row>,
+        pieces: Vec<Piece>,
         goes_on: bool,
         look: Look,
         cx: &mut Context<Triggers>,
@@ -187,9 +189,19 @@ impl<T: PartialEq + Clone + 'static> Listed<T> {
             *stands(view) = stand;
             cx.notify();
         });
+        let is_parted = pieces
+            .iter()
+            .any(|piece| matches!(piece, Piece::Between(_)));
         let mut held = Vec::new();
         let mut drawn = Vec::new();
-        for row in rows {
+        for piece in pieces {
+            let row = match piece {
+                Piece::Row(row) => row,
+                Piece::Between(element) => {
+                    drawn.push(Piece::Between(element));
+                    continue;
+                }
+            };
             let title = div()
                 .text_type(ladder.body)
                 .text_color(theme.foreground)
@@ -206,7 +218,8 @@ impl<T: PartialEq + Clone + 'static> Listed<T> {
             let heard = row.about.iter().map(|about| about.said.clone());
             let heard = design::heard(std::iter::once(row.title).chain(heard));
             let element = design::row(SharedString::from(row.id.clone()), ladder, theme)
-                .min_h(ladder.row_tall)
+                .when(!row.about.is_empty(), |row| row.min_h(ladder.row_tall))
+                .when(is_parted, |row| row.border_b_0())
                 .aria_label(heard)
                 .when_some(row.address, |element, address| element.resource(address))
                 .when(row.is_open, |element| element.bg(theme.sidebar_raised))
@@ -216,14 +229,19 @@ impl<T: PartialEq + Clone + 'static> Listed<T> {
                 Some(press) => presses.press(press),
                 None => presses.idle(),
             });
-            drawn.push((element, row.is_open));
+            drawn.push(Piece::Row((element, row.is_open)));
         }
         let list = design::options(self.id, self.named, stand, held, moved);
         let (list, made) = design::partly(list, goes_on);
-        let drawn = drawn.into_iter().enumerate();
-        let drawn = drawn.map(|(at, (element, is_open))| {
-            let element = element.when(made.is_lit(at), |element| element.bg(theme.hover));
-            made.option(at, element, is_open)
+        let mut rows = 0;
+        let drawn = drawn.into_iter().map(|piece| match piece {
+            Piece::Between(element) => element,
+            Piece::Row((element, is_open)) => {
+                let at = rows;
+                rows += 1;
+                let element = element.when(made.is_lit(at), |element| element.bg(theme.hover));
+                made.option(at, element, is_open).into_any_element()
+            }
         });
         list.flex().flex_col().children(drawn)
     }

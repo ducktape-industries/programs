@@ -6,7 +6,7 @@ use store::ends::LinkEnds;
 use store::labels::LinkPreviews;
 use store::standings::LinkStandings;
 
-use crate::{Is, Op, Part, Query, Span, Terms, Than, TriggerId};
+use crate::{Asks, Is, Layer, Op, Part, Query, Question, Span, Terms, Than, TriggerId};
 
 const REFUSED: TriggerId = 7;
 
@@ -44,6 +44,17 @@ pub fn refused_often() -> Terms {
 
 pub(crate) fn set() -> Op {
     Op::Set {
+        terms: refused_often(),
+        in_place_of: None,
+    }
+}
+
+pub(crate) fn set_for() -> Op {
+    Op::SetFor {
+        question: Question {
+            layer: Layer::Program,
+            asks: Asks::Fails,
+        },
         terms: refused_often(),
         in_place_of: None,
     }

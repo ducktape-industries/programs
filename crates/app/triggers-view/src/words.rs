@@ -2,7 +2,8 @@
 //! `pack/`.
 use metrics_contract::{Figure, Of, Unit, on_a_computer};
 use triggers_contract::{
-    Card, Crossing, Firing, Is, Over, Part, Silent, Span, Stood, Terms, Than, Trigger,
+    Asks, Card, Crossing, Firing, Is, Layer, Over, Part, Question, Silent, Span, Stood, Terms,
+    Than, Trigger,
 };
 use view::{design, sentence};
 
@@ -52,6 +53,42 @@ pub(crate) fn refused_of(what: &str, why: &str) -> String {
     format!("{what}: {why}")
 }
 
+pub(crate) fn layer(layer: Layer) -> &'static str {
+    match layer {
+        Layer::Program => say!(the_programs),
+        Layer::App => say!(the_app),
+        Layer::Node => say!(the_computers),
+        Layer::Network => say!(the_workspace),
+    }
+}
+
+pub(crate) fn asks(asks: Asks) -> &'static str {
+    match asks {
+        Asks::Alive => say!(whether_it_is_alive),
+        Asks::InTime => say!(whether_it_is_in_time),
+        Asks::Fails => say!(whether_it_fails),
+        Asks::Room => say!(whether_there_is_room),
+    }
+}
+
+pub(crate) fn question(question: Question) -> String {
+    let (layer, asks) = (layer(question.layer), asks(question.asks));
+    say!(question_of_a_layer, layer, asks)
+}
+
+/// What is said where no trigger that watches answers a question: whether one that is met does, or why
+/// none can.
+pub(crate) fn nobody_asks(question: Question, is_met: bool) -> &'static str {
+    match question {
+        _ if is_met => say!(it_is_met_above),
+        Question {
+            layer: Layer::App,
+            asks: Asks::Room,
+        } => say!(a_devices_room_stays_on_it),
+        _ => say!(no_trigger_watches_this),
+    }
+}
+
 /// The time a trigger is met now.
 fn met(card: &Card) -> Option<&Firing> {
     card.last.as_ref().filter(|last| last.over.is_none())
@@ -75,11 +112,16 @@ pub(crate) fn stands(card: &Card, holder: &str, ender: &str, now: u64) -> Said {
     match &card.last {
         Some(last) => {
             let when = design::moment(last.since, now);
-            quiet(say!(watching_last_met, when))
+            quiet(say!(last_met, when))
         }
         None if is_new => quiet(say!(judged_from_the_next_reading)),
         None => quiet(say!(watching)),
     }
+}
+
+/// Whether a trigger that stands only watches, as its place in a list says by itself.
+pub(crate) fn only_watches(card: &Card) -> bool {
+    card.last.is_none() && card.silent.is_none() && was_judged(&card.trigger)
 }
 
 fn was_judged(trigger: &Trigger) -> bool {

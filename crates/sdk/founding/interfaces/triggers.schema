@@ -64,6 +64,68 @@
       }
     ],
     [
+      "Asks",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Alive",
+              "Asks__Alive"
+            ],
+            [
+              1,
+              "InTime",
+              "Asks__InTime"
+            ],
+            [
+              2,
+              "Fails",
+              "Asks__Fails"
+            ],
+            [
+              3,
+              "Room",
+              "Asks__Room"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Asks__Alive",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Asks__Fails",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Asks__InTime",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Asks__Room",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
       "Card",
       {
         "struct": {
@@ -80,6 +142,10 @@
               [
                 "silent",
                 "Option<Silent>"
+              ],
+              [
+                "question",
+                "Later<Option<Question>>"
               ]
             ]
           }
@@ -239,6 +305,78 @@
               "Than"
             ]
           }
+        }
+      }
+    ],
+    [
+      "Later<Option<Question>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<Question>"
+          ]
+        }
+      }
+    ],
+    [
+      "Layer",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "Program",
+              "Layer__Program"
+            ],
+            [
+              1,
+              "App",
+              "Layer__App"
+            ],
+            [
+              2,
+              "Node",
+              "Layer__Node"
+            ],
+            [
+              3,
+              "Network",
+              "Layer__Network"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Layer__App",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Layer__Network",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Layer__Node",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "Layer__Program",
+      {
+        "struct": {
+          "fields": "empty"
         }
       }
     ],
@@ -409,6 +547,11 @@
               "Op__JudgeRefused"
             ],
             [
+              5,
+              "SetFor",
+              "Op__SetFor"
+            ],
+            [
               255,
               "ByTrait",
               "TraitsByName"
@@ -495,6 +638,29 @@
         "struct": {
           "fields": {
             "named_fields": [
+              [
+                "terms",
+                "Terms"
+              ],
+              [
+                "in_place_of",
+                "Option<u64>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Op__SetFor",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "question",
+                "Question"
+              ],
               [
                 "terms",
                 "Terms"
@@ -728,6 +894,26 @@
               1,
               "Some",
               "Over"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Question>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Question"
             ]
           ]
         }
@@ -1274,6 +1460,25 @@
       }
     ],
     [
+      "Question",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "layer",
+                "Layer"
+              ],
+              [
+                "asks",
+                "Asks"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Refusal",
       {
         "struct": {
@@ -1463,6 +1668,10 @@
             "named_fields": [
               [
                 "Set",
+                "WasSet"
+              ],
+              [
+                "SetFor",
                 "WasSet"
               ]
             ]
@@ -1844,6 +2053,10 @@
               [
                 "triggers/",
                 "Trigger"
+              ],
+              [
+                "questions/",
+                "Question"
               ],
               [
                 "standing/",

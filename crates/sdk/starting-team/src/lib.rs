@@ -23,7 +23,7 @@ use ownership_contract::{self as ownership, Party, Writers};
 use program::{Ask, ProgramId};
 
 use steps::Steps;
-use watched::Watched;
+use watched::{Watch, Watched};
 
 include!(concat!(env!("OUT_DIR"), "/pack.rs"));
 
@@ -440,13 +440,16 @@ fn wears(
 }
 
 fn wakes(steps: &mut Steps, watched: &Watched, account: u32) -> Result<(), String> {
-    for terms in watched.terms() {
-        steps.add::<triggers_contract::Contract>(&[account], |of| triggers_contract::Op::Set {
-            terms: triggers_contract::Terms {
-                wake: of.to_vec(),
-                ..terms.clone()
-            },
-            in_place_of: None,
+    for Watch { question, terms } in watched.each() {
+        steps.add::<triggers_contract::Contract>(&[account], |of| {
+            triggers_contract::Op::SetFor {
+                question,
+                terms: triggers_contract::Terms {
+                    wake: of.to_vec(),
+                    ..terms.clone()
+                },
+                in_place_of: None,
+            }
         })?;
     }
     Ok(())

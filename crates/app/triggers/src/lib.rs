@@ -91,7 +91,12 @@ impl Awaiting for Triggers {
     async fn execute(ctx: Ctx, op: Op) -> Result<(), Error> {
         ctx.signed_by_an_account()?;
         match op {
-            Op::Set { terms, in_place_of } => set::set(&ctx, terms, in_place_of),
+            Op::Set { terms, in_place_of } => set::set(&ctx, terms, in_place_of, None),
+            Op::SetFor {
+                question,
+                terms,
+                in_place_of,
+            } => set::set(&ctx, terms, in_place_of, Some(question)),
             Op::End { trigger } => set::end(&ctx, trigger),
             Op::Found {
                 trigger,
@@ -107,17 +112,15 @@ impl Awaiting for Triggers {
 pub fn describe(op: &Op) -> describe::Description {
     use describe::{Value, field};
     let (title, fields) = match op {
-        Op::Set { terms, in_place_of } => {
-            let mut fields = vec![
-                field("tells that", Value::text(&terms.words)),
-                field("why", Value::text(&terms.why)),
-            ];
-            let parts = terms.when.iter().map(|part| Value::text(limit(part)));
-            fields.extend(parts.map(|part| field("once", part)));
-            let wake = terms.wake.iter().map(|account| Value::Account(*account));
-            fields.extend(wake.map(|account| field("wakes", account)));
-            fields.extend(in_place_of.map(|before| field("in place of", Value::count(before))));
-            ("Wake somebody once a figure crosses a limit", fields)
+        Op::Set { terms, in_place_of } => (WAKES, set_to(terms, *in_place_of)),
+        Op::SetFor {
+            question,
+            terms,
+            in_place_of,
+        } => {
+            let mut fields = vec![field("answers", Value::text(asked(*question)))];
+            fields.extend(set_to(terms, *in_place_of));
+            (WAKES, fields)
         }
         Op::End { trigger } => (
             "End a trigger",
@@ -148,6 +151,39 @@ pub fn describe(op: &Op) -> describe::Description {
         title: title.to_owned(),
         fields,
     }
+}
+
+const WAKES: &str = "Wake somebody once a figure crosses a limit";
+
+fn set_to(terms: &Terms, in_place_of: Option<TriggerId>) -> Vec<describe::Field> {
+    use describe::{Value, field};
+    let mut fields = vec![
+        field("tells that", Value::text(&terms.words)),
+        field("why", Value::text(&terms.why)),
+    ];
+    let parts = terms.when.iter().map(|part| Value::text(limit(part)));
+    fields.extend(parts.map(|part| field("once", part)));
+    let wake = terms.wake.iter().map(|account| Value::Account(*account));
+    fields.extend(wake.map(|account| field("wakes", account)));
+    fields.extend(in_place_of.map(|before| field("in place of", Value::count(before))));
+    fields
+}
+
+/// The question a trigger answers, for whoever signs it.
+fn asked(Question { layer, asks }: Question) -> String {
+    let of = match layer {
+        Layer::Program => "the programs",
+        Layer::App => "the app",
+        Layer::Node => "a computer",
+        Layer::Network => "the network",
+    };
+    let asks = match asks {
+        Asks::Alive => "whether it is alive",
+        Asks::InTime => "whether it is in time",
+        Asks::Fails => "whether it fails",
+        Asks::Room => "whether there is room left",
+    };
+    format!("of {of}, {asks}")
 }
 
 /// A part of a trigger as it is written, for whoever signs it.

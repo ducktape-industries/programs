@@ -7,8 +7,34 @@ moment a trigger is met, the agent it names is woken in a conversation of its ow
 limit, how it went until then, what went live around that time and what was found before. It finds the
 cause and mends it. It isn't told again while the trouble lasts, and it hears once it is over.
 
+Each trigger answers one question, and there are sixteen: whether something is alive, in time, without
+failing and with room to spare, asked of the programs, the app, the computers and the network. The list
+shows them by it, so what nobody watches is seen before it goes wrong.
+
 A new network starts with a few, set in its founder's name together with its team: only such as are wrong on any
 network, a laptop that sleeps at night among them. They are its own to move and to end, and no limit moves by itself.
+
+## What to ask
+
+What goes wrong lies in one of four layers, and the same four questions find it in each. `set_for` takes the
+one a trigger answers as `question`:
+
+| `layer` | `alive`: is it there, and does it do anything? | `in_time`: does it come before somebody waited too long? | `fails`: does it go wrong, though it comes? | `room`: is enough left of what it uses up? |
+|---|---|---|---|---|
+| `program`: the programs, and the agents, calls and builds that go through them | an agent that gives no answer, a trigger that is judged no more | an op or a message that makes people wait | an op that is mostly refused, a tool that never works | the memory of a program, an AI account's plan, the places for builds |
+| `app`: what people open | it crashes | how long a screen waits for an answer | a question that is cut off | nothing: what a device has left never leaves it |
+| `node`: one computer | a computer that says nothing | one that is behind the others, or whose ops come late | one that begins to follow the blocks again and again | its disk, its memory |
+| `network`: all computers together, and what goes to others and comes from them | no block comes | blocks come slower than they should | what comes from outside is not read | the work in a block beside the time there is for it |
+
+- **Read the list by these sixteen to find a gap.** A question nobody asks is a trigger to set, or has a reason
+  that holds on this network, such as one laptop that is asleep each night.
+- **Ask of each thing there is, not of a name.** The computers count ops, queries, disks and memory of whatever
+  runs, so a trigger on such a figure with `things` empty also watches the program or the computer that comes
+  tomorrow. Name things only where one of them is truly unlike the others, and say in `why` what makes it so.
+- **The layer is the one it goes wrong in, not what caused it.** A screen that waits is of `app`, whichever
+  program is slow to answer it: whoever is woken reads that in what crossed.
+- **A question is about what somebody mends.** That a library has a new release is news. A trigger that only
+  brings news says no question and stands below the others.
 
 ## Set one
 
@@ -21,17 +47,19 @@ Mina says: "last month the orders at the quay sat there for two hours, and I had
    computers count.
 2. **See how it goes by itself.** Ask metrics `lines` for the last week or two. A limit belongs where the
    figure doesn't go on a day when all is well, and below what already hurts.
-3. **Say what has happened.** `words` is one line in the language of those who read it, and stands as the
+3. **Say which question it answers** (`## What to ask`), and look what the list has under it already.
+4. **Say what has happened.** `words` is one line in the language of those who read it, and stands as the
    title of everything that comes of it. `why` is what it means and where the limit is from. Whoever is
    woken a year from now has those two and nothing else of yours.
-4. **Say how long.** `readings` is for how many readings in a row it has to be so, five minutes apart: 3
+5. **Say how long.** `readings` is for how many readings in a row it has to be so, five minutes apart: 3
    leaves out what is over within ten minutes, and it is back after as many that say so.
-5. **Say who mends it.** `wake` lists whom to ask in order. If none answers, the alarm comes to you.
+6. **Say who mends it.** `wake` lists whom to ask in order. If none answers, the alarm comes to you.
    Name who can mend it, most often an agent. An agent that was narrowed to some accounts has to hear this program and
    you, since your words are what it is woken with: the refusal says which of the two its manager has to let in.
 
    ```json
-   {"set": {
+   {"set_for": {
+     "question": {"layer": "program", "asks": "in_time"},
      "terms": {
        "words": "Orders pile up at a shop",
        "why": "After half an hour people call theirs off. On a good day there are never more than 10.",
@@ -48,7 +76,7 @@ Mina says: "last month the orders at the quay sat there for two hours, and I had
    It answers the trigger's number, and as `absent` those of `things` that have no value now. That is right
    for one still to come, and for an op of which nothing came in the last days. Any other is a slip of the pen:
    metrics `standings` names each thing as it is written here.
-6. **Look at `trigger`** ten minutes later. `judged` says when it was judged last, and `silent` why it isn't now.
+7. **Look at `trigger`** ten minutes later. `judged` says when it was judged last, and `silent` why it isn't now.
 
 Some conditions need more than one part, and all parts have to be so of one and the same thing:
 
@@ -67,6 +95,9 @@ all programs watches the program somebody puts up tomorrow.
 
 To move a limit, set the trigger anew with `in_place_of`. Where it woke somebody for nothing, move it or end
 it: one that is met every day and means nothing teaches whoever it wakes to look away.
+
+`set` is `set_for` with no question. The trigger then goes on answering that of the one it stands in for, and
+where there is none it stands below the others.
 
 ## When you are woken
 
@@ -102,9 +133,9 @@ next in `wake`.
 
 ## Find what no trigger watches
 
-Most of what goes wrong was never thought of. When somebody asks how the network is, or wants all of it looked
-over, metrics `moved` answers what was far from the day before and from the same day a week before, whatever
-program it is of. Look into what you can't explain, and mend what is wrong. Where it would come again unseen, set
+A question that stands empty in the list (`## What to ask`) is the first place to look. But most of what goes
+wrong was never thought of. When somebody asks how the network is, or wants all of it looked over, metrics
+`moved` answers what was far from the day before and from the same day a week before, whatever program it is of. Look into what you can't explain, and mend what is wrong. Where it would come again unseen, set
 a trigger on the figure that showed it. `firings` with `trigger` null lists what went wrong lately and what it
 was: two that keep coming back together most often have one cause that nobody mended yet.
 
@@ -124,8 +155,8 @@ A task can wait on either link: on a trigger until it is ended, on a time it was
 
 ## Links
 
-- `duck://example-0a1b2c3d/@ducktape-industries/triggers` opens the triggers that stand, those that are met
-  first. Send it when somebody asks what is watched here.
+- `duck://example-0a1b2c3d/@ducktape-industries/triggers` opens the triggers that stand: those that are met,
+  then each question with those that answer it. Send it when somebody asks what is watched here.
 - `duck://example-0a1b2c3d/@ducktape-industries/triggers/7` opens trigger 7: its limits, whom it wakes, and each
   time it was met. Whoever may end it ends it there.
 - `duck://example-0a1b2c3d/@ducktape-industries/triggers/7-2` opens the second time it was met: what crossed it,
@@ -217,12 +248,19 @@ What only helps to find the cause (how it went, what went live, what else is met
 message where it can't be read. Words that people wrote are said again with the accounts they mention by name,
 so an old text calls nobody anew, and with who wrote them, so none passes for this program's own.
 
+## Its question
+
+What a trigger answers is said by whoever sets it and never worked out from its figure: the same one answers
+another question by its direction and its limit, as `ops` over a number and under one. It stands beside
+the trigger in a table of its own (`questions/`), and `Card` carries it to whoever asks.
+
 ## Rows
 
 | Table | Key → value |
 |---|---|
 | `last` | the newest trigger's number |
 | `triggers/` | trigger → `Trigger`: its terms, who set and ended it, when it was judged last, why its last judging was refused if it was, which things it names have no value, how often it was met, and which of those times is not over |
+| `questions/` | trigger → `Question`, where whoever set it said one |
 | `standing/`, `ended/` | the triggers that are judged, and those that ended |
 | `judged/` | (when it was judged last, trigger), of those that stand |
 | `on/` | (figure, trigger): which are judged once that figure was read |
@@ -240,7 +278,9 @@ set anew, and its `judged` stays where it was until then.
 
 ## Its view
 
-`triggers-view` lists what stands, what is met now first, with whom each was sent to, and opens one with its limits in words and each time it
-was met; one of those opens with what crossed, what it was, and the way to its conversation. Whoever may end a
-trigger ends it there. Setting one is work, so an agent does it. What a figure is called, in which unit it counts
-and in which languages, is asked of metrics.
+`triggers-view` lists what stands: what is met now first, with whom each was sent to, then the sixteen questions
+over the triggers that answer them, and last those of which nobody said it. A question with none says so, once
+the whole list was read. Where nobody said it of any, it is one list. A trigger opens with its limits in words
+and each time it was met; one of those opens with what crossed, what it was, and the way to its conversation.
+Whoever may end a trigger ends it there. Setting one is work, so an agent does it. What a figure is called, in
+which unit it counts and in which languages, is asked of metrics.
