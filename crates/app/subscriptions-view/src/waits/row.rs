@@ -199,7 +199,7 @@ impl Now {
         let has_preview = !told && !rest.is_empty();
         let head = if slim {
             let words = match told {
-                false => div().truncate().child(question.replace(['\n', '\r'], " ")),
+                false => design::one_line(div(), ladder).child(question.replace(['\n', '\r'], " ")),
                 true => {
                     let sender = who
                         .iter()
@@ -210,14 +210,15 @@ impl Now {
                     div().text_color(theme.muted).child(sender)
                 }
             };
-            div()
+            let head = div()
                 .id(format!("wait-{id}-head"))
                 .w_full()
                 .flex()
                 .items_center()
                 .min_h(now_line::HEIGHT)
                 .gap(if ladder.narrow { space::XXS } else { space::SM })
-                .px(if ladder.narrow { space::XS } else { space::SM })
+                .px(if ladder.narrow { space::XS } else { space::SM });
+            design::wraps(head, ladder)
                 .child(lead)
                 .child(design::beside(words).text_type(ladder.secondary))
         } else {

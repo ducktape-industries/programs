@@ -230,6 +230,23 @@ fn a_slim_request_comes_first_and_only_an_open_question_can_be_answered() {
 }
 
 #[test]
+fn at_the_largest_letters_a_slim_requests_words_go_under_its_face() {
+    let mut waits = Waits::of(vec![a_task(1)]);
+    let title = head(TASK, 1);
+    let words = "Title 1".to_owned();
+    waits.cx.simulate_resize(275., 800.);
+    waits.cx.run_until_parked();
+    assert!(waits.cx.cut().contains(&words));
+    // The app hands a view its pane's width over the text's scale: 200 px in letters 53/17 as large.
+    waits.cx.simulate_resize(200. * 17. / 53., 270.);
+    waits.cx.run_until_parked();
+    let wraps = Some(view::wire::gpui::FlexWrap::Wrap);
+    assert_eq!(waits.cx.style(&title).flex_wrap, wraps);
+    assert!(!waits.cx.cut().contains(&words));
+    assert!(waits.cx.has_text(&words));
+}
+
+#[test]
 fn folding_a_slim_row_keeps_the_answer_in_flight_and_the_reason_for_a_refusal() {
     let mut waits = Waits::of((1..=50).map(a_task).collect());
     waits.cx.simulate_resize(200., 800.);

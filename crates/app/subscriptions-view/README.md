@@ -15,7 +15,8 @@ only some may read it (a post in a direct room). Then the others see the last on
 
 On a computer below 320, down to the sidebar's 200, requests come first. Each shows one line of
 its question. Press it to see the whole question and context, then answer. The buttons stand one under
-another. What the reader has open stays open across widths, as does the result of an answer.
+another. What the reader has open stays open across widths, as does the result of an answer. In very large
+letters the line's words go under the face and wrap, here as in every row, so none is cut to nothing.
 
 Each job takes one line, with the agent's face, what it is doing and where. A press follows its link
 if it has one. After the jobs come the other agents, then people, newest first in each group. The sidebar
