@@ -304,9 +304,6 @@ impl Conversation {
             }
             false => self.settle_story(cx),
         }
-        for pane in self.panes() {
-            self.keep_the_line_of_work(pane);
-        }
         let is_laid = |pane: Pane| {
             let listing = self.listing(pane);
             listing.map_or_else(
@@ -317,19 +314,6 @@ impl Conversation {
         let are_laid = self.panes().into_iter().all(is_laid);
         if !are_laid {
             cx.notify();
-        }
-    }
-
-    pub(crate) fn keep_the_line_of_work(&self, pane: Pane) {
-        let is_read = self.reads.visible && self.listing(pane).is_some();
-        if is_read && says_in_a_line(self, pane) {
-            self.drawn(pane).borrow_mut().had_a_line_of_work = true;
-        }
-    }
-
-    pub(crate) fn let_the_lines_of_work_go(&self) {
-        for pane in self.panes() {
-            self.drawn(pane).borrow_mut().had_a_line_of_work = false;
         }
     }
 
@@ -533,39 +517,19 @@ pub(crate) fn ends(chat: &Conversation, pane: Pane) -> bool {
     stand && !is_told_above(chat, pane)
 }
 
-/// Whether a row of marks ends the pane's list, or keeps the room of those that did: over the field
-/// they are said there instead.
 pub(crate) fn ends_the_rows(chat: &Conversation, pane: Pane) -> bool {
     if chat.in_flow(pane) {
         return chat.task_foot(pane);
     }
-    !crate::ui::strip::stands(chat) && (ends(chat, pane) || keeps_their_line(chat, pane))
+    !crate::ui::strip::stands(chat) && ends(chat, pane)
 }
 
-/// Whether the room of the line that said who is at work in the pane stays.
-pub(crate) fn keeps_their_line(chat: &Conversation, pane: Pane) -> bool {
-    chat.drawn(pane).borrow().had_a_line_of_work
-}
-
-/// Whether a line of its own says who is at work in the pane: over the field, or as marks at the
-/// pane's end. A story there is none, since the answer it tells of takes its place.
-fn says_in_a_line(chat: &Conversation, pane: Pane) -> bool {
-    if chat.in_flow(pane) {
-        return false;
-    }
-    if crate::ui::strip::stands(chat) {
-        return is_under_way_in(chat, pane);
-    }
-    let is_a_mark = |one: &AtWork| chat.now(pane, &one.mark).is_none();
-    let any = || more(chat) || at_the_end(chat, pane).iter().any(is_a_mark);
-    !is_told_above(chat, pane) && any()
-}
-
-/// Whether anything is under way in the pane, or may be past what was read.
 pub(crate) fn is_under_way_in(chat: &Conversation, pane: Pane) -> bool {
     let root = pane.root();
     let is_here = move |mark: &Mark| working_view::spot(mark, root, |_| true).is_some();
-    let any = move |work: &Working| work.more() || work.marks().iter().any(&is_here);
+    let shows_more = !chat.floats;
+    let any =
+        move |work: &Working| (shows_more && work.more()) || work.marks().iter().any(&is_here);
     chat.work().tells(any)
 }
 
@@ -649,8 +613,6 @@ fn end_of(
         }
     }
     let more = more(chat);
-    let is_over = stories.is_empty() && marks.is_empty() && !more;
-    let keeps_its_room = is_over && keeps_their_line(chat, pane);
     let faces: Vec<_> = (marks.iter())
         .map(|shown| {
             let id = format!("chat-working-{}", shown.key);
@@ -665,17 +627,12 @@ fn end_of(
         .flex()
         .flex_wrap()
         .gap(design::space::XS)
-        .when(keeps_its_room, |line| {
-            line.h(working_view::height_of_a_mark(ladder))
-        })
         .children(faces);
     end.w_full()
         .flex()
         .flex_col()
         .gap(design::space::XXS)
-        .when(!marks.is_empty() || keeps_its_room, |end| {
-            end.py(design::space::SM)
-        })
+        .when(!marks.is_empty(), |end| end.py(design::space::SM))
         .children((stories.into_iter()).map(|story| div().w_full().px(edge).child(story)))
         .child(line)
         .children(more.then(|| {

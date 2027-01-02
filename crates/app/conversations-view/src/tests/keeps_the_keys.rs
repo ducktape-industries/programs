@@ -64,8 +64,11 @@ impl Typing {
         self.works.now.replace(at_work().now.take());
         self.cx.host().stand::<agents_trait::Asked>().moved();
         self.cx.run_until_parked();
-        let says_who = !says(&self.cx, self.line).is_empty();
-        assert_eq!(says_who, works, "{}", self.line);
+        if works {
+            assert!(!says(&self.cx, self.line).is_empty(), "{}", self.line);
+        } else {
+            assert!(self.cx.find(self.line).is_none(), "{}", self.line);
+        }
     }
 
     fn another_posts(&mut self) {

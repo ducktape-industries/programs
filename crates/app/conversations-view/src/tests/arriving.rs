@@ -85,7 +85,7 @@ fn a_post_that_left_the_screen_and_one_that_came_out_of_sight_stand() {
     assert_eq!(rises(&cx, "m5"), None, "the reader was above it");
 }
 
-fn filling_its_screen(touch: bool) -> (TestAppContext, Entity<Conversation>, Talk) {
+pub(super) fn filling_its_screen(touch: bool) -> (TestAppContext, Entity<Conversation>, Talk) {
     let (mut cx, view, talk) = opened_at(&general());
     cx.simulate_touch(touch);
     cx.host().stream::<FramingGiven>().send(Framing {
@@ -97,7 +97,7 @@ fn filling_its_screen(touch: bool) -> (TestAppContext, Entity<Conversation>, Tal
     (cx, view, talk)
 }
 
-fn field_and_send(touch: bool) -> (String, String) {
+pub(super) fn field_and_send(touch: bool) -> (String, String) {
     let draft = format!("draft-{}", general().place_key());
     let send = match touch {
         true => "send".to_owned(),

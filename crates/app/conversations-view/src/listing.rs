@@ -224,8 +224,6 @@ impl Conversation {
         }
         drawn.listing = listing;
         drawn.ends = ends;
-        drop(drawn);
-        self.keep_the_line_of_work(pane);
     }
 
     pub(crate) fn listing(&self, pane: Pane) -> Option<Listing> {

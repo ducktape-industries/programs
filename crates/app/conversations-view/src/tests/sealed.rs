@@ -685,6 +685,34 @@ fn a_jump_to_the_newest_from_far_back_never_says_the_conversation_is_just_beginn
 }
 
 #[test]
+fn a_sealed_direct_reply_leaves_no_empty_work_row() {
+    use super::working::{THE_END, answering_as_it_goes, at_end};
+
+    for touch in [false, true] {
+        let writing = agents_trait::mock::Mark {
+            agent: 8,
+            conversation: 42,
+            at: the_dm(),
+            state: agents_trait::ActivityState::Answering,
+        };
+        let marks = Rc::new(RefCell::new(vec![writing.clone()]));
+        let talk = dm_talk(vec![sealed(1, 7)]);
+        let (mut cx, _view, talk) = on_a(touch, talk, |cx| {
+            opens(cx);
+            answering_as_it_goes(marks.clone(), Vec::new())(cx);
+        });
+        dm_opens(&mut cx, None);
+        assert!(cx.find(&at_end(&writing)).is_some(), "touch {touch}");
+        lands_sealed(&mut cx, &talk, in_the_dm(sealed(2, 8)));
+        marks.borrow_mut().clear();
+        cx.host().stand::<agents_trait::Asked>().moved();
+        cx.run_until_parked();
+        assert!(cx.has_text(&words_of(2)), "touch {touch}");
+        assert!(cx.find(THE_END).is_none(), "touch {touch}");
+    }
+}
+
+#[test]
 fn a_first_message_arriving_leaves_the_empty_conversation_as_it_is_until_its_words_are_here() {
     for touch in [false, true] {
         let (mut cx, view, talk) = on_a(touch, dm_talk(Vec::new()), opens);

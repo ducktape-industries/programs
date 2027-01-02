@@ -1010,8 +1010,8 @@ as they were:
   that row alone. One thing is one line, with what is being done after it, and a press opens it.
   More are the first with the rest counted, and a press unfolds them. Marks are read a page at a
   time for the whole conversation, so where more follow, the count says so (`3+`, or `more` past
-  one) and Show more ends the rows, or stands alone where none of those read is the pane's. Once nothing
-  is under way its room stays, empty, until the reader leaves (Agent marks, below).
+  one) and Show more ends the rows, or stands alone where none of those read is the pane's. The line
+  goes away with the last item.
 - The field is one line on a soft ground, a plus at its left and the microphone or Send at its right
   (`ui/phone/field.rs`). It grows with its words. A thread's offers its share to the channel once it
   holds the keyboard or something to send.
@@ -1089,10 +1089,9 @@ An agent that stopped goes on only once somebody acts, so its mark, its line ove
 and its row there are red, while whatever goes on by itself is quiet or blue. A press leads to why it
 stopped and to Try again, which stand in its own conversation alone.
 
-What a reader reads over a line that says who is at work stands still as the work ends: the row of
-marks at the end, the line over the field and the one over another screen each keep their room, empty,
-until the view is out of sight, the thread closes or another room opens (`Drawn::had_a_line_of_work`), so the next
-one comes in without a move either. A story keeps none, since the answer takes its place.
+When the last mark moves under its message or goes away, it leaves no empty row above the field.
+The last message sits as close to the field as it does when the reader reopens the conversation.
+This holds for a list of messages, a full-width conversation and one over another screen.
 
 An answer's words are being written for as long as they stand here as no message yet: its mark says
 so until the room lists it, also once its reply was heard to the end (`tell_heard`). Words that may give way are

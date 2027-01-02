@@ -107,8 +107,8 @@ the `Gist`s of its work with. It asks the program that fills the role `agents`, 
   and finds a row again by it, never by the conversation alone.
 - `Shown` and `mark`: the mark's key, words and face on the soft Highlight. The words are as long as a
   tool says them, so a mark wider than its row goes on to its own next line instead of past the
-  row's end. It rises as it comes and goes at once, since what takes its place stands there already, and
-  `height_of_a_mark` is the room a line of its own keeps once it is gone. The view gives the mark its
+  row's end. It rises as it comes and goes at once, since what takes its place stands there already.
+  `height_of_a_mark` measures one line of the mark with its padding. The view gives the mark its
   role, and pressing it opens the agent's conversation at `work_link`, the link naming the
   conversation by its number under the program that runs it, which the caller names (`cx.follow_seat`). Its words move at every tool, so the mark is
   not live: a screen reader says them where the person goes to it, and a view that tells somebody that

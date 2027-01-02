@@ -89,12 +89,9 @@ pub(super) fn strip(
     theme: &Theme,
     ladder: &Ladder,
 ) -> Option<AnyElement> {
-    let has_unfinished = |root| chat.has_unfinished(root);
-    let says_something = || {
-        crate::working::is_under_way_in(chat, pane)
-            || crate::working::keeps_their_line(chat, pane)
-            || pane.root().is_some_and(has_unfinished)
-    };
+    let has_unfinished = |root| !chat.floats && chat.has_unfinished(root);
+    let says_something =
+        || crate::working::is_under_way_in(chat, pane) || pane.root().is_some_and(has_unfinished);
     let draws = !chat.in_flow(pane) && stands(chat) && says_something();
     if !draws {
         return None;
@@ -122,10 +119,7 @@ fn drawn(
             .into_iter()
             .map(|one| answer(chat, one, pane))
             .collect();
-        return match answers.is_empty() {
-            true => kept(pane, look.1.hit + floating::UNDER),
-            false => over_a_screen(chat, answers, pane, cx, look),
-        };
+        return over_a_screen(chat, answers, pane, cx, look);
     }
     let linked = pane.root().map(|root| chat.unfinished(root));
     let linked = linked.unwrap_or_default();
@@ -136,12 +130,10 @@ fn drawn(
     let linked = linked.into_iter().enumerate();
     let linked = linked.map(|(at, work)| work_item(chat, pane, at, work));
     let items: Vec<Item> = answers.into_iter().chain(linked).collect();
-    if items.is_empty() && !more {
-        return kept(pane, LINE);
-    }
     let unfolded_in = chat.room.as_ref().and_then(|room| room.under_way);
     let (line, rows) = match (items.len(), more) {
-        (0, _) => (
+        (0, false) => (None, None),
+        (0, true) => (
             Some(the_rest(chat, pane, cx, look).into_any_element()),
             None,
         ),
@@ -166,11 +158,6 @@ fn drawn(
             format!("chat-under-way-{pane:?}-room"),
             rows,
         ))
-}
-
-/// The room of the line once nothing is under way, so that the words over it stay where they are read.
-fn kept(pane: Pane, height: Rems) -> Stateful<Div> {
-    div().id(id(pane)).w_full().flex_none().h(height)
 }
 
 /// Over a screen that is not the conversation's own, each answer under way stands where the answer

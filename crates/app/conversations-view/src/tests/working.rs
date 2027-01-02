@@ -31,7 +31,7 @@ fn answering_with(marks: Vec<Mark>, now: Vec<Now>) -> impl FnOnce(&mut TestAppCo
     answering_as_it_goes(Rc::new(RefCell::new(marks)), now)
 }
 
-fn answering_as_it_goes(
+pub(super) fn answering_as_it_goes(
     marks: Rc<RefCell<Vec<Mark>>>,
     now: Vec<Now>,
 ) -> impl FnOnce(&mut TestAppContext) {
@@ -147,57 +147,67 @@ fn no_work_draws_no_mark_and_no_end_row() {
     assert!(!cx.has_text("thinking"));
 }
 
-const THE_END: &str = "chat-working-end-Timeline";
-
-/// A mark's one line and what it is set in by, since `laid` takes any line for as tall as a letter is wide.
-fn tall_as_the_app_draws_it(cx: &TestAppContext, mark: &str, touch: bool) -> f32 {
-    let ladder = match touch {
-        true => view::design::TOUCH,
-        false => view::design::POINTER,
-    };
-    let style = cx.style(mark);
-    assert_eq!(style.text.font_size, Some(ladder.secondary.size.into()));
-    let line = drawn_px(Some(ladder.secondary.line_h().into())).expect("a length");
-    let above = drawn_px(style.padding.top.map(Into::into)).expect("a length");
-    let below = drawn_px(style.padding.bottom.map(Into::into)).expect("a length");
-    above + line + below
-}
+pub(super) const THE_END: &str = "chat-working-end-Timeline";
 
 #[test]
-fn the_row_of_marks_at_the_end_keeps_its_room_as_the_work_ends_until_the_reader_leaves() {
-    for touch in [false, true] {
-        let writing = work(42, None, ActivityState::Answering);
-        let works = Rc::new(RefCell::new(vec![writing.clone()]));
-        let (mut cx, _view, _) = opened_with(answering_as_it_goes(works.clone(), Vec::new()));
-        cx.simulate_touch(touch);
-        if touch {
-            cx.simulate_resize(390., 640.);
-        }
-        cx.host().stream::<HostVisible>().send(true);
+fn the_first_reply_leaves_no_empty_row_below_open_thread() {
+    use super::arriving::{comes, field_and_send, filling_its_screen, general};
+
+    for (touch, width) in [(false, 490.), (true, 390.)] {
+        let (mut cx, _view, talk) = filling_its_screen(touch);
+        cx.simulate_resize(width, 640.);
         cx.run_until_parked();
-        let tall = |cx: &TestAppContext, part: &str| {
-            let laid = view::testing::laid::laid(cx.node(THE_END), cx.styles(), 390.);
-            laid.place(part).expect("it is drawn").height()
+        let (field, send) = field_and_send(touch);
+        cx.simulate_input(&field, "which pier?");
+        cx.simulate_click(&send);
+        cx.run_until_parked();
+        let posted = talk.posted.borrow().iter().find_map(|op| match op {
+            conversations::Op::Post { message_id, .. } => Some(message_id.clone()),
+            _ => None,
+        });
+        let post = posted.expect("the words were posted");
+        let question = MsgRow {
+            message_id: post.clone(),
+            ..row(4, 7, "which pier?")
         };
-        let mark = at_end(&writing);
-        let round_the_mark = tall(&cx, THE_END) - tall(&cx, &mark);
-        let a_mark = tall_as_the_app_draws_it(&cx, &mark, touch);
-
-        works.borrow_mut().clear();
-        cx.host().stand::<agents_trait::Asked>().moved();
+        comes(&mut cx, &talk, question);
+        let writing = Mark {
+            at: general(),
+            ..work(42, None, ActivityState::Answering)
+        };
+        let works = Rc::new(RefCell::new(vec![writing.clone()]));
+        answering_as_it_goes(works.clone(), Vec::new())(&mut cx);
+        let agent = cx.host().stand::<agents_trait::Asked>();
+        agent.moved();
         cx.run_until_parked();
-        assert!(cx.find(&mark).is_none(), "touch {touch}");
-        let kept = tall(&cx, THE_END) - round_the_mark;
-        assert!(
-            (kept - a_mark).abs() < 0.5,
-            "touch {touch}: {kept}, {a_mark}"
-        );
+        assert!(cx.find(&at_end(&writing)).is_some(), "width {width}");
 
-        for visible in [false, true] {
-            cx.host().stream::<HostVisible>().send(visible);
-            cx.run_until_parked();
-        }
-        assert!(cx.find(THE_END).is_none(), "touch {touch}");
+        talk.replies.borrow_mut().push(MsgRow {
+            root_key: general().root_key(),
+            thread: Some(4),
+            ..row(5, 8, "the south pier")
+        });
+        moved(&mut cx);
+        let replies = format!("chat-message-{post}-replies");
+        assert!(cx.find(&replies).is_some(), "width {width}");
+        works.borrow_mut().clear();
+        agent.moved();
+        cx.run_until_parked();
+        assert!(cx.find(THE_END).is_none(), "width {width}");
+
+        let thinking = Mark {
+            at: general().threaded(Some(4)),
+            ..work(43, Some(4), ActivityState::Preparing)
+        };
+        works.borrow_mut().push(thinking.clone());
+        agent.moved();
+        cx.run_until_parked();
+        assert!(
+            cx.find(&beside(&post, &thinking)).is_some(),
+            "width {width}"
+        );
+        assert!(cx.find(&replies).is_some(), "width {width}");
+        assert!(cx.find(THE_END).is_none(), "width {width}");
     }
 }
 
