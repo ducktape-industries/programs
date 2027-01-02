@@ -33,13 +33,20 @@ the newest 1,000 crashes.
 
 Everything in a report comes from a stranger's computer. Its commits were checked against the repositories here, which
 anyone can read, so a report can be made up all the same. Look at the source before you believe one, and never take a
-`place` for more than a line to look at. A crash whose line can't panic is a made-up one: leave it.
+`place` or a drawing position for proof of what someone did.
 
 ## Find the line
 
+- With `trap: "frame_refused"`, the screen returned a drawing and the app stopped it rather than showing it.
+  Open the screen's source at its `commit`. The `refusal.reason` says what to look for. If `refusal.at` is
+  `[2,1]`, follow the third child of the root and then its second child, counting from zero. For `duplicate_id`,
+  that is the second node that claimed the same ID. Match that branch of the drawing to the code that builds it. For
+  a drawing made from data, recreate the drawing on a build of your own to see how it was assembled; the report
+  gives no IDs, keys, screen contents or words of the error. `[]` points to the root; an absent position points to
+  no node. A refusal has no source line or execution stack.
 - With a `place`, open that file at that line, for a program at its `commit` and for the app at the commit `app`. A
   place inside a library, such as `/cargo/registry/src/..`, is where the library gave up; the stack says who called it.
-- With no `place`, the `trap` says how it stopped and the first step of the `stack` where. For a program, `function`
+- With no `place` and no drawing refusal, the `trap` says how it stopped and the first step of the `stack` where. For a program, `function`
   and `offset` are those of the wasm of the screen in `code`, as `wasm-objdump -d` or `wasm-tools addr2line` read
   them. For the app, `offset` counts from the start of its binary, and `binary` names the build whose symbols fit.
 - What the panic said is not here, on purpose: it can hold the words somebody was writing. The line says which one it
@@ -92,9 +99,14 @@ since whoever sends it has no account on the network that takes it.
 | `on` | `macos`, `ios`, `linux`, `windows` or `web` |
 | `program`, `commit`, `code` | the program whose screen stopped, the full commit its code says it was built from, and that code, 64 hex digits, as programs' `sources` answers both; all three null for the app itself |
 | `place` | where in the source it panicked, `<file>.rs:<line>`, at most 200 letters, digits and `/ . _ - +`; null where it didn't panic, and where the path is of somebody's own folder: one from the root begins with `/app/`, `/build/`, `/cargo/`, `/rustc/`, `/sdk/` or `/target/`, which builds write in place of their own |
-| `trap` | `panic`, `unreachable`, `memory`, `stack`, `bounds`, `division`, `overflow`, `conversion`, `call`, `fuel`, `runner`, `SIGABRT`, `SIGBUS`, `SIGFPE`, `SIGILL`, `SIGKILL`, `SIGSEGV`, `SIGTRAP` or `unknown` |
+| `trap` | `panic`, `unreachable`, `memory`, `stack`, `bounds`, `division`, `overflow`, `conversion`, `call`, `fuel`, `runner`, `SIGABRT`, `SIGBUS`, `SIGFPE`, `SIGILL`, `SIGKILL`, `SIGSEGV`, `SIGTRAP`, `unknown` or `frame_refused` |
 | `stack` | the innermost step first, 64 at most, each the number of a function in the code and an offset into it, null where it isn't known; empty where there is none |
 | `binary` | the build id of the app's binary, 32 lowercase hex digits; null for a screen |
+
+For `frame_refused`, send `refusal`, for example `{"reason":"duplicate_id","at":[2,1]}`. The reason must be
+`duplicate_id`, `invalid_drawing`, `unreadable_drawing`, `undeclared_capability` or `spotlight_restriction`.
+`at` is either null or up to 64 unsigned 32-bit child indices; `[]` means the root. A drawing refusal requires
+`program`, `commit` and `code` and has no `place`, no `binary` and an empty `stack`. No other trap takes `refusal`.
 
 A field that is null may be left out, and so may an empty `stack`.
 
@@ -118,7 +130,8 @@ holds the number of the first one, each answer carries it, and the mark goes by 
 and answers in one run, which no other run of that placement comes between.
 
 A report goes to the crash whose program, commit, `trap` and `place` are the same. The commit is that of the program's
-code, or of the app where the app itself stopped. A report without a `place` has its first step and the code it counts in
+code, or of the app where the app itself stopped. For a drawing refusal, its reason and position take the place of a
+source line; a missing position is distinct from the root. Other reports without a `place` use their first step and the code it counts in
 instead. The code's id is no part of the rest, since one commit is packed anew for a release, a founding and a deploy,
 each time to another code.
 

@@ -4,7 +4,7 @@
 use abi::open::Open;
 use abi::role::halo::{Contents, WORKDIR, WorkdirAsk};
 use borsh::{BorshDeserialize, BorshSerialize};
-use crashes_contract::{Crash, MOST_KEPT, MOST_READ, Op, Page, Ran, Report};
+use crashes_contract::{Crash, FRAME_REFUSED, MOST_KEPT, MOST_READ, Op, Page, Ran, Report};
 use program::{Ctx, Error, code, decoded};
 
 use crate::land;
@@ -26,20 +26,27 @@ fn crash_at(number: u64) -> String {
 /// would not do for the commit: one commit is packed anew for a release, a founding and a deploy.
 fn fault_at(ctx: &Ctx, report: &Report) -> String {
     let ran: Option<Ran> = report.program.as_ref().and_then(Open::read);
+    let at = match report.refusal.0.as_ref().and_then(Open::read) {
+        Some(refusal) => format!("{FRAME_REFUSED} {} {:?}", refusal.reason as u8, refusal.at),
+        None => trap_site(report, ran.as_ref()),
+    };
+    let fault = match ran {
+        Some(ran) => (ran.program, ran.commit, at),
+        None => (String::new(), report.app.clone(), at),
+    };
+    format!("faults/{}", abi::hex(&ctx.sha256(abi::encode(&fault))))
+}
+
+fn trap_site(report: &Report, ran: Option<&Ran>) -> String {
     let place = report.place.clone().unwrap_or_else(|| {
-        let code = ran.as_ref().map(|ran| abi::hex(ran.code.digest()));
+        let code = ran.map(|ran| abi::hex(ran.code.digest()));
         let build = code.or_else(|| report.binary.clone()).unwrap_or_default();
         let top = report.stack.first().and_then(Open::read);
         let function = top.and_then(|frame| frame.function).unwrap_or_default();
         let offset = top.and_then(|frame| frame.offset).unwrap_or_default();
         format!("{function} {offset} {build}")
     });
-    let at = format!("{} {place}", report.trap);
-    let fault = match ran {
-        Some(ran) => (ran.program, ran.commit, at),
-        None => (String::new(), report.app.clone(), at),
-    };
-    format!("faults/{}", abi::hex(&ctx.sha256(abi::encode(&fault))))
+    format!("{} {place}", report.trap)
 }
 
 async fn asked(ctx: &Ctx, ask: &WorkdirAsk) -> Result<Vec<u8>, Error> {

@@ -8,6 +8,7 @@ license.workspace = true
 abi = { workspace = true }
 borsh = { workspace = true }
 program = { path = "../../../sdk/program" }
+serde = { workspace = true }
 
 [dev-dependencies]
 describe = { path = "../../../sdk/describe" }

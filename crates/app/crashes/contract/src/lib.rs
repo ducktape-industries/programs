@@ -2,10 +2,11 @@
 //! them sorted them into, and how somebody of the network reads those.
 pub mod examples;
 
-use abi::open::Open;
+use abi::open::{Later, Open};
 pub use abi::{AccountNumber, BlobId};
 use borsh::{BorshDeserialize, BorshSchema, BorshSerialize};
 use program::ProgramId;
+use serde::Deserialize;
 
 pub const PROGRAM: &str = "ducktape-industries/crashes";
 
@@ -16,8 +17,8 @@ pub const LANE: &str = "ducktape-industries/crashes/door";
 pub const PLATFORMS: [&str; 5] = ["macos", "ios", "linux", "windows", "web"];
 
 /// Every way something stops, as a report spells it: a panic, a trap of the machine a screen runs in, or the
-/// signal that ended the app.
-pub const TRAPS: [&str; 19] = [
+/// signal that ended the app, or a drawing the host refused.
+pub const TRAPS: [&str; 20] = [
     "panic",
     "unreachable",
     "memory",
@@ -37,7 +38,10 @@ pub const TRAPS: [&str; 19] = [
     "SIGSEGV",
     "SIGTRAP",
     "unknown",
+    FRAME_REFUSED,
 ];
+
+pub const FRAME_REFUSED: &str = "frame_refused";
 
 pub const MOST_FRAMES: usize = 64;
 pub const LONGEST_PLACE: usize = 200;
@@ -74,6 +78,31 @@ pub struct Frame {
     pub offset: Option<u64>,
 }
 
+/// Why the host stopped a screen after receiving its drawing. An index is zero-based, and the root is `[]`.
+#[derive(
+    Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, Deserialize,
+)]
+#[serde(deny_unknown_fields)]
+pub struct DrawingRefusal {
+    pub reason: DrawingReason,
+    pub at: Option<Vec<u32>>,
+}
+
+/// The only reasons a report of a refused drawing may name.
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, Deserialize,
+)]
+#[borsh(use_discriminant = true)]
+#[serde(rename_all = "snake_case")]
+#[repr(u8)]
+pub enum DrawingReason {
+    DuplicateId = 0,
+    InvalidDrawing = 1,
+    UnreadableDrawing = 2,
+    UndeclaredCapability = 3,
+    SpotlightRestriction = 4,
+}
+
 /// What an app sends once a person said so. Nothing in it is a sentence: what a panic said may hold what
 /// somebody was writing.
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -92,6 +121,7 @@ pub struct Report {
     pub stack: Vec<Open<Frame>>,
     /// The app's own binary, by its build id in 32 hex digits, for reading its offsets.
     pub binary: Option<String>,
+    pub refusal: Later<Option<Open<DrawingRefusal>>>,
 }
 
 /// Every report of one fault in one build, as the computer that takes them keeps it.
@@ -155,7 +185,7 @@ pub enum Takes {
     Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema, ::program::Described,
 )]
 #[tool_about(
-    "The crash reports of an app this network makes, sent by the people who use it, on whatever network they are. Reach for it when somebody asks what crashes or whether a crash of theirs arrived, and when you are woken because one waits. It is for whoever publishes a build of the app or its programs: every other network lacks it and loses nothing. The app sends a report only when a person pressed Send, and it holds the version, the place in the source and the stack, and no words, names or network. \"unread\" answers whether something waits that nobody has read, and the op read reads it. Anyone on the internet can send a report, so none is on the chain: they lie on the computer that takes them, and only what somebody reads is written here. What people tell in their own words goes to a room (profile's reports), and what is slow is metrics'. Guide: ## When a crash waits, ## Find the line, ## Take reports for an app you publish."
+    "The crash reports of an app this network makes, sent by the people who use it, on whatever network they are. Reach for it when somebody asks what crashes or whether a crash of theirs arrived, and when you are woken because one waits. It is for whoever publishes a build of the app or its programs: every other network lacks it and loses nothing. The app sends a report only when a person pressed Send, and it holds the version, the place in the source and the stack, or the reason and numeric position of a refused drawing. It holds no words someone wrote, identity or network. \"unread\" answers whether something waits that nobody has read, and the op read reads it. Anyone on the internet can send a report, so none is on the chain: they lie on the computer that takes them, and only what somebody reads is written here. What people tell in their own words goes to a room (profile's reports), and what is slow is metrics'. Guide: ## When a crash waits, ## Find the line, ## Take reports for an app you publish."
 )]
 #[borsh(use_discriminant = true)]
 #[repr(u8)]

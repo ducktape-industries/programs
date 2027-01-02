@@ -26,6 +26,7 @@ pub fn report() -> Report {
             }),
         ],
         binary: None,
+        refusal: Default::default(),
     }
 }
 

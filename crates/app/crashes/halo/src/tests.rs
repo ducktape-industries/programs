@@ -7,7 +7,7 @@ use abi::role::halo::{
     Contents, FOLLOW, FollowAsk, HttpAnswer, LANE as LANE_TARGET, LaneAsk, Row, Rows, SUBMIT,
     WORKDIR, WorkdirAsk,
 };
-use crashes_contract::{Crash, Frame, MOST_KEPT, MOST_READ, Ran};
+use crashes_contract::{Crash, DrawingReason, Frame, MOST_KEPT, MOST_READ, Ran};
 use halo_queue::Delivery;
 use program::{Called, Env, MockHost, ProgramId, invalid, not_found, unauthorized};
 use store::{Map, Set};
@@ -219,6 +219,115 @@ fn with(part: &str, instead: &str) -> String {
     SENT.replacen(part, instead, 1)
 }
 
+fn refused_drawing(reason: &str, at: Option<&str>) -> serde_json::Value {
+    let mut report: serde_json::Value = serde_json::from_str(SENT).unwrap();
+    let fields = report.as_object_mut().unwrap();
+    fields.remove("place");
+    fields.remove("stack");
+    fields.remove("binary");
+    report["trap"] = "frame_refused".into();
+    report["refusal"] = serde_json::json!({"reason": reason});
+    if let Some(at) = at {
+        report["refusal"]["at"] = serde_json::from_str(at).unwrap();
+    }
+    report
+}
+
+#[test]
+fn a_refused_drawing_is_grouped_by_reason_and_position_without_the_packing() {
+    let here = refused_drawing("duplicate_id", Some("[2,1]"));
+    let mut repacked = here.clone();
+    repacked["code"] = "7c".repeat(32).into();
+    let mut computer = computer();
+    for report in [
+        here,
+        repacked,
+        refused_drawing("duplicate_id", Some("[2,0]")),
+        refused_drawing("invalid_drawing", Some("[2,1]")),
+        refused_drawing("invalid_drawing", Some("[]")),
+        refused_drawing("invalid_drawing", None),
+    ] {
+        assert_eq!(computer.is_sent(&report.to_string()), 200, "{report}");
+    }
+    let (crashes, next) = computer.page(1);
+    assert_eq!(next, None);
+    assert_eq!(
+        crashes.iter().map(|crash| crash.count).collect::<Vec<_>>(),
+        [2, 1, 1, 1, 1]
+    );
+    let at = |crash: &Crash| {
+        crash
+            .report
+            .read()
+            .unwrap()
+            .refusal
+            .0
+            .unwrap()
+            .read()
+            .unwrap()
+    };
+    assert_eq!(at(&crashes[0]).reason, DrawingReason::DuplicateId);
+    assert_eq!(at(&crashes[0]).at, Some(vec![2, 1]));
+    assert_eq!(at(&crashes[3]).at, Some(vec![]));
+    assert_eq!(at(&crashes[4]).at, None);
+}
+
+#[test]
+fn a_drawing_refusal_takes_only_a_known_reason_and_child_indices() {
+    let mut computer = computer();
+    let plain = refused_drawing("duplicate_id", Some("[2,1]"));
+    let mut with_field = |field: &str, value: serde_json::Value| {
+        let mut report = plain.clone();
+        report[field] = value;
+        assert_eq!(computer.is_sent(&report.to_string()), 400, "{report}");
+    };
+    for value in [
+        serde_json::Value::Null,
+        serde_json::json!({"reason": "duplicate_id", "at": [2,1], "key": "someone's words"}),
+        serde_json::json!({"reason": "duplicate_id", "at": [2,"1"]}),
+        serde_json::json!({"reason": "duplicate_id", "at": [-1]}),
+        serde_json::json!({"reason": "duplicate_id", "at": [4294967296_u64]}),
+        serde_json::json!({"reason": "duplicate_id", "at": vec![0; 65]}),
+        serde_json::json!({"reason": "unrecognized"}),
+        serde_json::json!({"at": [2,1]}),
+    ] {
+        with_field("refusal", value);
+    }
+    with_field("trap", "unknown".into());
+    with_field("program", serde_json::Value::Null);
+    with_field("place", "orders-view/src/table.rs:212".into());
+    with_field("stack", serde_json::json!([{"offset": 1}]));
+    with_field("binary", "0123456789abcdef0123456789abcdef".into());
+    assert!(computer.page(1).0.is_empty());
+}
+
+#[test]
+fn a_kept_report_from_before_drawings_had_a_reason_still_reads_and_groups() {
+    let mut computer = computer();
+    assert_eq!(computer.is_sent(SENT), 200);
+    let report = as_sent();
+    let old = abi::encode(&(
+        &report.app,
+        &report.on,
+        &report.program,
+        &report.place,
+        &report.trap,
+        &report.stack,
+        &report.binary,
+    ));
+    let mut crash = computer.page(1).0.pop().unwrap();
+    crash.report = Open::carried(old);
+    computer
+        .files
+        .insert("crashes/1".into(), abi::encode(&Open::of(&crash)));
+    assert_eq!(computer.is_sent(SENT), 200);
+    let (crashes, _) = computer.page(1);
+    assert_eq!(crashes.len(), 1);
+    assert_eq!(crashes[0].count, 2);
+    assert_eq!(crashes[0].report.read(), Some(report));
+    assert_eq!(crashes[0].report.bytes(), crash.report.bytes());
+}
+
 fn at_line(line: u64) -> String {
     with("table.rs:212", &format!("table.rs:{line}"))
 }
@@ -254,6 +363,7 @@ fn as_sent() -> Report {
             }),
         ],
         binary: None,
+        refusal: Default::default(),
     }
 }
 

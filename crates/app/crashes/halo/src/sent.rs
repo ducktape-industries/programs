@@ -2,8 +2,10 @@
 //! and a field nobody named here refuses it whole, so nothing comes in that the person didn't read, and no
 //! sentence of anybody's.
 use abi::BlobId;
-use abi::open::Open;
-use crashes_contract::{Frame, LONGEST_PLACE, MOST_FRAMES, PLATFORMS, Ran, Report, TRAPS};
+use abi::open::{Later, Open};
+use crashes_contract::{
+    DrawingRefusal, FRAME_REFUSED, Frame, LONGEST_PLACE, MOST_FRAMES, PLATFORMS, Ran, Report, TRAPS,
+};
 use program::{Error, invalid};
 use serde::Deserialize;
 
@@ -26,6 +28,7 @@ struct Sent {
     #[serde(default)]
     stack: Vec<Step>,
     binary: Option<String>,
+    refusal: Option<DrawingRefusal>,
 }
 
 #[derive(Deserialize)]
@@ -89,7 +92,26 @@ fn ran(
 pub(crate) fn report(body: &[u8]) -> Result<Report, Error> {
     let sent: Sent = serde_json::from_slice(body)
         .map_err(|error| invalid(format!("the body is no crash report: {error}")))?;
+    let is_refused = sent.trap == FRAME_REFUSED;
+    let has_no_trace = sent.place.is_none() & sent.stack.is_empty() & sent.binary.is_none();
+    let has_long_path = sent
+        .refusal
+        .as_ref()
+        .and_then(|refusal| refusal.at.as_ref())
+        .is_some_and(|at| at.len() > 64);
     let wrong = [
+        (
+            is_refused != sent.refusal.is_some(),
+            "frame_refused and refusal come together",
+        ),
+        (
+            is_refused & !(sent.program.is_some() & has_no_trace),
+            "a drawing refusal is of a program and has no place, stack or app binary",
+        ),
+        (
+            has_long_path,
+            "the position in a drawing has at most 64 child indices",
+        ),
         (
             !is_hex(&sent.app, 40),
             "app is the full commit the app was built from, 40 hex digits",
@@ -127,6 +149,7 @@ pub(crate) fn report(body: &[u8]) -> Result<Report, Error> {
         trap: sent.trap,
         stack: sent.stack.into_iter().map(step).collect(),
         binary: sent.binary,
+        refusal: Later(sent.refusal.map(Open::from)),
     })
 }
 

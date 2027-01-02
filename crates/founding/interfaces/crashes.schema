@@ -216,6 +216,100 @@
       }
     ],
     [
+      "DrawingReason",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "DuplicateId",
+              "DrawingReason__DuplicateId"
+            ],
+            [
+              1,
+              "InvalidDrawing",
+              "DrawingReason__InvalidDrawing"
+            ],
+            [
+              2,
+              "UnreadableDrawing",
+              "DrawingReason__UnreadableDrawing"
+            ],
+            [
+              3,
+              "UndeclaredCapability",
+              "DrawingReason__UndeclaredCapability"
+            ],
+            [
+              4,
+              "SpotlightRestriction",
+              "DrawingReason__SpotlightRestriction"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "DrawingReason__DuplicateId",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "DrawingReason__InvalidDrawing",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "DrawingReason__SpotlightRestriction",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "DrawingReason__UndeclaredCapability",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "DrawingReason__UnreadableDrawing",
+      {
+        "struct": {
+          "fields": "empty"
+        }
+      }
+    ],
+    [
+      "DrawingRefusal",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "reason",
+                "DrawingReason"
+              ],
+              [
+                "at",
+                "Option<Vec<u32>>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "End",
       {
         "enum": {
@@ -355,6 +449,16 @@
               ]
             ]
           }
+        }
+      }
+    ],
+    [
+      "Later<Option<Open<DrawingRefusal>>>",
+      {
+        "tuple": {
+          "elements": [
+            "Option<Open<DrawingRefusal>>"
+          ]
         }
       }
     ],
@@ -536,6 +640,19 @@
       }
     ],
     [
+      "Open<DrawingRefusal>",
+      {
+        "sequence": {
+          "elements": "u8",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Open<Frame>",
       {
         "sequence": {
@@ -621,6 +738,26 @@
       }
     ],
     [
+      "Option<Open<DrawingRefusal>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Open<DrawingRefusal>"
+            ]
+          ]
+        }
+      }
+    ],
+    [
       "Option<Open<Ran>>",
       {
         "enum": {
@@ -655,6 +792,26 @@
               1,
               "Some",
               "String"
+            ]
+          ]
+        }
+      }
+    ],
+    [
+      "Option<Vec<u32>>",
+      {
+        "enum": {
+          "tag_width": 1,
+          "variants": [
+            [
+              0,
+              "None",
+              "()"
+            ],
+            [
+              1,
+              "Some",
+              "Vec<u32>"
             ]
           ]
         }
@@ -901,6 +1058,10 @@
               [
                 "binary",
                 "Option<String>"
+              ],
+              [
+                "refusal",
+                "Later<Option<Open<DrawingRefusal>>>"
               ]
             ]
           }
@@ -1288,6 +1449,19 @@
       {
         "sequence": {
           "elements": "String",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<u32>",
+      {
+        "sequence": {
+          "elements": "u32",
           "length_range": {
             "end": 4294967295,
             "start": 0
