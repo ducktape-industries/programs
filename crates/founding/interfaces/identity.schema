@@ -6344,6 +6344,11 @@
               91,
               "UnusedInvite",
               "Query__UnusedInvite"
+            ],
+            [
+              92,
+              "SharedSecrets",
+              "Query__SharedSecrets"
             ]
           ]
         }
@@ -7758,6 +7763,29 @@
       }
     ],
     [
+      "Query__SharedSecrets",
+      {
+        "struct": {
+          "fields": {
+            "named_fields": [
+              [
+                "program",
+                "String"
+              ],
+              [
+                "account",
+                "u64"
+              ],
+              [
+                "names",
+                "Vec<[u8; 32]>"
+              ]
+            ]
+          }
+        }
+      }
+    ],
+    [
       "Query__ShownOutside",
       {
         "struct": {
@@ -8623,6 +8651,11 @@
               70,
               "UnusedInvite",
               "Reply__UnusedInvite"
+            ],
+            [
+              71,
+              "SharedSecrets",
+              "Reply__SharedSecrets"
             ]
           ]
         }
@@ -9345,6 +9378,18 @@
           "fields": {
             "unnamed_fields": [
               "Option<SharedSecret>"
+            ]
+          }
+        }
+      }
+    ],
+    [
+      "Reply__SharedSecrets",
+      {
+        "struct": {
+          "fields": {
+            "unnamed_fields": [
+              "Vec<Option<SharedSecret>>"
             ]
           }
         }
@@ -10814,6 +10859,19 @@
       }
     ],
     [
+      "Vec<Option<SharedSecret>>",
+      {
+        "sequence": {
+          "elements": "Option<SharedSecret>",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
       "Vec<Option<Standing>>",
       {
         "sequence": {
@@ -11039,6 +11097,19 @@
       {
         "sequence": {
           "elements": "WholeOp",
+          "length_range": {
+            "end": 4294967295,
+            "start": 0
+          },
+          "length_width": 4
+        }
+      }
+    ],
+    [
+      "Vec<[u8; 32]>",
+      {
+        "sequence": {
+          "elements": "[u8; 32]",
           "length_range": {
             "end": 4294967295,
             "start": 0

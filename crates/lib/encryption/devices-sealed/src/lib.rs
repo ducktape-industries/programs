@@ -896,6 +896,31 @@ pub async fn share_row<P: Groups>(
     Ok(secret.map(|secret| (name, secret)))
 }
 
+/// Of which of these generations another device shared the archive key. One question answers it for
+/// all of them, since a view stands it: an account gets a generation each time its group is started
+/// anew, and a node stands only so many questions of an app.
+async fn archives_shared<P: Groups>(
+    host: &P::Host,
+    held: &Held<P>,
+    kept: &str,
+    generations: std::ops::Range<u64>,
+) -> Result<Vec<bool>, Error> {
+    if generations.is_empty() {
+        return Ok(Vec::new());
+    }
+    let name = |generation| {
+        let place = devices_place(kept, held.account, generation);
+        mls_member::share_name(place.as_bytes()).map_err(refused)
+    };
+    let asked = identity_contract::ask::SharedSecrets {
+        program: kept.into(),
+        account: held.account,
+        names: generations.map(name).collect::<Result<_, _>>()?,
+    };
+    let secrets = host.query(asked).await?;
+    Ok(secrets.iter().map(Option::is_some).collect())
+}
+
 pub async fn shared_secret<P: Groups>(
     host: &P::Host,
     held: &Held<P>,

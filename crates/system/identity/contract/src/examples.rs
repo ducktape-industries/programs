@@ -504,6 +504,14 @@ pub(crate) fn shared_secret() -> Query {
     }
 }
 
+pub(crate) fn shared_secrets() -> Query {
+    Query::SharedSecrets {
+        program: "ducktape-industries/chat".into(),
+        account: 21,
+        names: vec![[0; 32], [1; 32]],
+    }
+}
+
 pub(crate) fn departed() -> Query {
     Query::Departed { account: 21 }
 }

@@ -906,7 +906,9 @@ device chooses, sealed under the archive key of the group's current epoch. Both 
 taken only on the current generation and epoch while the group is not behind, so no device it
 lost opens them; a device that joins later opens them through the chain. The first secret kept
 under a name stays, across generations, and `SharedSecret { program, account, name }` reads it
-with the generation and epoch that seal it. identity opens none of these.
+with the generation and epoch that seal it. `SharedSecrets { program, account, names }` reads several in
+one question, so a device that waits for any of them stands one, however many they are. identity opens
+none of these.
 
 What was sealed before a device came opens there only once a device that holds it has let it in and shared it. All of
 that is ops of identity's (the entry, KeyPackages, the group, the account's key, the shared secrets, the seals to
@@ -947,7 +949,7 @@ seats as a leaf: each one's group generation and epoch, whether it is behind, th
 MLS key and whether the device acts for the account. An account of a linked network has its device
 group there, so its leaf here is the key its card carries for the protocol the program fills (Accounts
 of linked networks, below), and null while the card carries none. `DeviceGroup`, `DeviceGroupCommits`, `DeviceGroupWelcome`, `DeviceKeyPackages`,
-`DeviceGroupChain` and `SharedSecret` are what the account's devices follow the group by.
+`DeviceGroupChain`, `SharedSecret` and `SharedSecrets` are what the account's devices follow the group by.
 `Departed { account }` is one number a reader compares with the one it saw, and
 `Departures { accounts }` answers it for several accounts in one read: a program that keeps a
 group of several accounts' devices keeps the numbers at the group's commit and refuses to go on

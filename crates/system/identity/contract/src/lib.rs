@@ -1079,6 +1079,13 @@ pub enum Query {
     #[ask(Reply::UnusedInvite(Option<Open<UnusedInvite>>))]
     #[tool_query(description = "Whether anybody used an invite, by its key: until when it works, in milliseconds since 1970, for as long as nobody did, also once that time is past; null once it was used or withdrawn, and for one never made. Invite says whether it lets somebody in now.", example = examples::unused_invite)]
     UnusedInvite { key: Vec<u8> },
+    #[ask(Reply::SharedSecrets(Vec<Option<SharedSecret>>))]
+    #[tool_query(description = "SharedSecret for each of names, in their order, in one read: what a device that waits for any of several secrets asks once, however many they are.", example = examples::shared_secrets)]
+    SharedSecrets {
+        program: ProgramId,
+        account: AccountNumber,
+        names: Vec<[u8; 32]>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, BorshSerialize, BorshDeserialize, BorshSchema)]
@@ -1159,6 +1166,7 @@ pub enum Reply {
     Refuses(Vec<bool>),
     UnusedInvites(PageRows<Open<UnusedInvite>>),
     UnusedInvite(Option<Open<UnusedInvite>>),
+    SharedSecrets(Vec<Option<SharedSecret>>),
 }
 
 /// The identity program as its callers speak to it.
@@ -1376,6 +1384,7 @@ fn query_and_reply_variants_only_append() {
             "Refuses",
             "UnusedInvites",
             "UnusedInvite",
+            "SharedSecrets",
         ]
     );
     assert_eq!(
@@ -1452,6 +1461,7 @@ fn query_and_reply_variants_only_append() {
             "Refuses",
             "UnusedInvites",
             "UnusedInvite",
+            "SharedSecrets",
         ]
     );
 }

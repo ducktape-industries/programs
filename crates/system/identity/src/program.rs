@@ -535,6 +535,15 @@ impl Program for Identity {
                 account,
                 name,
             } => Reply::SharedSecret(crate::groups::shared_secret(ctx, &program, account, name)?),
+            Query::SharedSecrets {
+                program,
+                account,
+                names,
+            } => {
+                let secret = |name| crate::groups::shared_secret(ctx, &program, account, name);
+                let secrets: Result<_, Error> = names.into_iter().map(secret).collect();
+                Reply::SharedSecrets(secrets?)
+            }
             Query::Departed { account } => {
                 Reply::Departed(crate::groups::departed_of(ctx, account)?)
             }

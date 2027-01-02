@@ -4,8 +4,8 @@ use error::Error;
 use mls_keys::{Keys as _, Store as _};
 
 use crate::{
-    Ended, Groups, Held, KEY, Targets, device_group, device_packages, devices_place, found, keep,
-    offer, share_row,
+    Ended, Groups, Held, KEY, Targets, archives_shared, device_group, device_packages,
+    devices_place, found, keep, offer,
 };
 
 const PASS: &str = "account/pass";
@@ -117,16 +117,10 @@ pub async fn kept_by<P: Groups>(host: &P::Host, held: &Held<P>) -> Result<KeptBy
         .map(|target| target.device.clone())
         .collect();
     let earlier = 0..group.as_ref().map_or(0, |group| group.generation);
-    let shared = earlier.map(|generation| {
-        let place = devices_place(&kept, held.account, generation);
-        let kept = &kept;
-        async move { share_row::<P>(host, held, kept, place.as_bytes()).await }
-    });
-    let shared = futures::future::try_join_all(shared).await?;
     Ok(KeptBy {
         key,
         offered: device_packages(host, &kept, devices).await?,
-        shared: shared.iter().map(Option::is_some).collect(),
+        shared: archives_shared::<P>(host, held, &kept, earlier).await?,
         targets,
         group,
         before_identity,

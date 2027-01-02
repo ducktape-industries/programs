@@ -96,6 +96,7 @@ struct Machine {
     hears_no_founding: Cell<bool>,
     founds_late: Cell<bool>,
     late_founding: RefCell<Option<identity::Op>>,
+    asks: Cell<usize>,
     asks_of_shares: Cell<usize>,
     answers_the_next_group_last: Cell<bool>,
 }
@@ -235,6 +236,7 @@ impl Device for Machine {
         let question = question.unwrap_or_default().to_owned();
         self.on_its_way.replace(vec![question]);
         self.others_run().await;
+        self.asks.set(self.asks.get() + 1);
         if TypeId::of::<A>() == TypeId::of::<identity::ask::SharedSecret>() {
             self.asks_of_shares.set(self.asks_of_shares.get() + 1);
         }
@@ -440,6 +442,7 @@ impl Hand {
                 hears_no_founding: Cell::new(false),
                 founds_late: Cell::new(false),
                 late_founding: RefCell::default(),
+                asks: Cell::new(0),
                 asks_of_shares: Cell::new(0),
                 answers_the_next_group_last: Cell::new(false),
             },
@@ -1249,6 +1252,25 @@ fn a_device_that_started_the_group_alone_goes_on_in_a_room_nobody_writes_in_with
     for reader in [&phone, &laptop, &desk] {
         assert_eq!(reader.reads(), all);
     }
+}
+
+/// A view stands each question its `kept_by` asks, and a node stands only so many of an app's.
+#[test]
+fn a_device_asks_as_many_questions_of_what_it_is_kept_by_however_often_its_group_started_anew() {
+    let (chain, _laptop, _desk) = talking();
+    let started_anew = |draws| {
+        let app = new_keys(&chain, ADA, LAPTOP);
+        app.machine.draws.set(draws);
+        assert!(app.press());
+        let before = app.machine.asks.get();
+        app.kept_by();
+        let asked = app.machine.asks.get() - before;
+        (app.generation(), asked)
+    };
+    let (first, asked) = started_anew(100);
+    started_anew(140);
+    started_anew(180);
+    assert_eq!((first, started_anew(220)), (1, (4, asked)));
 }
 
 #[test]

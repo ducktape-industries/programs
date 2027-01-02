@@ -302,8 +302,17 @@ fn the_account_key_and_an_epochs_share_are_set_by_a_device_of_the_group() {
         epoch: 1,
         sealed: b"first".to_vec(),
     };
-    assert_eq!(shared(&store, alice, [9; 32]), Some(kept));
+    assert_eq!(shared(&store, alice, [9; 32]), Some(kept.clone()));
     assert_eq!(shared(&store, alice, [8; 32]), None);
+    let several = Query::SharedSecrets {
+        program: CHAT.into(),
+        account: alice,
+        names: vec![[8; 32], [9; 32]],
+    };
+    let Reply::SharedSecrets(several) = query(&store, several) else {
+        panic!("another answer");
+    };
+    assert_eq!(several, [None, Some(kept)]);
     let ahead = refused(&store, &as_phone, share(8, 2, b"ahead"));
     assert_eq!(ahead.code, code::WRONG_STATE);
     let earlier = refused(&store, &as_phone, share(8, 0, b"earlier"));
