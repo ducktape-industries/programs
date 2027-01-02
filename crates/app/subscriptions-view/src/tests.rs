@@ -502,6 +502,8 @@ fn a_pane_as_thin_as_the_sidebar_has_one_line_per_job_then_agents_then_people() 
         cx.simulate_resize(width, 800.);
         cx.run_until_parked();
         let cards = width >= 320.;
+        let reaches_under_the_bar = cx.style("now-lines").margin.right.is_some();
+        assert_eq!(reaches_under_the_bar, cards, "at {width}");
         for id in ["now-tasks", "now-history", "now-hand-11"] {
             assert_eq!(cx.find(id).is_some(), cards, "{id} at {width}");
         }

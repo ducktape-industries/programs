@@ -22,6 +22,7 @@ if it has one. After the jobs come the other agents, then people, newest first i
 and this list draw the same row (`line`), with words cut to fit and at most a third for the place. Here
 there are no cards, sleeping faces or tasks, and recent activity follows directly without a heading unless
 the reader has used the fold. With no activity, work or requests, a line says so.
+These lines stop short of the scrollbar, which would otherwise cover the end of the place name.
 
 On a phone and in larger panes:
 

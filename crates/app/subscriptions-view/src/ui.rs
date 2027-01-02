@@ -427,7 +427,7 @@ impl Now {
             .flex_none()
             .flex()
             .flex_col()
-            .mr(-design::bar_room(ladder.touch))
+            .when(!slim, |lines| lines.mr(-design::bar_room(ladder.touch)))
             .child(top)
             .children(at_rest)
             .children(tail)
