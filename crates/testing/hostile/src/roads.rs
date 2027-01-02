@@ -25,18 +25,19 @@ pub enum Of {
     Around,
 }
 
-/// One road out of a program: open until something closes it, or closed, the person being asked or not.
+/// One road out of a program: open until something closes it, left open for good, or closed, the person asked or not.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Road {
     pub of: Of,
     pub name: String,
     pub open_until: Option<String>,
+    pub left_open: Option<String>,
     pub asked: bool,
 }
 
 impl Road {
     pub fn is_open(&self) -> bool {
-        self.open_until.is_some()
+        self.open_until.is_some() || self.left_open.is_some()
     }
 
     pub fn name_in_the_code(&self) -> &str {
@@ -61,6 +62,7 @@ struct Row {
     of: Of,
     names: Vec<String>,
     open_until: Option<String>,
+    left_open: Option<String>,
     #[serde(default)]
     asked: bool,
     why: String,
@@ -68,12 +70,18 @@ struct Row {
 
 impl Row {
     fn roads(self) -> impl Iterator<Item = Road> {
-        let is_said_twice = self.asked && self.open_until.is_some();
-        assert!(!is_said_twice, "open or asked, not both: {:?}", self.names);
+        let marks = [
+            self.open_until.is_some(),
+            self.left_open.is_some(),
+            self.asked,
+        ];
+        let said = marks.iter().filter(|is_said| **is_said).count();
+        assert!(said <= 1, "one mark at most: {:?}", self.names);
         assert!(!self.why.is_empty(), "no reason: {:?}", self.names);
         let Row {
             of,
             open_until,
+            left_open,
             asked,
             ..
         } = self;
@@ -81,6 +89,7 @@ impl Row {
             of,
             name,
             open_until: open_until.clone(),
+            left_open: left_open.clone(),
             asked,
         })
     }

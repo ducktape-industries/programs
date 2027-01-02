@@ -1,8 +1,9 @@
 # Every road out of a program, each closed or known to be open. README.md says how a mark moves.
 #
-#   open_until = "<what closes it>"  a program that means harm gets through until then
-#   asked = true                     the app asks the person before it signs, whichever page sent the op
-#   neither                          closed, by what `why` says, and never because of who wrote the program
+#   open_until = "<what closes it>"     a program that means harm gets through until then
+#   left_open = "<why it isn't closed>" it gets through and no wall goes up: one was turned down, or would hide nothing
+#   asked = true                        the app asks the person before it signs, whichever page sent the op
+#   none of them                        closed, by what `why` says, and never because of who wrote the program
 
 # What a page, and what stands in for it while it is closed (its notifier), asks the app.
 
@@ -12,21 +13,32 @@ names = [
     "program.query", "program.watch", "program.changes",
     "link.read",
     "blob.get", "blob.manifest", "blob.section",
-    "lane.call", "lane.follow",
 ]
-open_until = "the app hands a page what is its own program's, and of any other what the person said yes to"
+left_open = "every member can read what isn't encrypted without any page, so a wall between pages would hide nothing"
 why = "A page reads all that the person with it open may read, of any program, and nobody is told."
 
 [[road]]
 of = "page"
+names = ["lane.follow"]
+left_open = "a page reads for the person who opened it, and a wall between what pages read was turned down"
+why = """A page hears, as that person, what another program's computer says beside the chain, where that program shares it \
+with other pages. So it hears too what only some accounts are told, such as an agent's words while they form."""
+
+[[road]]
+of = "page"
+names = ["lane.call"]
+why = "A page reaches the lanes under its own program's name alone."
+
+[[road]]
+of = "page"
 names = ["chain.block", "chain.blocks", "chain.tx", "chain.txs"]
-open_until = "the app hands a page what is its own program's, and of any other what the person said yes to"
+left_open = "every member can read the blocks without any page, so a wall between pages would hide nothing"
 why = "A block holds the ops of every program as they were sent, so it tells what the programs would not."
 
 [[road]]
 of = "page"
 names = ["web"]
-open_until = "the person says yes to each place outside that a page speaks to"
+open_until = "it is decided whether a page may send outside what it has read"
 why = "A web page it draws is asked for by an address, which takes whatever the page has read outside."
 
 [[road]]
@@ -35,7 +47,7 @@ names = [
     "link.visit", "link.press", "link.catch",
     "link.open", "link.open_from", "link.window", "link.pane",
 ]
-open_until = "the person says yes to each place outside that a page speaks to"
+open_until = "it is decided whether a page may send outside what it has read"
 why = """Any press on the page lets it open an address that it chose, in the browser or beside itself, and the \
 address takes whatever the page has read outside. A press can also open a local view in a card that imitates \
 the app. Its name and Close are outside what it can draw, and a real approval always comes above it."""
@@ -43,7 +55,7 @@ the app. Its name and Close are outside what it can draw, and a real approval al
 [[road]]
 of = "page"
 names = ["artifact"]
-open_until = "the person says yes to each place outside that a page speaks to"
+open_until = "it is decided whether a page may send outside what it has read"
 why = """The app holds the page of a link it draws off the web by a content policy, which says nothing of WebRTC, so a \
 script there sends out what its address carries."""
 
@@ -52,7 +64,7 @@ of = "page"
 names = [
     "voice.open", "voice.join", "voice.lend", "voice.seal", "voice.accept", "voice.send", "voice.farewell",
 ]
-open_until = "the person says yes to each place outside that a page speaks to"
+open_until = "it is decided whether a page may send outside what it has read"
 why = """The page itself hands in who answers the call. It takes no press and is up before anybody is asked for the \
 microphone, so what the page has read goes out as a message in it, and so do the voices of a room lent to it."""
 
@@ -62,7 +74,7 @@ names = [
     "host.read_places", "host.read_parts", "host.notice_counts", "host.start_read_display", "host.shown",
     "host.reads_owed", "host.reads_taken", "host.reads_told",
 ]
-open_until = "the app takes from a page its own program's conversations alone"
+left_open = "a page acts for the person who opened it, in other programs' conversations too, and asking first was turned down as more in people's way than it protects"
 why = """They take a conversation of any program: a page learns which the person reads and how far, and marks one read \
 that they never saw, so that its notices go away."""
 
@@ -76,7 +88,7 @@ names = [
     "slot.askable", "slot.questions", "slot.done",
     "notify.held", "notify.read", "notify.clear", "notify.menu", "notify.open",
 ]
-open_until = "the app hands a page what is its own program's, and of any other what the person said yes to"
+left_open = "a sidebar is there to show all that, and a yes for each program was turned down as more in people's way than it protects"
 why = """The program in the sidebar role is told what every other shows and notices and what the person types to find, \
 and closes and clears it. No other program is answered, but that one is taken for hostile too."""
 
@@ -87,7 +99,7 @@ names = [
     "op.catalog_put", "op.core_put",
     "slot.send",
 ]
-open_until = "the app sends another program's op only where the person said yes to that"
+left_open = "a page acts for the person who opened it, and asking before it writes into another program was turned down as more in people's way than it protects"
 why = "An op goes to any program in the person's name, and they are asked only where that program warns of it."
 
 [[road]]
@@ -270,14 +282,14 @@ what the app ships: no picture is fetched from an address."""
 [[road]]
 of = "drawn"
 names = ["Embed"]
-open_until = "an op of a framed page's is asked about as if the page that frames it had sent it"
+left_open = "a page acts for the person who opened it, and asking before it writes into another program was turned down as more in people's way than it protects"
 why = """A page frames any other program's, cuts it down and draws over it as it likes, so the person presses there \
 what they don't see, and the framed page takes the press for theirs."""
 
 [[road]]
 of = "drawn"
 names = ["Web", "Artifact"]
-open_until = "the person says yes to each place outside that a page speaks to"
+open_until = "it is decided whether a page may send outside what it has read"
 why = "What `web` and `artifact` are for, among what a page asks."
 
 [[road]]
@@ -336,18 +348,12 @@ why = "What opens the account's sealed things is sealed to the key it names."
 
 [[road]]
 of = "identity"
-names = ["PublishDeviceEntry", "RetireDeviceEntry"]
-open_until = "the app signs it for the page of that very program alone"
-why = "The op names any program, so one program's page puts in or takes out the device entry of another."
-
-[[road]]
-of = "identity"
 names = [
-    "FoundDeviceGroup", "CommitDeviceGroup", "PublishDeviceKeyPackages", "SetAccountMlsKey", "ShareSecret",
-    "SealToRecoveryKey",
+    "PublishDeviceEntry", "RetireDeviceEntry", "FoundDeviceGroup", "CommitDeviceGroup", "PublishDeviceKeyPackages",
+    "SetAccountMlsKey", "ShareSecret", "SealToRecoveryKey",
 ]
-open_until = "the app signs it for the page of that very program alone"
-why = "The device keeps a program's encryption by these, and they name any program as the two above do."
+why = """The device keeps a program's encryption by these, and each names any program. The app signs one for the page of \
+that very program alone, and refuses it to every other page without asking anybody."""
 
 [[road]]
 of = "identity"
@@ -356,13 +362,13 @@ names = [
     "MakeAgent/bare", "CreateAgent", "Block",
     "WithdrawInvite", "RemoveEphemeralKey", "TakeBack", "GiveBack", "AskMeAgain",
 ]
-open_until = "the app sends another program's op only where the person said yes to that"
+left_open = "a page acts for the person who opened it, and asking before it writes into another program was turned down as more in people's way than it protects"
 why = "It is written in the person's name, and they can write it back."
 
 [[road]]
 of = "identity"
 names = ["AnswerAsking"]
-open_until = "the app sends another program's op only where the person said yes to that"
+left_open = "a page acts for the person who opened it, and asking before it writes into another program was turned down as more in people's way than it protects"
 why = """Nobody takes an answer back, and what a device asks takes no more than 1,024, so a page uses them all up and \
 that device is never answered."""
 
@@ -401,14 +407,15 @@ names and stops accounts of another network's people or of computers, and none o
 [[road]]
 of = "chain"
 names = ["Query", "Resource"]
-open_until = "a program is answered what its asker may see"
-why = "A program that asks as itself hears the names of private things, and of programs hidden from people."
+left_open = "whoever asks as an account of their own is told the same, so a wall before programs would hide nothing"
+why = """A program that asks as itself hears who is in a private place and when something was said there, and, where a \
+network keeps some programs from some people, their names. It hears no title of such a place and no words."""
 
 [[road]]
 of = "chain"
 names = ["Emit", "Await"]
-open_until = "a program is told what its asker may see"
-why = "A program subscribes to any other and is told of what only some may see."
+left_open = "everyone on the network may read from a node what it is told, so a wall before programs would hide nothing"
+why = "A program subscribes to any other, and is told who did what to which thing where an app shows that to a few."
 
 [[road]]
 of = "chain"
@@ -594,13 +601,13 @@ no vote that adds one until the owner of every computer it runs on did."""
 [[road]]
 of = "around"
 names = ["a direct room's address on a task"]
-open_until = "a task tells of a private place only those who are in it"
+left_open = "who is in a direct room, and when something was said there, is told to whoever asks"
 why = "The task tells everyone who wrote in the room, and when."
 
 [[road]]
 of = "around"
 names = ["a press on its way to where the app's question comes up"]
-open_until = "the app's yes never comes up over what a page drew"
+left_open = "a wait before the question takes a yes was turned down as more in people's way than it protects"
 why = """A page chooses when the app asks the person about it, so it can draw something to press where the yes will be and \
 have the question come up under the press. A pointer or a finger that was there already is no yes. One that comes from \
 beside it is, since only a clock could tell it from a press that was meant."""
@@ -613,3 +620,10 @@ to the camera, the microphone, the location and the like for the one document th
 loaded from, until it is left or closed. On an iPhone the system asks for each page anew. On both a file framed in a page \
 has an origin of its own and can't use what the page around it was given. A page can still hand on what it was given \
 itself."""
+
+[[road]]
+of = "around"
+names = ["the words of an encrypted conversation, handed to whatever page frames it"]
+open_until = "the page that shows a conversation is told whose page frames it, and hands its words to that place's own program alone"
+why = """The page that shows a conversation has no key of an encrypted one. So it hands what the person sends there, and the \
+keys of the files, to the page that frames it, to encrypt and post. Any page may frame it, and it isn't told which does."""
