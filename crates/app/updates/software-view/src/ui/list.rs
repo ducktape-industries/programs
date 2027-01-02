@@ -7,32 +7,38 @@ use view::{Div, Stateful};
 use super::unread::Part;
 use super::words::{news, state};
 use super::{On, core, strong, to_network_settings, unread};
+use crate::channel::Coming;
 use crate::core::Core;
 use crate::shelf::Offering;
 use crate::{Filter, Group, Place, Software};
 
 pub const ID: &str = "apps-list";
 
-/// What a followed network still sends, or why the validators could not be asked for it.
 fn coming(on: On) -> Vec<String> {
     let coming = on.view.coming.ready().into_iter().flatten();
-    let says = coming.filter_map(|coming| {
-        let sender = on.shelf.sender(coming.link, &coming.channel)?;
-        if let Some(why) = &coming.refused {
-            return Some(say!(validators_could_not_be_asked, sender, why));
-        }
-        let still_sends = coming.says.is_none() && !coming.waiting.is_empty();
-        match (coming.on_the_way.len(), still_sends) {
-            (0, false) => None,
-            (0, true) => Some(say!(
-                sender_is_still_sending_waiting,
-                sender,
-                waiting = coming.waiting.len()
-            )),
-            (left, _) => Some(say!(left_from_sender_on_way, left, sender)),
-        }
-    });
-    says.collect()
+    coming.filter_map(|coming| comes(on, coming)).collect()
+}
+
+/// What a followed network still sends and what holds that up, or why the validators could not be asked for it.
+fn comes(on: On, coming: &Coming) -> Option<String> {
+    let Coming { brings, held_up } = coming;
+    let sender = on.shelf.sender(brings.link, &brings.channel)?;
+    if let Some(why) = &brings.refused {
+        return Some(say!(validators_could_not_be_asked, sender, why));
+    }
+    let still_sends = brings.says.is_none() && !brings.waiting.is_empty();
+    match (brings.on_the_way.len(), still_sends) {
+        (0, false) => None,
+        (0, true) => Some(say!(
+            sender_is_still_sending_waiting,
+            sender,
+            waiting = brings.waiting.len()
+        )),
+        (left, _) => Some(match held_up {
+            Some(why) => say!(left_from_sender_held_up, left, sender, why),
+            None => say!(left_from_sender_on_way, left, sender),
+        }),
+    }
 }
 
 fn head(on: On, cx: &mut Context<Software>) -> Div {

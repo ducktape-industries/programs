@@ -591,6 +591,10 @@
     "The last update was undone here, so this runs the version from before it. That update is not offered again. A newer one is.",
     "마지막 업데이트를 되돌려 이전 버전을 사용 중입니다. 되돌린 업데이트는 다시 제공되지 않지만 다음 업데이트는 받을 수 있습니다."
   ],
+  "left_from_sender_held_up": [
+    "{left, plural, one {# update} other {# updates}} from {sender} on the way, but not everything gets through right now: {why}",
+    "{sender}에서 업데이트 {left}개를 받는 중이지만 지금은 일부가 전달되지 않습니다: {why}"
+  ],
   "left_from_sender_on_way": [
     "{left, plural, one {# update} other {# updates}} from {sender} on the way.",
     "{sender}에서 업데이트 {left}개를 받는 중입니다."

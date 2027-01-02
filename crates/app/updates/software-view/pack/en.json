@@ -117,6 +117,7 @@
     "last_update": "Last update",
     "last_update_was_undone_choose": "The last update was undone here, so this runs the version from before it. To put that update on again, choose its file.",
     "last_update_was_undone_here": "The last update was undone here, so this runs the version from before it. That update is not offered again. A newer one is.",
+    "left_from_sender_held_up": "{left, plural, one {# update} other {# updates}} from {sender} on the way, but not everything gets through right now: {why}",
     "left_from_sender_on_way": "{left, plural, one {# update} other {# updates}} from {sender} on the way.",
     "link_link": "link {link}",
     "live_code": "Live code",

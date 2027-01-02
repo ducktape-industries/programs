@@ -1,4 +1,6 @@
 //! Which halos speak for this network: named and running, both, at the moment they speak.
+use halo_role::Capability;
+
 use super::*;
 use crate::state::NAMED;
 
@@ -193,6 +195,27 @@ fn a_link_names_why_its_letters_are_not_written_only_while_no_halo_writes_them()
     assert!(unread.contains("not taken whole"), "{unread}");
     stuck(&chain, FIRST, Way::Reading, None);
     assert_eq!(why(&chain), None);
+}
+
+#[test]
+fn letters_no_computer_may_take_abroad_say_whose_word_they_lack() {
+    let chain = linked();
+    for node in [FIRST, SECOND] {
+        rig::place(&chain, &[node; 32]);
+        rig::keeps_from(&chain, &[node; 32], &[Capability::Abroad]);
+    }
+    name(&chain, &[FIRST, SECOND]);
+    assert_eq!(why(&chain), None, "the other network reaches this one");
+    for node in [FIRST, SECOND] {
+        stuck(&chain, node, Way::Writing, Some("no relay was reached"));
+    }
+    let unlet = why(&chain).unwrap();
+    assert!(unlet.contains("connect to other networks"), "{unlet}");
+    assert!(unlet.contains(&"0e".repeat(32)), "{unlet}");
+    assert!(!unlet.contains("no relay was reached"), "{unlet}");
+    rig::keeps_from(&chain, &[SECOND; 32], &[]);
+    let unreached = why(&chain).unwrap();
+    assert!(unreached.contains("no relay was reached"), "{unreached}");
 }
 
 #[test]

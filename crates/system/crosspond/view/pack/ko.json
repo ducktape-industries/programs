@@ -639,6 +639,10 @@
     "Not connected",
     "연결 안 됨"
   ],
+  "not_everything_gets_through": [
+    "Not everything gets through right now: {why}",
+    "지금은 일부가 전달되지 않습니다: {why}"
+  ],
   "not_fetched_yet": [
     "not fetched yet",
     "아직 가져오지 않음"
@@ -646,10 +650,6 @@
   "nothing_carries_yet": [
     "No computer of {network} carries its connections yet, so nothing leaves here and it has no link to give. Put Crosspond to work on one first.",
     "아직 {network}의 연결을 나르는 컴퓨터가 없어서 아무것도 나가지 못하고, 건네줄 링크도 없습니다. 먼저 컴퓨터 한 대에서 Crosspond를 켜세요."
-  ],
-  "nothing_gets_through": [
-    "Nothing gets through right now: {why}",
-    "지금은 아무것도 전달되지 않습니다: {why}"
   ],
   "nothing_is_on_for_it": [
     "Nothing is on for it",

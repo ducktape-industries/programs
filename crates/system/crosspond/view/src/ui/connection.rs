@@ -58,7 +58,7 @@ fn stuck(look: Look, network: &Connection) -> Option<Div> {
     let dot = design::status("crosspond-stuck", "", Tone::Warning, look.theme());
     let words = design::beside(div())
         .text_type(look.ladder().secondary)
-        .child(say!(nothing_gets_through, why));
+        .child(say!(not_everything_gets_through, why));
     let line = div().flex().items_center().gap(space::SM);
     Some(section(look).child(line.child(dot).child(words)))
 }

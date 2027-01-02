@@ -3,6 +3,8 @@
 use std::collections::BTreeMap;
 
 use ::program::{Error, QueryCtx};
+use abi::role::halo::Capability;
+use halo_role::Given;
 
 use crate::queries::{holder, page};
 use crate::state::{HALOS, NAMED};
@@ -11,6 +13,19 @@ use crate::{Holder, Host, Relay};
 pub(crate) type Hosts = (Vec<Host>, Option<Vec<u8>>);
 
 type Running = (Vec<Vec<u8>>, Option<Vec<u8>>);
+
+/// Why the computers that carry this network's links can't do it or a part of it, as halo says it and a person
+/// reads it. Crosspond asks for `abroad` and `upload` as powers it runs without (`REQUIRES`), so a computer
+/// whose owner gave neither speaks on, and only what takes one of them fails.
+#[derive(Default)]
+pub(crate) struct Carriers {
+    /// No computer speaks for this network. Nothing else is said then.
+    pub(crate) silent: Option<String>,
+    /// None that speaks may connect to another network.
+    pub(crate) stay_here: Option<String>,
+    /// None that speaks may put on this network what another one sends as a file.
+    pub(crate) bring_no_files: Option<String>,
+}
 
 pub(crate) fn named(ctx: &QueryCtx) -> Result<Vec<Relay>, Error> {
     match NAMED.get(ctx)? {
@@ -77,13 +92,56 @@ fn first_running(ctx: &QueryCtx) -> Result<Option<Vec<u8>>, Error> {
     }
 }
 
-pub(crate) fn silent(ctx: &QueryCtx) -> Result<Option<String>, Error> {
+pub(crate) fn carriers(ctx: &QueryCtx) -> Result<Carriers, Error> {
     let named = named(ctx)?;
+    let mut speaking = Vec::new();
     for relay in &named {
         if runs(ctx, &relay.key)? {
-            return Ok(None);
+            let given = halo_role::given_there(ctx, &relay.key, &ctx.env().program)?;
+            speaking.push((&relay.key, given));
         }
     }
+    if speaking.is_empty() {
+        return Ok(Carriers {
+            silent: Some(silent(ctx, &named)?),
+            ..Carriers::default()
+        });
+    }
+    let connects = (
+        "connect to other networks",
+        "letters go only while one of them connects here",
+    );
+    let puts = (
+        "put files on this network",
+        "no update, picture or repository of another arrives",
+    );
+    Ok(Carriers {
+        silent: None,
+        stay_here: unlet(&speaking, Capability::Abroad, connects),
+        bring_no_files: unlet(&speaking, Capability::Upload, puts),
+    })
+}
+
+/// Why none of `speaking` does what `power` opens, and what comes of that. None where one may, and where halo
+/// is from before it tells what each was given.
+fn unlet(
+    speaking: &[(&Vec<u8>, Option<Given>)],
+    power: Capability,
+    (does, comes): (&str, &str),
+) -> Option<String> {
+    let lacks = |given: &Given| !given.powers.contains(&power);
+    let none_may = (speaking.iter()).all(|(_, given)| given.as_ref().is_some_and(lacks));
+    let nodes: Vec<String> = speaking.iter().map(|(node, _)| hex(node)).collect();
+    none_may.then(|| {
+        format!(
+            "crosspond may not {does} from node {}, so {comes}: that computer's owner lets it, in \
+             Computers or with halo's PlaceWithin",
+            nodes.join(" or ")
+        )
+    })
+}
+
+fn silent(ctx: &QueryCtx, named: &[Relay]) -> Result<String, Error> {
     let by = match holder(ctx)? {
         Holder::Vote => "the validators' vote".to_owned(),
         Holder::Account(account) => format!("account {account} or the validators' vote"),
@@ -111,9 +169,9 @@ pub(crate) fn silent(ctx: &QueryCtx) -> Result<Option<String>, Error> {
              with crosspond's Halos"
         ),
     };
-    Ok(Some(format!(
+    Ok(format!(
         "no halo speaks for this network, so nothing leaves it over its links: {owed}"
-    )))
+    ))
 }
 
 fn hex(key: &[u8]) -> String {

@@ -238,7 +238,8 @@ name their link goes by, its release and its note.
 
 A followed network sends its releases one by one. While they are still coming (release `Coming`) a line
 over the list says how many are here, and release asks the validators by itself once the sender said that it is done, so
-most people never press anything here. Where that ask was refused, the line says why.
+most people never press anything here. Where that ask was refused, the line says why, and where some are on their way
+while crosspond says that not everything gets through (`refused` of its `Link`), it says that.
 
 release is told nothing of a vote. It hears from whoever keeps the programs and the votes what became of what
 it brought. The

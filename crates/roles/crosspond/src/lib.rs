@@ -71,7 +71,7 @@ pub enum Op {
 pub enum Query {
     /// One link, closed ones too.
     #[ask(Reply::Link(Option<Link>))]
-    #[tool_query(description = "How one link stands. peer is the other network's number for it, null until that side has linked back, before which nothing is sent. refused is why the last letters did not get through, null once they do; a link just opened may name a reason until its next letter, so read it again before you call it broken. Beside them: closed, the other network's id, name and epoch length, the validators and epoch trusted, the height proven, and the numbers the next packet takes each way. null for a number no link has.", example = crate::examples::link)]
+    #[tool_query(description = "How one link stands. peer is the other network's number for it, null until that side has linked back, before which nothing is sent. refused is why the last letters did not get through, or whose word this network's computers lack to carry them or the files it waits for, null once they do; a link just opened may name a reason until its next letter, so read it again before you call it broken. Beside them: closed, the other network's id, name and epoch length, the validators and epoch trusted, the height proven, and the numbers the next packet takes each way. null for a number no link has.", example = crate::examples::link)]
     Link { link: LinkId } = 0,
     /// What became of a packet sent from here.
     #[ask(Reply::Status(Option<Status>))]

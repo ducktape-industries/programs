@@ -1,4 +1,5 @@
 use ::program::{BlobId, HashKind};
+use halo_role::Capability;
 
 use super::*;
 use crate::state::{HEARD, HEARING, Heard, SAID, SPOKEN, TAKEN, WRITTEN_AT};
@@ -739,4 +740,35 @@ fn an_asked_role_the_link_keeps_no_spoken_row_of_reads_unspoken_until_asked_agai
         (ELSEWHERE.to_owned(), waiting),
     ];
     assert_eq!(hears_of(&chain), both);
+}
+
+#[test]
+fn a_link_that_waits_for_a_file_names_the_computers_whose_owners_let_none_in() {
+    let chain = linked();
+    let why = || link_of(&chain, LINK).unwrap().refused;
+    let told = |why: Option<&str>| {
+        let op = Op::Stuck {
+            link: LINK,
+            way: Way::Reading,
+            why: why.map(str::to_owned),
+        };
+        submit(&chain, FETCHER, &op).unwrap();
+    };
+    for node in [FETCHER, OTHER_HALO] {
+        rig::keeps_from(&chain, node, &[Capability::Upload]);
+    }
+    assert_eq!(why(), None, "it waits for no file");
+    requested(&chain, unheld(), 5);
+    let unlet = why().unwrap();
+    let (fetcher, other) = ("0f".repeat(32), "0e".repeat(32));
+    for names in [&*fetcher, &*other, "put files", "Computers"] {
+        assert!(unlet.contains(names), "{names}: {unlet}");
+    }
+    told(Some("the placement grants no upload"));
+    assert_eq!(why(), Some(unlet), "the computer's own word adds nothing");
+    rig::keeps_from(&chain, OTHER_HALO, &[]);
+    let of_the_letter = why().unwrap();
+    assert!(of_the_letter.contains("not taken whole"), "{of_the_letter}");
+    told(None);
+    assert_eq!(why(), None, "one of them may");
 }

@@ -382,6 +382,6 @@ fn a_network_that_is_not_reached_says_why_on_its_page() {
     let (cx, _) = opened(world(vec![stuck]));
     reads(
         &cx,
-        &["Nothing gets through right now: no computer of it answers"],
+        &["Not everything gets through right now: no computer of it answers"],
     );
 }

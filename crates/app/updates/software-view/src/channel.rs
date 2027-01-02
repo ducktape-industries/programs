@@ -2,7 +2,7 @@
 //! live code, which of them this network holds the bytes of, and who may have it fetch the rest (README).
 use std::collections::{BTreeMap, BTreeSet};
 
-use futures::future::join_all;
+use futures::future::{join_all, try_join_all};
 use program::requires;
 use release_contract::{Arrival, Follow, LinkId, Origin, Params, State, Wanted, What};
 use releaser::Releaser;
@@ -177,13 +177,30 @@ pub async fn read(host: Host, account: Option<u64>) -> Result<Option<Sent>, Erro
     }))
 }
 
-/// What each followed channel brings next, none where release is too old to gather it.
-pub async fn coming(
-    host: Host,
-    releaser: Releaser,
-) -> Result<Vec<release_contract::Coming>, Error> {
+/// What a followed channel brings next.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Coming {
+    pub brings: release_contract::Coming,
+    /// Why what is on its way may not get here, as whoever keeps the links says it.
+    pub held_up: Option<String>,
+}
+
+/// None where release is too old to gather it.
+pub async fn coming(host: Host, releaser: Releaser) -> Result<Vec<Coming>, Error> {
     let coming = releaser.all_where_known(&host, |page| release_contract::ask::Coming { page });
-    Ok(coming.await?.unwrap_or_default())
+    let coming = coming.await?.unwrap_or_default().into_iter();
+    try_join_all(coming.map(|brings| with_its_link(&host, brings))).await
+}
+
+async fn with_its_link(host: &Host, brings: release_contract::Coming) -> Result<Coming, Error> {
+    if brings.on_the_way.is_empty() {
+        let held_up = None;
+        return Ok(Coming { brings, held_up });
+    }
+    let asked = crosspond_role::ask::Link { link: brings.link };
+    let link = host.query(asked).await?;
+    let held_up = link.and_then(|link| link.refused);
+    Ok(Coming { brings, held_up })
 }
 
 impl Sent {

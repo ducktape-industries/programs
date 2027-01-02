@@ -5,14 +5,15 @@ use std::collections::{BTreeMap, BTreeSet};
 use ::program::{Error, ProgramId, QueryCtx, invalid, not_found, wrong_state};
 
 use crate::connect::answers;
+use crate::hosts::{Carriers, carriers};
 use crate::rules::carriage::open_to;
 use crate::rules::open_links;
 use crate::state::{
-    ALLOWS, AWAITED, CALLED_HERE, CARDS, CARRIAGES, CLAIMS, CONNECTING, EVERY_LINK, GENESIS, HALOS,
-    HEARD, HEARING, HOLDER, HOME, KNOCKS, LINKED, LINKS, LOWS, LinkRow, OFFERED, OFFERS, OUTBOX,
-    PEER_READS, PEOPLE, PERIODS, POSITION, REACHING, RECEIPTS, RECORDING, RECORDS, REFUSED, RELAYS,
-    REQUESTS, SINCE, SPOKEN, STATUSES, STUCK, THEIRS, TO, UNCLAIMED, UNRECORDED, UNSPOKEN, UNTOLD,
-    UNWRITTEN,
+    ALLOWS, ASKED, AWAITED, CALLED_HERE, CARDS, CARRIAGES, CLAIMS, CONNECTING, EVERY_LINK, GENESIS,
+    HALOS, HEARD, HEARING, HOLDER, HOME, KNOCKS, LINKED, LINKS, LOWS, LinkRow, OFFERED, OFFERS,
+    OUTBOX, PEER_READS, PEOPLE, PERIODS, POSITION, REACHING, RECEIPTS, RECORDING, RECORDS, REFUSED,
+    RELAYS, REQUESTS, SINCE, SPOKEN, STATUSES, STUCK, THEIRS, TO, UNCLAIMED, UNRECORDED, UNSPOKEN,
+    UNTOLD, UNWRITTEN,
 };
 use crate::{
     AccountNumber, Allows, Anchor, Answer, Asked, Cards, Carriage, Connecting, Connection,
@@ -344,7 +345,7 @@ pub(crate) fn link_kept(ctx: &QueryCtx, link: LinkId) -> Result<Option<Link>, Er
     let Some(mut row) = link_row(ctx, link)? else {
         return Ok(None);
     };
-    row.refused = refused(ctx, link, None)?;
+    row.refused = refused(ctx, link, &Carriers::default())?;
     Ok(Some(row))
 }
 
@@ -352,24 +353,34 @@ pub(crate) fn link_told(ctx: &QueryCtx, link: LinkId) -> Result<Option<Link>, Er
     let Some(mut row) = link_row(ctx, link)? else {
         return Ok(None);
     };
-    let silent = match row.closed {
-        true => None,
-        false => crate::hosts::silent(ctx)?,
+    let carriers = match row.closed {
+        true => Carriers::default(),
+        false => carriers(ctx)?,
     };
-    row.refused = refused(ctx, link, silent)?;
+    row.refused = refused(ctx, link, &carriers)?;
     Ok(Some(row))
 }
 
-fn refused(ctx: &QueryCtx, link: LinkId, silent: Option<String>) -> Result<Option<String>, Error> {
-    let not_written = match silent {
-        Some(silent) => Some(silent),
-        None => unwritten(ctx, link)?,
+/// What `carriers` says comes before what a computer told of its letters, since that one only names the power
+/// it lacked.
+fn refused(ctx: &QueryCtx, link: LinkId, carriers: &Carriers) -> Result<Option<String>, Error> {
+    let not_written = match &carriers.silent {
+        Some(silent) => Some(silent.clone()),
+        None => unwritten(ctx, link)?.map(|why| carriers.stay_here.clone().unwrap_or(why)),
     };
-    let not_read = STUCK
-        .get(ctx, &(link, Way::Reading as u8))?
-        .map(|why| format!("a letter of it was not taken whole: {why}"));
+    let not_read = match &carriers.bring_no_files {
+        Some(why) if waits_for_a_file(ctx, link)? => Some(why.clone()),
+        _ => STUCK
+            .get(ctx, &(link, Way::Reading as u8))?
+            .map(|why| format!("a letter of it was not taken whole: {why}")),
+    };
     let refused: Vec<String> = not_written.into_iter().chain(not_read).collect();
     Ok((!refused.is_empty()).then(|| refused.join("; ")))
+}
+
+fn waits_for_a_file(ctx: &QueryCtx, link: LinkId) -> Result<bool, Error> {
+    let first = ASKED.scan(ctx, ASKED.prefix_of(&link).limit(1))?;
+    Ok(!first.is_empty())
 }
 
 pub(crate) fn links(
@@ -382,7 +393,7 @@ pub(crate) fn links(
     let next = (batch.next.as_ref())
         .and_then(|_| batch.rows.last())
         .map(|(link, _)| *link);
-    let silent = crate::hosts::silent(ctx)?;
+    let (now, once_closed) = (carriers(ctx)?, Carriers::default());
     let every_link = open_to_every_link(ctx)?;
     let mut links = Vec::new();
     for (link, row) in batch.rows {
@@ -392,11 +403,11 @@ pub(crate) fn links(
         if row.closed {
             roles.clear();
         }
-        let silent = silent.clone().filter(|_| !row.closed);
+        let carriers = if row.closed { &once_closed } else { &now };
         links.push(Listed {
             link,
             network: row.network,
-            refused: refused(ctx, link, silent)?,
+            refused: refused(ctx, link, carriers)?,
             name: row.name,
             closed: row.closed,
             roles: roles.into_iter().collect(),
@@ -831,7 +842,7 @@ pub(crate) fn connection(ctx: &QueryCtx, network: NetworkId) -> Result<Option<Co
         _ => None,
     };
     let stuck = match (link, half) {
-        (Some(link), _) => refused(ctx, link, crate::hosts::silent(ctx)?)?,
+        (Some(link), _) => refused(ctx, link, &carriers(ctx)?)?,
         (None, Some(half)) => unasked(ctx, half)?,
         (None, None) => None,
     };

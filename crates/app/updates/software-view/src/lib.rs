@@ -94,7 +94,7 @@ pub struct Software {
     #[serde(skip)]
     core: Reread<Core>,
     #[serde(skip)]
-    coming: Reread<Vec<release_contract::Coming>>,
+    coming: Reread<Vec<channel::Coming>>,
     selected: Option<Place>,
     filter: Filter,
     opened: bool,

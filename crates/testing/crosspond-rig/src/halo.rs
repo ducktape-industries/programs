@@ -1,20 +1,22 @@
 //! halo for the tests of a link, as crosspond asks it: the lanes crosspond opens, the coordinators a
-//! test names, the nodes it placed crosspond on and those of them that sit idle, which halo passes
-//! over within a page. Every node it is asked about is one an account claimed.
+//! test names, the nodes it placed crosspond on, with every power but those a test keeps from one, and
+//! those of them that sit idle, which halo passes over within a page. Every node it is asked about is one
+//! an account claimed.
 use std::collections::BTreeSet;
 
 use abi::BlobId;
 use abi::open::Open;
 use abi::role::HALO as PROGRAM;
 use halo_role::{
-    Class, Computer, Coordinators, Lane, Later, Lent, MAX_PAGE, Op, Placement, Query, Reply, Share,
-    Terms, Which, Working,
+    Capability, Class, Computer, Coordinators, Lane, Later, Lent, MAX_PAGE, Op, Permitted,
+    Placement, Query, Reply, Share, Terms, Which, Working, given,
 };
 use program::{Error, ExecCtx, MockChain, MockHost, Program, QueryCtx, code};
-use store::Item;
+use store::{Item, Map};
 
 const PLACED: Item<BTreeSet<Vec<u8>>> = Item::new("placed");
 const IDLE: Item<BTreeSet<Vec<u8>>> = Item::new("idle");
+const KEPT_FROM: Map<Vec<u8>, Vec<Capability>> = Map::new("kept-from/");
 const NAMED: Item<Coordinators> = Item::new("coordinators");
 const LANES: Item<Vec<Lane>> = Item::new("lanes");
 
@@ -48,6 +50,21 @@ fn computer(key: Vec<u8>) -> Open<Computer> {
         beside: None,
         runs: None,
         lent: Open::of(&lent),
+    })
+}
+
+fn permitted(placed: bool, kept_from: &[Capability]) -> Open<Permitted> {
+    let mut powers = vec![
+        Capability::Lane,
+        Capability::Submit,
+        Capability::Abroad,
+        Capability::Upload,
+    ];
+    powers.retain(|power| !kept_from.contains(power));
+    Open::of(&Permitted {
+        placed,
+        given: Later(Some(Open::of(&given::powers(&powers)))),
+        ..Permitted::default()
     })
 }
 
@@ -97,6 +114,12 @@ impl Program for Halo {
                 computers: keys.into_iter().map(computer).collect(),
                 next: None,
             }),
+            Query::Permits { programs, node } => {
+                let node = node.unwrap_or_default();
+                let kept_from = KEPT_FROM.get(ctx, &node)?.unwrap_or_default();
+                let permitted = permitted(placed.contains(&node), &kept_from);
+                Ok(Reply::Permits(vec![Some(permitted); programs.len()]))
+            }
             Query::Coordinators => Ok(Reply::Coordinators(NAMED.get(ctx)?.unwrap_or_default())),
             Query::Slots {
                 program,
@@ -136,6 +159,12 @@ pub fn place(chain: &MockChain, node: &[u8]) {
 
 pub fn unplace(chain: &MockChain, node: &[u8]) {
     keep(chain, &PLACED, |placed| placed.remove(node));
+}
+
+/// Crosspond runs on `node`, whose owner gave it all but `powers`.
+pub fn keeps_from(chain: &MockChain, node: &[u8], powers: &[Capability]) {
+    let ctx = chain.host(PROGRAM).exec(MockHost::env(PROGRAM));
+    KEPT_FROM.put(&ctx, &node.to_vec(), &powers.to_vec());
 }
 
 pub fn idle(chain: &MockChain, node: &[u8]) {

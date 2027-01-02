@@ -77,7 +77,7 @@ Read in this order, and stop at the first that explains it:
 | `latest` says | what it means | what to do |
 |---|---|---|
 | `announced` | a version of the nodes' core or the web app, with `auto` off | a `go` fetches it, and then the validators' people are asked |
-| `requesting`, `held` | its code is on its way or being judged | wait; it moves by itself |
+| `requesting`, `held` | its code is on its way or being judged | it moves by itself, unless crosspond's `link` says in `refused` why nothing gets through: that names whose word is missing (crosspond, `## When nothing arrives`) |
 | `scheduled`, `landed` | it goes in, or runs | nothing, or look at what else is wrong (programs, `## See what runs, and what changed`) |
 | `ready_to_set` | it waits for the validators' people, or for newer rules or another app's new version | see `coming`. What its `asked` holds waits for whoever valset `votes` names, so remind them. The rest is asked for by itself once what it waits for is here |
 | `review` | it was held back, and `why` says for what | a version of the nodes' core: nothing, it may be older than the one that runs. Else tell the person what `why` means for them. Needing newer rules, or an app that has not come yet, goes away by itself. For the rest a `go` puts it in as it is. Where only a vote may, as with `auto` off, the `go` is refused and hands you that vote, ready to be asked for |

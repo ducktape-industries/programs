@@ -442,6 +442,8 @@ struct Releases {
     may_update: bool,
     arrivals: Vec<release::Arrival>,
     coming: Vec<release::Coming>,
+    /// Why not all gets through from the network it follows.
+    held_up: Option<&'static str>,
     origins: Option<Vec<(abi::BlobId, release::Origin)>>,
     checksums: Option<Vec<(u8, release::Checksum)>>,
     ring: u64,
@@ -1012,6 +1014,16 @@ fn release_answer(releases: &Releases, query: release::Query) -> Result<release:
 }
 
 fn release_answers(cx: &TestAppContext, chain: Held) {
+    let held = chain.clone();
+    cx.host()
+        .handle::<Asked<crosspond_role::Contract>>(move |query| {
+            let crosspond_role::Query::Link { link: SEALPOND } = query else {
+                panic!("unexpected query: {query:?}");
+            };
+            let mut link = confirmed([SEALPOND as u8; 32], "sealpond", SEALPOND);
+            link.refused = held.borrow_mut().release().held_up.map(str::to_owned);
+            Ok(crosspond_role::Reply::Link(Some(link)))
+        });
     cx.host().handle::<Asked<Crosspond>>(|query| {
         let crosspond_trait::Query::Link { link: SEALPOND, .. } = query else {
             panic!("unexpected query: {query:?}");

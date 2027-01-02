@@ -19,6 +19,7 @@ impl Default for Releases {
             may_update: false,
             arrivals: Vec::new(),
             coming: Vec::new(),
+            held_up: None,
             origins: None,
             checksums: Some(Vec::new()),
             ring: READER,
@@ -635,7 +636,7 @@ fn an_update_not_here_yet_goes_on_by_itself_only_where_its_network_is_automatic(
 }
 
 #[test]
-fn what_a_followed_network_still_sends_is_told_and_why_nobody_could_be_asked() {
+fn what_a_followed_network_still_sends_is_told_with_what_holds_it_up() {
     let coming = |on_the_way: &[u64], waiting: &[u64]| release::Coming {
         link: SEALPOND,
         channel: release::STABLE.into(),
@@ -649,19 +650,32 @@ fn what_a_followed_network_still_sends_is_told_and_why_nobody_could_be_asked() {
         refused: Some("valset is behind".into()),
         ..coming(&[], &[1, 2])
     };
-    for (coming, says) in [
-        (coming(&[3], &[1, 2]), "1 update from sealpond on the way."),
+    let unlet = Some("crosspond may not put files on this network");
+    for (coming, held_up, says) in [
+        (
+            coming(&[3], &[1, 2]),
+            None,
+            "1 update from sealpond on the way.",
+        ),
+        (
+            coming(&[3], &[1, 2]),
+            unlet,
+            "1 update from sealpond on the way, but not everything gets through right now: crosspond may not put files on this network",
+        ),
         (
             coming(&[], &[1, 2]),
+            unlet,
             "sealpond is still sending. 2 updates came so far.",
         ),
         (
             refused,
+            None,
             "Nobody could be asked to approve what sealpond sent: valset is behind",
         ),
     ] {
         let cx = network(on_release(Releases {
             coming: vec![coming],
+            held_up,
             ..two_came()
         }));
         reads(&cx, &[says]);
