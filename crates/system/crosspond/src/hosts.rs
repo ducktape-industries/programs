@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use ::program::{Error, QueryCtx};
 use abi::role::halo::Capability;
 use halo_role::Given;
+use identity_role::{Reference, ask};
 
 use crate::queries::{holder, page};
 use crate::state::{HALOS, NAMED};
@@ -107,38 +108,52 @@ pub(crate) fn carriers(ctx: &QueryCtx) -> Result<Carriers, Error> {
             ..Carriers::default()
         });
     }
-    let connects = (
-        "connect to other networks",
-        "letters go only while one of them connects here",
-    );
-    let puts = (
-        "put files on this network",
-        "no update, picture or repository of another arrives",
-    );
+    let connects = "connect to no computer outside, so no letter leaves here";
+    let puts = "put no files here, and updates, pictures and repositories from elsewhere come as \
+                files";
     Ok(Carriers {
         silent: None,
-        stay_here: unlet(&speaking, Capability::Abroad, connects),
-        bring_no_files: unlet(&speaking, Capability::Upload, puts),
+        stay_here: unlet(ctx, &speaking, Capability::Abroad, connects)?,
+        bring_no_files: unlet(ctx, &speaking, Capability::Upload, puts)?,
     })
 }
 
-/// Why none of `speaking` does what `power` opens, and what comes of that. None where one may, and where halo
-/// is from before it tells what each was given.
+/// That none of `speaking` may do what `power` opens, as whoever can change it reads it. None where one may,
+/// and where halo is from before it tells what each was given.
 fn unlet(
+    ctx: &QueryCtx,
     speaking: &[(&Vec<u8>, Option<Given>)],
     power: Capability,
-    (does, comes): (&str, &str),
-) -> Option<String> {
+    may: &str,
+) -> Result<Option<String>, Error> {
     let lacks = |given: &Given| !given.powers.contains(&power);
     let none_may = (speaking.iter()).all(|(_, given)| given.as_ref().is_some_and(lacks));
-    let nodes: Vec<String> = speaking.iter().map(|(node, _)| hex(node)).collect();
-    none_may.then(|| {
-        format!(
-            "crosspond may not {does} from node {}, so {comes}: that computer's owner lets it, in \
-             Computers or with halo's PlaceWithin",
-            nodes.join(" or ")
-        )
-    })
+    if !none_may {
+        return Ok(None);
+    }
+    let nodes: Vec<Vec<u8>> = speaking.iter().map(|(node, _)| node.to_vec()).collect();
+    let computers = called(ctx, &nodes)?;
+    let whose = match computers.len() {
+        1 => "That computer's owner",
+        _ => "The owner of one of them",
+    };
+    Ok(Some(format!(
+        "Crosspond on {} may {may}. {whose} can allow it in Computers, and what waits then goes on \
+         by itself",
+        computers.join(" and on ")
+    )))
+}
+
+/// These computers as a person knows them: each by its account's name, one that acts no more among them, or
+/// by its key where it has no account.
+fn called(ctx: &QueryCtx, nodes: &[Vec<u8>]) -> Result<Vec<String>, Error> {
+    let are = nodes.iter().cloned().map(Reference::Key).collect();
+    let known = ctx.ask_role(ask::Who { are })?;
+    let named = nodes.iter().zip(known).map(|(node, known)| {
+        let known = known.and_then(|known| known.read());
+        known.map_or_else(|| format!("computer {}", hex(node)), |known| known.called())
+    });
+    Ok(named.collect())
 }
 
 fn silent(ctx: &QueryCtx, named: &[Relay]) -> Result<String, Error> {

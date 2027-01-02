@@ -759,9 +759,29 @@ fn a_link_that_waits_for_a_file_names_the_computers_whose_owners_let_none_in() {
     }
     assert_eq!(why(), None, "it waits for no file");
     requested(&chain, unheld(), 5);
+    let halo = abi::kernel::identity::Ask::RegisterProgram {
+        program: role::HALO.into(),
+    };
+    chain
+        .kernel(::identity::PROGRAM, abi::kernel::Ask::Identity(halo))
+        .unwrap();
+    // An account that acts no more still says whose computer is meant.
+    for active in [true, false] {
+        let op = ::identity::Op::NodeAccount {
+            key: OTHER_HALO.to_vec(),
+            active,
+        };
+        let halo = Origin::Program(role::HALO.into());
+        chain.submit(halo, ::identity::PROGRAM, &op).unwrap();
+    }
     let unlet = why().unwrap();
-    let (fetcher, other) = ("0f".repeat(32), "0e".repeat(32));
-    for names in [&*fetcher, &*other, "put files", "Computers"] {
+    let nameless = format!("computer {}", "0f".repeat(32));
+    for names in [
+        "on machine-0e0e0e0e",
+        &*nameless,
+        "put no files here",
+        "in Computers",
+    ] {
         assert!(unlet.contains(names), "{names}: {unlet}");
     }
     told(Some("the placement grants no upload"));

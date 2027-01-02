@@ -210,7 +210,7 @@ fn letters_no_computer_may_take_abroad_say_whose_word_they_lack() {
         stuck(&chain, node, Way::Writing, Some("no relay was reached"));
     }
     let unlet = why(&chain).unwrap();
-    assert!(unlet.contains("connect to other networks"), "{unlet}");
+    assert!(unlet.contains("connect to no computer outside"), "{unlet}");
     assert!(unlet.contains(&"0e".repeat(32)), "{unlet}");
     assert!(!unlet.contains("no relay was reached"), "{unlet}");
     rig::keeps_from(&chain, &[SECOND; 32], &[]);
