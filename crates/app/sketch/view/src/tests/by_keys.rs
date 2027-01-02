@@ -1,5 +1,5 @@
 //! A board drawn on, connected, read and left with the keys alone, and what is said as it goes.
-use super::kept::{Held, framed, go, handled, on_board, refuse, seat, sent};
+use super::kept::{Held, framed, go, handled, on_board, receipt, refuse, seat, sent};
 use super::*;
 use sketch_contract::{End, Side, Target};
 use view::Role;
@@ -79,6 +79,7 @@ fn enter_places_the_shape_in_hand_beside_what_stands_there() {
         says(&cx, "Rectangle. Enter places it");
         key(&mut cx, "paper", "enter");
         says(&cx, "Rectangle");
+        key(&mut cx, "label", "escape");
     }
     assert_eq!(named(&cx, "paper"), "Drawing. 2 objects");
     cx.update(&editor, |v, _, _| {
@@ -206,8 +207,17 @@ fn a_press_by_key_leaves_the_keys_on_its_button_or_takes_them_to_what_opened() {
     press(&mut cx, "control-zoom-in");
     assert_eq!(focused(&cx), "control-zoom-in");
     press(&mut cx, "control-ellipsis");
+    cx.simulate_bounds("control-ellipsis-anchor", (196., 718.), (28., 28.));
+    cx.run_until_parked();
+    assert_eq!(focused(&cx), "sketch-menu");
+    key(&mut cx, "sketch-menu", "enter");
     assert_eq!(focused(&cx), "dismiss");
     press(&mut cx, "dismiss");
+    assert_eq!(focused(&cx), "paper");
+    key(&mut cx, "paper", "ctrl-a");
+    press(&mut cx, "style-size");
+    assert_eq!(focused(&cx), "choices");
+    key(&mut cx, "choices", "escape");
     assert_eq!(focused(&cx), "paper");
     cx.simulate_clicks("control-zoom-in", 1);
     cx.run_until_parked();
@@ -282,6 +292,62 @@ fn a_board_that_is_not_made_leaves_the_keys_where_the_person_went_on() {
 }
 
 #[test]
+fn the_first_key_on_a_new_board_is_heard_whatever_pressed_new_board() {
+    for is_by_key in [false, true] {
+        let mut cx = on_my_boards();
+        match is_by_key {
+            true => press(&mut cx, "create"),
+            false => cx.simulate_press("create"),
+        }
+        cx.run_until_parked();
+        let made = || Ok(view::testing::applied(abi::encode(&receipt(0))));
+        cx.host().handle::<Submit<sketch::Sketch>>(move |_| made());
+        cx.host().answer_held::<Submit<sketch::Sketch>>();
+        cx.run_until_parked();
+        key(&mut cx, "paper", "r");
+        says(&cx, "Rectangle. Enter places it");
+    }
+}
+
+#[test]
+fn space_gives_the_hand_until_it_comes_up_though_the_paper_keeps_its_clicks() {
+    let mut cx = handled(&two_steps());
+    let editor = cx.open::<Sketches>();
+    go(&mut cx, "7");
+    seat(&mut cx, 1);
+    framed(&mut cx);
+    cx.simulate_focus("paper");
+    let has_the_hand = |cx: &mut TestAppContext| cx.update(&editor, |v, _, _| v.editor.hand.space);
+    key(&mut cx, "paper", "space");
+    assert!(has_the_hand(&mut cx));
+    let paper = cx.interactivity("paper");
+    let is_heard_before_the_click = paper.capture_key_up.is_some();
+    assert!(paper.consumes_click & is_heard_before_the_click);
+    cx.simulate_key_up("paper", "space");
+    assert!(!has_the_hand(&mut cx));
+}
+
+#[test]
+fn the_paper_is_framed_as_it_gets_the_keys_and_no_more_once_it_hears_one() {
+    let mut cx = on_board(&Held::default());
+    let is_framed = |cx: &TestAppContext| {
+        let shown = cx.interactivity("paper").focus_visible;
+        let shown = shown.expect("how it shows that it has the keys");
+        cx.styles()[shown].box_shadow.is_some()
+    };
+    for _ in 0..2 {
+        cx.simulate_focus("paper");
+        cx.run_until_parked();
+        assert!(is_framed(&cx));
+        key(&mut cx, "paper", "h");
+        key(&mut cx, "paper", "v");
+        assert!(!is_framed(&cx));
+        cx.simulate_focus("control-zoom-in");
+        cx.run_until_parked();
+    }
+}
+
+#[test]
 fn my_boards_are_one_tab_stop_and_enter_takes_the_keys_to_the_board() {
     let mut cx = on_my_boards();
     assert_eq!(cx.interactivity("boards-head").role, Some(Role::Heading));
@@ -291,7 +357,7 @@ fn my_boards_are_one_tab_stop_and_enter_takes_the_keys_to_the_board() {
     assert!(cx.interactivity("board-9").aria.active_descendant);
     key(&mut cx, "boards-list", "enter");
     assert_eq!(focused(&cx), "paper");
-    assert!(cx.has_text("Board 9"), "{:?}", cx.texts());
+    assert_eq!(names_shown(&cx).pop().as_deref(), Some("Board 9"));
 }
 
 #[test]
@@ -323,7 +389,7 @@ fn new_board_stands_beside_the_words_and_a_press_on_a_board_opens_it() {
     cx.simulate_click("board-9");
     cx.run_until_parked();
     assert!(cx.find("boards-list").is_none());
-    assert!(cx.has_text("Board 9"), "{:?}", cx.texts());
+    assert_eq!(names_shown(&cx).pop().as_deref(), Some("Board 9"));
 }
 
 #[test]

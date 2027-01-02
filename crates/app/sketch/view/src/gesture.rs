@@ -2,9 +2,12 @@
 use crate::scene::{Camera, Scene, Selection, between, minus};
 use crate::shortcuts;
 use borsh::{BorshDeserialize, BorshSerialize};
-use sketch_contract::{Action, Area, End, Field, Guard, Kind, Point, Value};
+use sketch_contract::{Action, Area, End, Field, Guard, Kind, Point, Side, Value};
 use std::collections::BTreeMap;
 use view::{CursorStyle, Shortcut};
+
+/// A box, and the side of it whose dot leads on.
+pub type Dot = (u64, Side);
 
 #[derive(Default, Clone, Copy, PartialEq, Eq)]
 pub enum Tool {
@@ -133,6 +136,7 @@ pub enum Drag {
     Resize(u64, Point),
     Rotate(u64, i32),
     Reconnect(u64, Field),
+    Next(Dot),
     Erase(Selection),
     Marquee(Selection),
 }
@@ -156,11 +160,23 @@ pub struct Hand {
     pub join: Option<Gesture>,
     pub hover: Option<u64>,
     pub grip: Option<CursorStyle>,
+    /// The box whose dots are shown, and the dot under the pointer.
+    pub near: Option<u64>,
+    pub dot: Option<Dot>,
+    /// Whether the last press made a box, so that a second one right after it opens nothing else.
+    pub has_made: bool,
 }
 
 impl Hand {
     pub fn gestures(&mut self) -> impl Iterator<Item = &mut Gesture> {
         self.gesture.iter_mut().chain(self.join.iter_mut())
+    }
+    /// Whether nothing on the board follows the hand, as before a press has moved.
+    pub fn is_still(&self) -> bool {
+        self.gesture.as_ref().is_none_or(|g| !g.has_moved())
+    }
+    pub fn leaves(&mut self) {
+        (self.hover, self.near, self.dot) = (None, None, None);
     }
 }
 
@@ -184,9 +200,10 @@ pub fn handle(scene: &Scene, ids: &Selection, p: Point, r: i32) -> Option<Drag> 
     let close = |a: Point| near(a, p);
     let lo = area.origin;
     let hi = area.corner();
+    let off = r.saturating_mul(2);
     let knob = Point {
-        x: crate::scene::middle(area).x,
-        y: lo.y.saturating_sub(r.saturating_mul(3)),
+        x: hi.x.saturating_add(off),
+        y: lo.y.saturating_sub(off),
     };
     if close(knob) {
         return Some(Drag::Rotate(id, object.rotation()));
@@ -212,10 +229,43 @@ impl Gesture {
         match &self.drag {
             Drag::Move(ids) | Drag::Erase(ids) => ids.iter().copied().collect(),
             Drag::Resize(id, _) | Drag::Rotate(id, _) | Drag::Reconnect(id, _) => vec![*id],
-            Drag::Pan(_) | Drag::Ink(_) | Drag::Box(_) | Drag::Join(..) | Drag::Marquee(_) => {
-                vec![]
-            }
+            Drag::Pan(_)
+            | Drag::Ink(_)
+            | Drag::Box(_)
+            | Drag::Join(..)
+            | Drag::Next(_)
+            | Drag::Marquee(_) => vec![],
         }
+    }
+    pub fn has_moved(&self) -> bool {
+        self.start != self.at
+    }
+    /// Whether the hand at `p` has gone no further than one that only presses.
+    pub fn is_a_press(&self, p: Point, r: i32) -> bool {
+        let is_free = matches!(
+            self.drag,
+            Drag::Pan(_) | Drag::Ink(_) | Drag::Erase(_) | Drag::Marquee(_)
+        );
+        let off = minus(p, self.start);
+        let far = off.x.unsigned_abs().max(off.y.unsigned_abs());
+        !is_free & (far <= r.unsigned_abs() / 2)
+    }
+    /// What it changes of how the board is drawn; nothing as long as it is a press.
+    pub fn bending(&self) -> Option<&Drag> {
+        let is_bent = self.has_moved() | matches!(self.drag, Drag::Erase(_));
+        is_bent.then_some(&self.drag)
+    }
+    /// The ends of the line it draws.
+    pub fn joins(&self, scene: &Scene) -> Option<(End, End)> {
+        let Drag::Join(_, first) = &self.drag else {
+            return None;
+        };
+        let held = first.bound().filter(|id| scene.objects.contains_key(id));
+        let first = match held {
+            Some(id) => scene.end_on(id, self.start, self.at),
+            None => first.clone(),
+        };
+        Some((first, scene.end_at(self.at, self.start)))
     }
     pub fn bend(&self) -> Option<Bend> {
         let held = self.held().len();
@@ -231,7 +281,7 @@ impl Gesture {
         }
         self.at = p;
         match &mut self.drag {
-            Drag::Resize(id, _) => self.at = scene.local(*id, p),
+            Drag::Resize(id, _) if p != self.start => self.at = scene.local(*id, p),
             Drag::Ink(points) => points.push(p),
             Drag::Erase(ids) => {
                 if let Some(id) = scene.hit(p, r) {
@@ -242,6 +292,7 @@ impl Gesture {
         }
     }
     pub fn release(self, scene: &Scene, style: &[Value], default_size: [u32; 2]) -> Batch {
+        let joined = self.joins(scene);
         let Self {
             start,
             at,
@@ -252,7 +303,7 @@ impl Gesture {
         let mut values = Vec::new();
         let mut points = Vec::new();
         let kind = match drag {
-            Drag::Pan(_) | Drag::Marquee(_) => return batch,
+            Drag::Pan(_) | Drag::Marquee(_) | Drag::Next(_) => return batch,
             Drag::Move(ids) => {
                 return if start == at {
                     batch
@@ -279,7 +330,7 @@ impl Gesture {
                 return batch;
             }
             Drag::Reconnect(object, field) => {
-                let end = scene.anchor(at);
+                let end = scene.reconnected(object, field, at);
                 let value = if field == Field::Start {
                     Value::Start(end)
                 } else {
@@ -301,8 +352,11 @@ impl Gesture {
                 values.push(Value::Area(rect));
                 kind
             }
-            Drag::Join(kind, first) => {
-                return Batch::joined(kind, first, scene.anchor(at), style);
+            Drag::Join(kind, _) => {
+                let Some((first, last)) = joined else {
+                    return batch;
+                };
+                return Batch::joined(kind, first, last, style);
             }
             Drag::Ink(path) => {
                 let mut area = between(start, start);

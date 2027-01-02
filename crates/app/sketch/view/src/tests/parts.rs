@@ -38,8 +38,7 @@ fn a_history_that_could_not_be_read_says_so_in_its_panel_and_is_read_again_there
     let broken = breaks(&cx, &held, |query| {
         matches!(query, Read::Changes { newest: true, .. })
     });
-    press(&mut cx, "control-ellipsis");
-    press(&mut cx, "history");
+    picks_from_a_menu(&mut cx, OF_THE_BOARD, "history");
     assert!(says(&cx, GONE), "{:?}", cx.texts());
     broken.set(false);
     press(&mut cx, "retry-changes");
@@ -65,8 +64,7 @@ fn a_history_says_how_many_changes_it_holds_only_once_its_oldest_is_read() {
         }
         Ok(answered)
     });
-    press(&mut cx, "control-ellipsis");
-    press(&mut cx, "history");
+    picks_from_a_menu(&mut cx, OF_THE_BOARD, "history");
     let told = |cx: &TestAppContext| cx.interactivity("changes").aria.row_count;
     assert!(says(&cx, "#2 · Ada · Edited 1 object"), "{:?}", cx.texts());
     assert_eq!(told(&cx), None);
@@ -80,8 +78,7 @@ fn a_change_is_said_whole_in_its_row() {
     let held = Held::default();
     held.borrow_mut().packets.push(commit(2, "drawn", 1));
     let mut cx = on_board(&held);
-    press(&mut cx, "control-ellipsis");
-    press(&mut cx, "history");
+    picks_from_a_menu(&mut cx, OF_THE_BOARD, "history");
     let mut within = vec![cx.node("change-1")];
     while let Some(node) = within.pop() {
         let style = node.style().map(|style| &cx.styles()[style]);
@@ -230,6 +227,25 @@ fn what_is_to_be_seen_waits_for_the_papers_size_and_then_leaves_the_camera_alone
 
 const PHONE: [f32; 2] = [390., 700.];
 
+#[test]
+fn what_is_made_out_of_sight_is_brought_into_it_at_the_scale_the_paper_has() {
+    let (_, mut lens) = nothing_on(PHONE);
+    for (x, y) in [(900, 40), (-900, 40), (40, 2_000)] {
+        let made = Area {
+            origin: Point { x, y },
+            width: 200,
+            height: 120,
+        };
+        let scale = lens.camera.scale;
+        lens.brings(made);
+        assert!(lens.shows(made), "{made:?}");
+        let camera = lens.camera;
+        assert_eq!(camera.scale, scale);
+        lens.brings(made);
+        assert_eq!(lens.camera, camera, "what is in sight stays where it is");
+    }
+}
+
 fn boxed(id: u64, x: i32, y: i32) -> Snapshot {
     painted(id, Kind::Rectangle, vec![at(x, y, 200, 120)], vec![])
 }
@@ -343,7 +359,7 @@ fn a_drawing_moved_out_of_sight_on_a_phone_is_found_again_from_more() {
         e.lens.placed(Sheet::of(&paper), &e.paper.scene);
         e.lens.camera.pan = [5000., 5000.];
         assert!(!e.lens.shows(whole), "it was moved away");
-        e.panel = Panel::More;
+        e.panel = Panel::More(ui::Menu::of(ui::Whose::Board));
         cx.notify();
         whole
     });
@@ -364,8 +380,7 @@ fn shapes_already_in_line_are_aligned_by_sending_nothing() {
     cx.simulate_focus("paper");
     cx.simulate_key_down("paper", "ctrl-a");
     cx.run_until_parked();
-    press(&mut cx, "control-ellipsis");
-    press(&mut cx, "left");
+    picks_from_a_menu(&mut cx, OF_WHAT_IS_CHOSEN, "left");
     assert!(sent(&cx).is_empty(), "{:?}", sent(&cx));
 }
 
@@ -373,7 +388,7 @@ fn shapes_already_in_line_are_aligned_by_sending_nothing() {
 fn an_end_let_go_where_it_was_bound_asks_for_nothing() {
     let mut scene = scene::Scene::default();
     scene.apply(drawing());
-    let held = scene.anchor(Point { x: 599, y: 60 });
+    let held = scene.end_at(Point { x: 599, y: 60 }, Point { x: 599, y: 60 });
     assert_eq!(held.bound(), Some(2));
     let arrow = vec![Value::Start(side(1, sketch::Side::Right)), Value::End(held)];
     scene.apply(vec![painted(9, Kind::Arrow, arrow, vec![])]);
@@ -478,10 +493,13 @@ fn a_copy_from_more_is_answered_there_and_can_be_pasted_at_once() {
     let held = Held::default();
     held.borrow_mut().packets.push(commit(2, "drawn", 1));
     let mut cx = on_board(&held);
+    cx.simulate_touch(true);
+    cx.simulate_resize(390., 844.);
+    cx.run_until_parked();
     cx.simulate_focus("paper");
     cx.simulate_key_down("paper", "ctrl-a");
     press(&mut cx, "control-ellipsis");
-    assert_eq!(cx.interactivity("paste").aria.disabled, Some(true));
+    assert!(cx.find("paste").is_none(), "nothing was copied yet");
     press(&mut cx, "copy");
     assert_eq!(cx.answers(), [(1, "Copied")]);
     assert!(cx.interactivity("paste").on_click.is_some());

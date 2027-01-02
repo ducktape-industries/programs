@@ -176,8 +176,27 @@ pub(super) fn draw(cx: &mut TestAppContext) {
     cx.run_until_parked();
 }
 
+/// What was sent, where no edit names an object in two actions: Sketch refuses one that does.
 pub(super) fn sent(cx: &TestAppContext) -> Vec<sketch::Op> {
-    cx.host().requests::<Submit<sketch::Sketch>>()
+    let ops = cx.host().requests::<Submit<sketch::Sketch>>();
+    let edits = ops.iter().filter_map(|op| match op {
+        sketch::Op::Edit { edit, .. } => Some(&edit.actions),
+        _ => None,
+    });
+    for actions in edits {
+        let objects = actions.iter().filter_map(|action| match action {
+            Action::Set { object, .. }
+            | Action::Put { object, .. }
+            | Action::Move { object, .. }
+            | Action::Delete { object, .. } => Some(*object),
+            Action::Add { .. } | Action::Rename { .. } | Action::Title { .. } => None,
+        });
+        let mut named = Selection::new();
+        for object in objects {
+            assert!(named.insert(object), "{object} twice in {actions:?}");
+        }
+    }
+    ops
 }
 
 pub(super) fn request(op: &sketch::Op) -> String {
@@ -238,11 +257,8 @@ fn what_waits_on_a_shape_still_being_saved_goes_out_after_the_board_was_left() {
     let held = Held::default();
     let mut cx = on_board(&held);
     draw(&mut cx);
-    cx.simulate_enter("paper");
-    cx.run_until_parked();
     cx.simulate_input("label", "Request comes in");
-    cx.simulate_click("My boards");
-    cx.run_until_parked();
+    picks_from_a_menu(&mut cx, OF_THE_BOARD, "boards");
     let first = sent(&cx);
     assert_eq!(first.len(), 1, "the words wait for the shape: {first:?}");
     held.borrow_mut()
@@ -262,8 +278,6 @@ fn a_shape_of_one_account_is_never_sent_as_another() {
     let held = Held::default();
     let mut cx = on_board(&held);
     draw(&mut cx);
-    cx.simulate_enter("paper");
-    cx.run_until_parked();
     cx.simulate_input("label", "Mine");
     seat(&mut cx, 2);
     let first = request(&sent(&cx)[0]);
@@ -334,8 +348,7 @@ fn a_name_being_typed_when_the_view_went_away_is_still_in_its_field() {
     for by in [Next::Redeployed, Next::Launched] {
         let held = Held::default();
         let mut old = on_board(&held);
-        old.simulate_click("title");
-        old.run_until_parked();
+        picks_from_a_menu(&mut old, OF_THE_BOARD, "rename");
         old.simulate_input("label", "Delivery");
         old.run_until_parked();
         let (cx, _) = next(old, &held, by);
@@ -369,8 +382,7 @@ fn what_an_older_view_left_outlives_the_pane_it_was_opened_in_once() {
 
     let held = Held::default();
     let (_, once) = put_back(&held, |older| {
-        older.simulate_click("title");
-        older.run_until_parked();
+        picks_from_a_menu(older, OF_THE_BOARD, "rename");
         older.simulate_input("label", "Delivery");
         older.run_until_parked();
     });

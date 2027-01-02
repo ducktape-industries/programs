@@ -55,10 +55,10 @@ fn a_panel_on_a_phone_stands_on_the_tools_and_never_over_them() {
 }
 
 #[test]
-fn a_board_is_renamed_from_the_name_it_shows() {
+fn a_board_is_renamed_from_its_menu_over_the_name_it_shows() {
     for (title, shown) in [("Delivery", "Delivery"), ("", "Sketch 7")] {
         let (mut cx, editor) = opened(&named(title));
-        press(&mut cx, "title");
+        picks_from_a_menu(&mut cx, OF_THE_BOARD, "rename");
         assert_eq!(cx.field_text("label").as_deref(), Some(shown));
         let chosen = cx.update(&editor, |v, _, _| {
             let typing = v.editor.panel.typing().expect("the name is typed");
@@ -78,57 +78,53 @@ fn a_board_is_renamed_from_the_name_it_shows() {
 #[test]
 fn escape_and_a_name_left_as_it_was_change_nothing() {
     let (mut cx, _) = opened(&named(""));
-    press(&mut cx, "title");
+    picks_from_a_menu(&mut cx, OF_THE_BOARD, "rename");
     cx.simulate_input("label", "Launch");
     cx.simulate_key_down("label", "escape");
     cx.run_until_parked();
-    assert!(cx.has_text("Sketch 7"), "{:?}", cx.texts());
-    press(&mut cx, "title");
+    assert!(cx.find("label").is_none());
+    picks_from_a_menu(&mut cx, OF_THE_BOARD, "rename");
+    assert_eq!(cx.field_text("label").as_deref(), Some("Sketch 7"));
     cx.simulate_submit("label");
     cx.run_until_parked();
     assert!(actions(&cx).is_empty(), "{:?}", actions(&cx));
 }
 
 #[test]
-fn what_more_holds_is_pressed_while_the_paper_behind_it_hears_nothing() {
+fn what_the_menu_holds_is_pressed_while_the_paper_behind_it_hears_nothing() {
     let (mut cx, editor) = opened(&Held::default());
-    let mut presses = |name: &str| {
-        press(&mut cx, name);
+    for act in ["history", "lock", "multi"] {
+        picks_from_a_menu(&mut cx, OF_THE_BOARD, act);
         let begun = cx.update(&editor, |v, _, _| v.editor.hand.gesture.is_some());
-        assert!(!begun, "{name} chose a part of the paper");
-        cx.texts()
-    };
-    let says = |texts: Vec<String>, words: &str| assert!(texts.iter().any(|t| t == words));
-    says(presses("control-ellipsis"), "Changes");
-    says(presses("history"), "No changes yet");
-    presses("dismiss");
-    presses("control-ellipsis");
-    presses("lock");
-    presses("multi");
-    says(presses("control-ellipsis"), "Changes");
+        assert!(!begun, "{act} chose a part of the paper");
+        assert!(cx.find("sketch-menu").is_none(), "{act} leaves it open");
+        assert_eq!(cx.has_text("No changes yet"), act == "history");
+        if act == "history" {
+            press(&mut cx, "dismiss");
+        }
+    }
 }
 
 #[test]
-fn a_switch_in_more_keeps_its_name_and_a_check_says_that_it_is_on() {
+fn a_switch_in_the_menu_keeps_its_name_and_a_check_says_that_it_is_on() {
     let (mut cx, editor) = opened(&Held::default());
-    press(&mut cx, "control-ellipsis");
     let mut turned = |id: &str, name: &str, is_on: fn(&Editor) -> bool| {
         let stands = |cx: &mut TestAppContext| {
-            let row = cx.node(id);
+            opens_a_menu(cx, OF_THE_BOARD);
+            let row = cx.node(&format!("sketch-menu/{id}"));
             let drawn = format!("{row:?}");
             assert!(drawn.contains(name), "{drawn}");
             let is_checked = drawn.contains("icons/check.svg");
-            let is_said_on = cx.interactivity(id).aria.toggled == Some(view::Toggled::True);
-            assert_eq!(is_checked, is_said_on, "{name}");
+            let said = cx.interactivity(&format!("sketch-menu/{id}")).aria.toggled;
+            assert_eq!(is_checked, said == Some(view::Toggled::True), "{name}");
             assert_eq!(cx.update(&editor, |v, _, _| is_on(&v.editor)), is_checked);
             is_checked
         };
         let before = stands(&mut cx);
-        press(&mut cx, id);
-        if !cx.has_text("Changes") {
-            press(&mut cx, "control-ellipsis");
-        }
+        press(&mut cx, &format!("sketch-menu/{id}"));
         assert_ne!(stands(&mut cx), before, "{name}");
+        cx.simulate_dismiss("sketch-over");
+        cx.run_until_parked();
     };
     turned("lock", "Release tool after drawing (Q)", |e| !e.hand.locked);
     turned("lock", "Release tool after drawing (Q)", |e| !e.hand.locked);
@@ -140,7 +136,9 @@ fn a_switch_in_more_keeps_its_name_and_a_check_says_that_it_is_on() {
 fn a_style_is_put_on_what_is_chosen_and_a_label_pressed_goes_on_being_typed() {
     let (mut cx, _) = opened(&drawn());
     key(&mut cx, "ctrl-a");
+    press(&mut cx, "style-color");
     press(&mut cx, "color-Red");
+    assert!(cx.find("choices").is_none(), "one is chosen");
     let values = vec![Value::Color(sketch::Color::Red)];
     assert_eq!(actions(&cx), [vec![Action::Put { object: 1, values }]]);
 
@@ -188,7 +186,7 @@ fn my_boards_are_shown_at_once_as_they_are_when_a_board_is_left() {
     cx.host().stand::<sketch::Sketch>().moved();
     cx.run_until_parked();
     cx.host().never::<Asked<sketch::Sketch>>();
-    press(&mut cx, "My boards");
+    picks_from_a_menu(&mut cx, OF_THE_BOARD, "boards");
     assert!(cx.has_text("Board 10"), "{:?}", cx.texts());
     assert!(!cx.has_text("Board 9"), "{:?}", cx.texts());
 }

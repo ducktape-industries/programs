@@ -107,6 +107,7 @@ impl From<Unsent> for Editor {
                 since,
                 was: None,
                 words,
+                high: None,
             });
         }
         e

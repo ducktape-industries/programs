@@ -12,6 +12,7 @@ mod input;
 mod keep;
 mod keys;
 mod lens;
+mod next;
 mod pending;
 mod read;
 mod records;
@@ -64,8 +65,8 @@ impl Route {
 enum Panel {
     #[default]
     None,
-    More,
-    Style,
+    More(ui::Menu),
+    Style(ui::Part),
     History(Box<History>),
     Ask,
     Text(Typing),
@@ -80,6 +81,8 @@ struct Typing {
     /// What the field opened with, or nothing where the words in it are already the person's own.
     was: Option<String>,
     words: TextField,
+    /// How high its words are on the board with the room around them, once they are drawn.
+    high: Option<u32>,
 }
 impl Typing {
     fn is_changed(&self) -> bool {
@@ -102,6 +105,24 @@ impl Panel {
     fn typing(&self) -> Option<&Typing> {
         match self {
             Panel::Text(typing) => Some(typing),
+            _ => None,
+        }
+    }
+    fn menu(&self) -> Option<&ui::Menu> {
+        match self {
+            Panel::More(menu) => Some(menu),
+            _ => None,
+        }
+    }
+    fn menu_mut(&mut self) -> Option<&mut ui::Menu> {
+        match self {
+            Panel::More(menu) => Some(menu),
+            _ => None,
+        }
+    }
+    fn part(&self) -> Option<ui::Part> {
+        match self {
+            Panel::Style(part) => Some(*part),
             _ => None,
         }
     }
@@ -175,6 +196,8 @@ pub struct Sketches {
     answers: design::Answers,
     accounts: Accounts,
     keys_owed: design::KeysOwed<()>,
+    /// Whether the paper was pressed or heard a key since it got the keys.
+    is_worked_on: bool,
     walks: ui::Walks,
     told: ui::Aloud,
     /// What opens a conversation for a question to an agent.
@@ -631,10 +654,16 @@ impl Editor {
         for g in self.hand.gestures() {
             match &mut g.drag {
                 Drag::Move(ids) | Drag::Erase(ids) | Drag::Marquee(ids) => s.selection(ids),
-                Drag::Resize(id, _) | Drag::Reconnect(id, _) => s.id(id),
+                Drag::Resize(id, _) | Drag::Rotate(id, _) | Drag::Reconnect(id, _) => s.id(id),
+                Drag::Next((id, _)) => s.id(id),
                 Drag::Join(_, end) => s.end(end),
-                _ => {}
+                Drag::Pan(_) | Drag::Ink(_) | Drag::Box(_) => {}
             }
+        }
+        let hand = &mut self.hand;
+        let dot = hand.dot.as_mut().map(|(id, _)| id);
+        for id in hand.hover.iter_mut().chain(&mut hand.near).chain(dot) {
+            s.id(id);
         }
         if let Some(Typing {
             label: Label::Object(id),

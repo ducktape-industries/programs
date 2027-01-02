@@ -48,14 +48,13 @@ impl Editor {
         offered.collect()
     }
 
-    fn free_place(&self) -> Point {
-        let scene = &self.paper.scene;
+    fn free_place(&self) -> Area {
         let [width, height] = self.default_size();
         let shown = self
             .lens
             .camera
             .paper(self.lens.sheet.size.map(|side| side / 2.));
-        let mut area = Area {
+        let area = Area {
             origin: Point {
                 x: shown.x.saturating_sub_unsigned(width / 2),
                 y: shown.y.saturating_sub_unsigned(height / 2),
@@ -63,22 +62,8 @@ impl Editor {
             width,
             height,
         };
-        loop {
-            let over = scene.within(area).into_iter();
-            let end = over.filter_map(|id| Some(scene.area(id)?.corner().x)).max();
-            let next = end.map(|end| end.saturating_add(spacing::BLOCK as i32));
-            let Some(next) = next.filter(|next| *next > area.origin.x) else {
-                return area.origin;
-            };
-            area.origin.x = next;
-        }
-    }
-
-    fn shows_the_chosen(&mut self) {
-        let chosen = self.paper.scene.covering(&self.selected);
-        if let Some(area) = chosen.filter(|area| !self.lens.shows(*area)) {
-            self.fit_to(Some(area));
-        }
+        let scene = &self.paper.scene;
+        scene.past(area, true, spacing::BLOCK as i32, |_| true)
     }
 }
 
@@ -102,16 +87,15 @@ impl Sketches {
                 e.notice = Some(Notice::Said(say!(drawing_by_hand_and_eraser).to_owned()));
             }
             Tool::Draw(kind) => {
-                let at = e.free_place();
-                let since = e.number();
+                let place = e.free_place();
                 let placed = Gesture {
                     drag: Drag::Box(kind),
-                    since,
-                    start: at,
-                    at,
+                    since: e.number(),
+                    start: place.origin,
+                    at: place.origin,
                 };
                 self.let_go_of(placed, cx);
-                self.editor.shows_the_chosen();
+                self.editor.lens.brings(place);
             }
             Tool::Select | Tool::Hand => match e.selected.first().copied() {
                 Some(id) => self.label(Label::Object(id), cx),
@@ -209,30 +193,41 @@ impl Sketches {
         self.finish_text(cx);
         let stood = |v: &Self| {
             let place = (v.session.route.clone(), v.editable());
-            (discriminant(&v.editor.panel), place)
+            let panel = &v.editor.panel;
+            ((discriminant(panel), panel.part()), place)
         };
         let (panel, place) = stood(self);
         act(self, cx);
         cx.notify();
-        if !matches!(pressed, ClickEvent::Keyboard(_)) {
-            return self.focus_editor(w);
-        }
         let is_making = matches!(self.creating, Creating::Sent(_));
         let (panel_now, place_now) = stood(self);
-        if is_making | (place_now != place) {
+        let goes_elsewhere = is_making | (place_now != place);
+        if goes_elsewhere {
             self.keys_owed.owe(());
-        } else if panel_now != panel {
+        }
+        let is_by_key = matches!(pressed, ClickEvent::Keyboard(_));
+        if !is_by_key {
+            return self.focus_editor(w);
+        }
+        let has_opened = (panel_now != panel) & !goes_elsewhere;
+        if has_opened {
             self.keys_follow(w);
         }
     }
 
     pub fn keys_follow(&self, w: &mut Window) {
         let is_asked = !self.editor.question.locked() && self.editor.question.choosing.is_none();
+        let class = design::width_class(w.viewport_size().width, w.rem_size());
+        let is_compact = class == design::WidthClass::Compact;
         match self.editor.panel {
             Panel::None | Panel::Text(_) => self.focus_editor(w),
             Panel::Ask if is_asked => self.focus_editor(w),
             Panel::Objects | Panel::Ends => w.focus(OBJECTS),
-            Panel::Ask | Panel::More | Panel::Style | Panel::History(_) => w.focus("dismiss"),
+            Panel::Style(_) if !is_compact => w.focus(ui::CHOICES),
+            Panel::More(_) if !is_compact => {}
+            Panel::Ask | Panel::More(_) | Panel::Style(_) | Panel::History(_) => {
+                w.focus("dismiss");
+            }
         }
     }
 

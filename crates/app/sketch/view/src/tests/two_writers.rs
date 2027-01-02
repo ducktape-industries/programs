@@ -1,7 +1,7 @@
 //! Two people on one board, or one person on two devices, from the key or the press: what each sends
 //! carries only what they changed, and the one refused keeps their words with the reason beside them.
 use super::kept::{
-    Held, Next, framed, go, handled, next, receipt, refuse, request, says, seat, sent,
+    Held, Next, draw, framed, go, handled, next, receipt, refuse, request, says, seat, sent,
 };
 use super::*;
 use sketch::Op;
@@ -141,8 +141,7 @@ fn a_move_a_color_and_a_name_say_only_what_was_changed() {
     assert_eq!(actions(&cx), [vec![Action::Put { object: 1, values }]]);
 
     let (mut cx, _) = opened(&held);
-    cx.simulate_click("title");
-    cx.run_until_parked();
+    picks_from_a_menu(&mut cx, OF_THE_BOARD, "rename");
     cx.simulate_input("label", "Launch");
     press_the_paper(&mut cx);
     let title = "Launch".to_owned();
@@ -164,6 +163,75 @@ fn words_someone_else_wrote_in_first_go_over_what_was_read_and_nobody_is_asked()
         assert!(v.editor.rejected.is_empty());
         assert_eq!(v.editor.paper.scene.objects[&1].text(), "Tuesday Friday");
     });
+}
+
+#[test]
+fn the_room_words_get_goes_with_them_but_never_over_a_place_nobody_here_had_read() {
+    let moved = Area {
+        origin: Point { x: 90, y: 90 },
+        width: 160,
+        height: 64,
+    };
+    for (is_moved, is_worded) in [(false, false), (true, false), (false, true), (true, true)] {
+        let held = drawn();
+        let (mut cx, _) = opened(&held);
+        type_on_the_shape(&mut cx, "Friday");
+        match (is_moved, is_worded) {
+            (false, false) => {}
+            (true, false) => they(&mut cx, &held, Value::Area(moved)),
+            (false, true) => they(&mut cx, &held, Value::Text("Tuesday".into())),
+            (true, true) => {
+                they(&mut cx, &held, Value::Area(moved));
+                they_too(&mut cx, &held, "Tuesday");
+            }
+        }
+        cx.simulate_bounds("typed-words", (300., 250.), (160., 240.));
+        cx.run_until_parked();
+        press_the_paper(&mut cx);
+        let sent = actions(&cx).pop().expect("the words");
+        let [Action::Set { since, values, .. }] = &sent[..] else {
+            panic!("{sent:?}");
+        };
+        let is_roomier = values.iter().any(|value| value.field() == Field::Area);
+        let goes = match (is_moved, is_worded) {
+            (false, _) => (1, true),
+            (true, false) => (2, true),
+            (true, true) => (1, false),
+        };
+        assert_eq!((*since, is_roomier), goes, "{is_moved} {is_worded}");
+    }
+}
+
+#[test]
+fn words_that_grow_a_box_still_being_saved_go_over_the_change_that_made_it() {
+    let held = Held::default();
+    let (mut cx, _) = opened(&held);
+    draw(&mut cx);
+    cx.simulate_input("label", "Order comes in");
+    cx.simulate_bounds("typed-words", (300., 250.), (160., 240.));
+    cx.run_until_parked();
+    cx.simulate_key_down("label", "escape");
+    cx.run_until_parked();
+    let [made] = &sent(&cx)[..] else {
+        panic!("{:?}", sent(&cx));
+    };
+    held.borrow_mut().packets = vec![commit(OURS, &request(made), 1)];
+    cx.host().stand::<sketch::Sketch>().moved();
+    cx.run_until_parked();
+    let went = actions(&cx).pop().expect("the words");
+    let [
+        Action::Set {
+            object,
+            since,
+            values,
+        },
+    ] = &went[..]
+    else {
+        panic!("{went:?}");
+    };
+    let fields = values.iter().map(Value::field);
+    assert_eq!((*object, *since), (1, 1));
+    assert!(fields.eq([Field::Text, Field::Area]));
 }
 
 /// "Friday" of one's own is still being saved, and the other person's "Tuesday" lands under it unseen.
@@ -323,13 +391,12 @@ fn a_field_opened_and_left_puts_nothing_back_over_what_someone_wrote_meanwhile()
 
     let held = drawn();
     let (mut cx, _) = opened(&held);
-    cx.simulate_click("title");
-    cx.run_until_parked();
+    picks_from_a_menu(&mut cx, OF_THE_BOARD, "rename");
     held.borrow_mut().title = Some("Launch".into());
     they(&mut cx, &held, Value::Color(sketch::Color::Red));
     press_the_paper(&mut cx);
     assert!(sent(&cx).is_empty(), "{:?}", sent(&cx));
-    assert!(says(&cx, "Launch"), "{:?}", cx.texts());
+    assert_eq!(names_shown(&cx).pop().as_deref(), Some("Launch"));
 }
 
 #[test]

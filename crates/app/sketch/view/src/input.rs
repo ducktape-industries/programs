@@ -4,7 +4,7 @@ use design::{spacing, width};
 use view::wire::gpui::KeyboardButton;
 use view::{CursorStyle, Div, Stateful};
 
-fn styled(field: Field) -> bool {
+pub fn styled(field: Field) -> bool {
     matches!(
         field,
         Field::Color
@@ -47,10 +47,12 @@ impl Editor {
             Some(Drag::Pan(_)) => return CursorStyle::ClosedHand,
             Some(Drag::Resize(..)) => return CursorStyle::ResizeUpLeftDownRight,
             Some(Drag::Rotate(..)) => return CursorStyle::PointingHand,
+            Some(Drag::Next(_)) => return CursorStyle::Crosshair,
             _ => {}
         }
         match self.hand.tool {
             _ if self.hand.space => CursorStyle::OpenHand,
+            _ if self.hand.dot.is_some() => CursorStyle::PointingHand,
             Tool::Hand => CursorStyle::OpenHand,
             Tool::Draw(_) | Tool::Erase => CursorStyle::Crosshair,
             Tool::Select => self.hand.grip.unwrap_or(CursorStyle::Arrow),
@@ -70,10 +72,14 @@ impl Editor {
                 Drag::Reconnect(..) => CursorStyle::Crosshair,
                 _ => CursorStyle::ResizeUpLeftDownRight,
             });
-        let moved = (hover, grip) != (self.hand.hover, self.hand.grip);
-        self.hand.hover = hover;
+        let hand = &self.hand;
+        let was = (hand.hover, hand.grip, hand.near, hand.dot);
+        self.hand.near = selecting.then(|| self.nearest(p)).flatten();
+        self.hand.dot = self.dot_at(local).filter(|_| grip.is_none());
+        self.hand.hover = hover.filter(|_| self.hand.dot.is_none());
         self.hand.grip = grip;
-        moved
+        let hand = &self.hand;
+        was != (hand.hover, hand.grip, hand.near, hand.dot)
     }
     pub fn cancel(&mut self) {
         if let Some(Gesture {
@@ -85,9 +91,14 @@ impl Editor {
         }
         self.hand.join = None;
         self.hand.space = false;
+        self.hand.leaves();
     }
     fn motion(&mut self, local: [f32; 2]) {
         let r = self.lens.tolerance();
+        let Some(g) = &self.hand.gesture else {
+            return;
+        };
+        let p = self.goes_to(g, self.lens.camera.paper(local));
         let Some(g) = &mut self.hand.gesture else {
             return;
         };
@@ -95,7 +106,7 @@ impl Editor {
             let start = initial.screen(g.start);
             self.lens.camera.pan = std::array::from_fn(|i| initial.pan[i] + local[i] - start[i]);
         } else {
-            g.motion(self.lens.camera.paper(local), &self.paper.scene, r);
+            g.motion(p, &self.paper.scene, r);
         }
     }
 }
@@ -104,13 +115,20 @@ impl Sketches {
         if !self.editable() {
             return;
         }
+        self.is_worked_on = true;
+        let has_made = std::mem::take(&mut self.editor.hand.has_made);
+        if has_made & double {
+            return self.types_again(cx);
+        }
+        let e = &mut self.editor;
+        let p = e.lens.camera.paper(local);
+        let dot = e.dot_at(local);
         self.finish_text(cx);
         let e = &mut self.editor;
         if !matches!(e.panel, Panel::None | Panel::Ask) {
             e.panel = Panel::None;
         }
-        e.hand.hover = None;
-        let p = e.lens.camera.paper(local);
+        e.hand.leaves();
         let r = e.lens.tolerance();
         let add = e.hand.multi || extend;
         let tool = if e.hand.space {
@@ -118,6 +136,9 @@ impl Sketches {
         } else {
             e.hand.tool
         };
+        if tool == Tool::Select {
+            e.hand.near = e.nearest(p);
+        }
         let hit = e.paper.scene.hit(p, r);
         let typing = double && tool == Tool::Select;
         if typing {
@@ -135,12 +156,14 @@ impl Sketches {
                     cx.notify();
                     return;
                 }
-                Drag::Join(kind, e.paper.scene.anchor(p))
+                Drag::Join(kind, e.paper.scene.end_at(p, p))
             }
             Tool::Draw(kind) => Drag::Box(kind),
             Tool::Select => {
                 if let Some(handle) = gesture::handle(&e.paper.scene, &e.selected, p, r) {
                     handle
+                } else if let Some(dot) = dot {
+                    Drag::Next(dot)
                 } else if let Some(id) = hit {
                     e.choose(id, add);
                     Drag::Move(e.selected.clone())
@@ -174,37 +197,44 @@ impl Sketches {
                 e.selected = initial.symmetric_difference(&ids).copied().collect();
                 return;
             }
-            Drag::Join(..) if g.start == g.at => {
+            Drag::Join(..) if !g.has_moved() => {
                 e.hand.join = Some(g);
                 return;
             }
-            Drag::Reconnect(..) if g.start == g.at => return,
+            Drag::Reconnect(..) if !g.has_moved() => return,
+            Drag::Next(dot) => return self.leads(*dot, &g, cx),
             _ => {}
         }
         self.let_go_of(g, cx);
     }
-    fn lifted(&mut self, up: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
-        if up.button == MouseButton::Left {
+    fn lifted(&mut self, up: &MouseUpEvent, w: &mut Window, cx: &mut Context<Self>) {
+        let ends = self.editor.hand.gesture.is_some() & (up.button == MouseButton::Left);
+        if ends {
             self.release(self.editor.lens.local(up.position), cx);
+            self.focus_editor(w);
         }
     }
     pub fn let_go_of(&mut self, g: Gesture, cx: &mut Context<Self>) {
         let e = &mut self.editor;
-        if matches!(g.drag, Drag::Box(Kind::Text)) & (g.start == g.at) {
+        if matches!(g.drag, Drag::Box(Kind::Text)) & !g.has_moved() {
             if !e.hand.locked {
                 e.hand.tool = Tool::Select;
             }
             return self.label(Label::New(g.start), cx);
         }
-        let write = matches!(g.drag, Drag::Box(Kind::Note | Kind::Text));
+        let is_a_box = matches!(g.drag, Drag::Box(_));
         let once = !e.hand.locked && matches!(g.drag, Drag::Box(_) | Drag::Join(..));
         if once {
             e.hand.tool = Tool::Select;
         }
         let batch = g.release(&e.paper.scene, &e.style, e.default_size());
         self.commit(batch, cx);
-        if let Some(id) = self.editor.selected.first().filter(|_| write) {
-            self.label(Label::Object(*id), cx);
+        if is_a_box {
+            return self.types_into_what_was_made(cx);
+        }
+        let e = &mut self.editor;
+        if e.hand.tool != Tool::Select {
+            e.selected.clear();
         }
     }
     pub fn move_by(&mut self, delta: Point, cx: &mut Context<Self>) {
@@ -340,6 +370,12 @@ impl Sketches {
         }
         cx.notify();
     }
+    /// Whether the paper needs no frame for anybody to know that it has the keys: it is worked on, or what
+    /// is chosen or the tool in hand shows it.
+    fn shows_where_keys_go(&self) -> bool {
+        let e = &self.editor;
+        self.is_worked_on | !e.selected.is_empty() | (e.hand.tool != Tool::Select)
+    }
     pub fn interactive(
         &self,
         paper: Stateful<Div>,
@@ -354,6 +390,21 @@ impl Sketches {
             .consumes_click()
             .focusable()
             .tab_index(0)
+            .when(self.shows_where_keys_go(), |paper| {
+                paper.focus_visible(|style| style)
+            })
+            .on_focus_within(cx.listener(|v, has_the_keys: &bool, _, cx| {
+                if !has_the_keys & v.is_worked_on {
+                    v.is_worked_on = false;
+                    cx.notify();
+                }
+            }))
+            .capture_key_down(cx.listener(|v, _: &KeyDownEvent, _, cx| {
+                if !v.is_worked_on {
+                    v.is_worked_on = true;
+                    cx.notify();
+                }
+            }))
             .on_key_down(cx.listener(move |v, event: &KeyDownEvent, w, cx| {
                 let is_space = event.keystroke.key.as_str() == "space";
                 if touch & is_space {
@@ -365,7 +416,7 @@ impl Sketches {
                     v.keys_follow(w);
                 }
             }))
-            .on_key_up(cx.listener(|v, event: &KeyUpEvent, _, cx| {
+            .capture_key_up(cx.listener(|v, event: &KeyUpEvent, _, cx| {
                 if event.keystroke.key.as_str() == "space" {
                     v.editor.hand.space = false;
                     cx.notify();
@@ -423,9 +474,10 @@ impl Sketches {
                 }));
         } else {
             paper = paper.on_hover(cx.listener(|v, is_over: &bool, _, cx| {
-                let hover = &mut v.editor.hand.hover;
-                if !is_over & hover.is_some() {
-                    *hover = None;
+                let hand = &mut v.editor.hand;
+                let is_shown = hand.hover.is_some() | hand.near.is_some();
+                if !is_over & is_shown {
+                    hand.leaves();
                     cx.notify();
                 }
             }));

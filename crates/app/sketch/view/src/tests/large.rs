@@ -4,9 +4,10 @@ use super::kept::says;
 use super::*;
 use agents_trait::Whom;
 use std::collections::BTreeSet;
+use view::wire::{Event, Node};
 use view::{Modifiers, ScrollDelta, ScrollEvent};
 
-const PAPER: (f32, f32) = (1100., 760.);
+pub(super) const PAPER: (f32, f32) = (1100., 760.);
 const GONE: &str = "the node is gone";
 
 pub(super) fn boxes(count: u64) -> Vec<Snapshot> {
@@ -84,16 +85,35 @@ pub(super) fn moves_to(cx: &mut TestAppContext, position: view::Point<Pixels>) {
 }
 
 pub(super) fn presses_at(cx: &mut TestAppContext, position: view::Point<Pixels>) {
+    presses_once_more_at(cx, position, 1);
+}
+
+/// One more press there, the `click_count`th in a row. What is typed hears of it before the paper does,
+/// as the app tells a press outside a node.
+pub(super) fn presses_once_more_at(
+    cx: &mut TestAppContext,
+    position: view::Point<Pixels>,
+    click_count: usize,
+) {
     let event = MouseDownEvent {
         button: MouseButton::Left,
-        click_count: 1,
+        click_count,
         position,
         ..Default::default()
     };
+    let typed = cx.find("text-editor").and_then(Node::interactivity);
+    if let Some(handler) = typed.and_then(|typed| typed.on_mouse_down_out) {
+        let event = (&event).into();
+        cx.simulate_event(Event::MouseDownOut { handler, event });
+    }
     cx.simulate_mouse_down("paper", event);
 }
 
-fn on_the_paper(cx: &mut TestAppContext, of: &Entity<Sketches>, p: Point) -> view::Point<Pixels> {
+pub(super) fn on_the_paper(
+    cx: &mut TestAppContext,
+    of: &Entity<Sketches>,
+    p: Point,
+) -> view::Point<Pixels> {
     let [x, y] = cx.update(of, |v, _, _| v.editor.lens.camera.screen(p));
     view::Point { x: px(x), y: px(y) }
 }
@@ -141,9 +161,12 @@ fn a_large_board_opens_under_the_controls_over_its_top() {
     let (mut cx, view) = beside(boxes(400));
     kept::go(&mut cx, "7");
     let first = at_the_start_of(&mut cx, &view, 1);
-    let menu = 8. + 2. * (f32::from(design::POINTER.hit.to_pixels(cx.rem_size())) + 10.) + 4.;
-    assert!(f32::from(first.y) >= menu, "{first:?} under {menu}");
-    assert!(f32::from(first.y) < menu + 24., "{first:?} close to {menu}");
+    let island = 8. + f32::from(design::POINTER.hit.to_pixels(cx.rem_size())) + 10. + 4.;
+    assert!(f32::from(first.y) >= island, "{first:?} under {island}");
+    assert!(
+        f32::from(first.y) < island + 24.,
+        "{first:?} close to {island}"
+    );
 }
 
 #[test]

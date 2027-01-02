@@ -3,8 +3,8 @@
 mod runs;
 
 use crate::*;
-use design::{ink as sizes, spacing};
-use sketch_contract::{Color, Dash, Object, Shade};
+use design::{fonts, ink as sizes, spacing};
+use sketch_contract::{Color, Dash, Font, Object, Shade};
 use view::wire::{
     CanvasCommand as Draw, CanvasLineCap as Cap, CanvasLineJoin as Join, CanvasSegment as Seg,
     CanvasShape as Shape, CanvasStroke as Stroke,
@@ -15,7 +15,7 @@ type XY = [f32; 2];
 const UNSEEN: f32 = 0.5;
 const THREAD: f32 = 0.0625;
 const STEADY: f32 = 0.125;
-const LINE: f32 = 1.35;
+pub const LINE: f32 = 1.35;
 const LETTER: f32 = 0.5;
 const MARK: f32 = 2.;
 const INKED: f32 = 0.2;
@@ -42,6 +42,12 @@ pub fn stroke_width(obj: &Object) -> f32 {
 }
 pub fn text_size(obj: &Object) -> f32 {
     sizes::TEXT[step(obj, Field::Size)] as f32
+}
+pub fn text_family(obj: &Object) -> &'static str {
+    match obj.value(Field::Font) {
+        Some(Value::Font(Font::Mono)) => fonts::FAMILY_MONO,
+        _ => fonts::FAMILY_UI,
+    }
 }
 fn color(obj: &Object) -> Color {
     match obj.value(Field::Color) {
@@ -164,13 +170,13 @@ fn polygon(corners: &[XY]) -> Shape {
     parts.push(Seg::Close);
     Shape::Path(parts)
 }
-fn ellipse(turn: &Turn, radius: XY, start: f32) -> Shape {
+fn ellipse(turn: &Turn, radius: XY) -> Shape {
     Shape::Path(vec![Seg::Ellipse {
         center: turn.center,
         radius,
         rotation: turn.radians,
-        start,
-        end: start + std::f32::consts::TAU,
+        start: 0.,
+        end: std::f32::consts::TAU,
     }])
 }
 fn corners(kind: Kind, lo: XY, hi: XY, turn: &Turn) -> Vec<XY> {
@@ -185,7 +191,7 @@ fn corners(kind: Kind, lo: XY, hi: XY, turn: &Turn) -> Vec<XY> {
 }
 fn outline(kind: Kind, lo: XY, hi: XY, turn: &Turn) -> Shape {
     match kind {
-        Kind::Ellipse => ellipse(turn, times(sub(hi, lo), 0.5), 0.),
+        Kind::Ellipse => ellipse(turn, times(sub(hi, lo), 0.5)),
         Kind::Diamond => polygon(&corners(kind, lo, hi, turn)),
         _ if turn.radians != 0. => polygon(&corners(kind, lo, hi, turn)),
         _ => Shape::Rectangle {
@@ -207,7 +213,7 @@ fn ink_line(kind: Kind, lo: XY, hi: XY, turn: &Turn, amount: f32, seed: u64) -> 
                 radius,
                 [wobble(&mut seed, amount), wobble(&mut seed, amount)],
             );
-            ellipse(turn, r, wobble(&mut seed, 0.6))
+            ellipse(turn, r)
         }
         _ => sketched(&corners(kind, lo, hi, turn), amount, seed, true),
     }
@@ -306,6 +312,21 @@ fn arrow_head(a: XY, b: XY, width: f32) -> Vec<Seg> {
     vec![Seg::Move(side(1.)), Seg::Line(b), Seg::Line(side(-1.))]
 }
 
+/// An arrow most of the way round `center`: what turns a box is drawn so.
+fn round_about(center: XY) -> Vec<Seg> {
+    let way = |step: u16| {
+        let (sin, cos) = (f32::from(step) * 30.).to_radians().sin_cos();
+        [cos, sin]
+    };
+    let radius = spacing::SM as f32 / 2. + 1.;
+    let at = |step| add(center, times(way(step), radius));
+    let mut parts = vec![Seg::Move(at(0))];
+    parts.extend((1..=10).map(|step| Seg::Line(at(step))));
+    let back = times(way(1), spacing::SM as f32);
+    parts.extend(arrow_head(sub(at(10), back), at(10), 1.));
+    parts
+}
+
 fn between_ends(start: XY, end: XY, shake: f32, seed: u64) -> Vec<Seg> {
     let steady = vec![Seg::Move(start), Seg::Line(end)];
     if shake < STEADY {
@@ -386,6 +407,12 @@ pub fn words(t: &Theme, obj: &Object, pen: Hsla) -> Hsla {
 }
 fn dot(a: XY, b: XY) -> f32 {
     a[0] * b[0] + a[1] * b[1]
+}
+/// Whether the line from end to end passes through `area`.
+pub fn crosses((a, b): (Point, Point), area: sketch_contract::Area) -> bool {
+    let [a, b, lo, hi] = [a, b, area.origin, area.corner()].map(|p| [p.x as f32, p.y as f32]);
+    let hull = corners(Kind::Rectangle, lo, hi, &Turn::of(lo, hi, 0));
+    clip(a, b, &hull).is_some()
 }
 fn clip(a: XY, b: XY, hull: &[XY]) -> Option<(XY, XY)> {
     let d = sub(b, a);

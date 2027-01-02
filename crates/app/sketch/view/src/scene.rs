@@ -1,4 +1,5 @@
 //! Board geometry in document coordinates; a camera belongs to one reader.
+pub mod align;
 mod grid;
 mod laid;
 
@@ -6,11 +7,14 @@ pub use laid::Rank;
 
 use grid::Grid;
 use laid::Laid;
-use sketch_contract::{Area, End, Kind, Object, Point, Side, Snapshot};
+use sketch_contract::{Area, End, Field, Kind, Object, Point, Side, Snapshot, Target};
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 use view::design;
 
 pub type Selection = BTreeSet<u64>;
+
+pub const SIDES: [Side; 4] = [Side::Top, Side::Right, Side::Bottom, Side::Left];
 
 const LEAST_SCALE_THAT_READS: f32 =
     (design::type_scale::Step::Secondary.pointer().size / design::ink::TEXT[0]) as f32;
@@ -120,12 +124,12 @@ pub fn minus(a: Point, b: Point) -> Point {
         y: a.y.saturating_sub(b.y),
     }
 }
-fn overlap(a: Area, b: Area) -> bool {
+pub fn overlap(a: Area, b: Area) -> bool {
     let high = a.corner();
     let other = b.corner();
     a.origin.x <= other.x && a.origin.y <= other.y && high.x >= b.origin.x && high.y >= b.origin.y
 }
-fn covers(a: Area, b: Area) -> bool {
+pub fn covers(a: Area, b: Area) -> bool {
     let (high, other) = (a.corner(), b.corner());
     a.origin.x <= b.origin.x && a.origin.y <= b.origin.y && high.x >= other.x && high.y >= other.y
 }
@@ -141,6 +145,17 @@ fn and_a_quarter_around(area: Area) -> Area {
         y: hi.y.saturating_add_unsigned(y),
     };
     between(lo, hi)
+}
+fn is_in_the_middle(area: Area, p: Point) -> bool {
+    let off = minus(p, middle(area));
+    let is_near = |off: i32, side: u32| off.unsigned_abs() <= side / 4;
+    is_near(off.x, area.width) & is_near(off.y, area.height)
+}
+/// The side of `area`, turned by `rotation`, whose middle is nearest `p`.
+pub fn side_nearest(area: Area, rotation: i32, p: Point) -> Side {
+    let far = |side: &Side| d2(area.turned_site(*side, rotation), p);
+    let nearest = SIDES.into_iter().min_by(|l, r| far(l).total_cmp(&far(r)));
+    nearest.unwrap_or(Side::Top)
 }
 fn d2(a: Point, b: Point) -> f64 {
     let x = a.x as f64 - b.x as f64;
@@ -370,31 +385,90 @@ impl Scene {
         ids.sort_by_cached_key(|id| (self.objects[id].layer(), *id));
         ids
     }
-    pub fn anchor(&self, p: Point) -> End {
-        let at = between(p, p);
-        for id in self.within(at).into_iter().rev() {
-            let obj = &self.objects[&id];
-            if !obj.kind.anchor() {
-                continue;
-            }
-            let a = self.bounds[&id];
-            let local = self.local(id, p);
-            if !overlap(a, between(local, local)) {
-                continue;
-            }
-            let site = |side| a.turned_site(side, obj.rotation());
-            let sides = [Side::Top, Side::Right, Side::Bottom, Side::Left];
-            if let Some(side) = sides
-                .into_iter()
-                .min_by(|l, r| d2(site(*l), p).total_cmp(&d2(site(*r), p)))
-            {
-                return End::Bound {
-                    target: sketch_contract::Target::Object(id),
-                    side,
-                };
+    /// The boxes that reach into `area`, in no order, with how far each reaches.
+    pub fn boxes(&self, area: Area) -> impl Iterator<Item = (u64, Area)> {
+        let ids = self.grid.whatever_may_touch(area).into_iter();
+        let boxes = ids.filter(|id| self.objects[id].kind.anchor());
+        let boxes = boxes.map(|id| (id, self.reach[&id]));
+        boxes.filter(move |(_, reach)| overlap(*reach, area))
+    }
+    /// The smallest box around `p`, so that one drawn around others hides none of them.
+    pub fn box_at(&self, p: Point, is_one: impl Fn(&Object) -> bool) -> Option<u64> {
+        let at = |p| between(p, p);
+        let holds = |id: &u64| {
+            let is_around = overlap(self.bounds[id], at(self.local(*id, p)));
+            is_around & is_one(&self.objects[id])
+        };
+        let around = self.boxes(at(p)).map(|(id, _)| id).filter(holds);
+        around.min_by_key(|id| {
+            let Area { width, height, .. } = self.bounds[id];
+            let size = u64::from(width) * u64::from(height);
+            (size, Reverse((self.objects[id].layer(), *id)))
+        })
+    }
+    /// Where a line ends that is let go of at `p`: at the side nearest `p`, or, in the middle of a box,
+    /// at the one nearest `towards`.
+    pub fn end_at(&self, p: Point, towards: Point) -> End {
+        match self.box_at(p, |_| true) {
+            Some(id) => self.end_on(id, p, towards),
+            None => End::Free(p),
+        }
+    }
+    pub fn end_on(&self, id: u64, p: Point, towards: Point) -> End {
+        let placed = self.objects.get(&id).zip(self.area(id));
+        let Some((object, area)) = placed else {
+            return End::Free(p);
+        };
+        let nearest = match is_in_the_middle(area, self.local(id, p)) {
+            true => towards,
+            false => p,
+        };
+        End::Bound {
+            target: Target::Object(id),
+            side: side_nearest(area, object.rotation(), nearest),
+        }
+    }
+    /// Where the end `field` of the line `id` comes to lie when it is let go of at `p`.
+    pub fn reconnected(&self, id: u64, field: Field, p: Point) -> End {
+        let line = self.objects.get(&id).and_then(|line| self.line(line));
+        let other = line.map(|(start, end)| match field {
+            Field::Start => end,
+            _ => start,
+        });
+        self.end_at(p, other.unwrap_or(p))
+    }
+    /// How far `id` reaches as it is turned.
+    pub fn reach(&self, id: u64) -> Option<Area> {
+        self.reach.get(&id).copied()
+    }
+    pub fn reached(&self, ids: &Selection) -> Option<Area> {
+        ids.iter().filter_map(|id| self.reach(*id)).reduce(enclose)
+    }
+    /// `area` moved right, or else down, until it lies `apart` from all that `is_in_the_way` there.
+    pub fn past(
+        &self,
+        mut area: Area,
+        is_rightwards: bool,
+        apart: i32,
+        is_in_the_way: impl Fn(u64) -> bool,
+    ) -> Area {
+        let along = |p: Point| match is_rightwards {
+            true => p.x,
+            false => p.y,
+        };
+        loop {
+            let there = self.within(area).into_iter();
+            let there = there.filter(|id| is_in_the_way(*id));
+            let end = there.map(|id| along(self.reach[&id].corner())).max();
+            let next = end.map(|end| end.saturating_add(apart));
+            let Some(next) = next.filter(|next| *next > along(area.origin)) else {
+                return area;
+            };
+            match is_rightwards {
+                true => area.origin.x = next,
+                false => area.origin.y = next,
             }
         }
-        End::Free(p)
     }
     pub fn stroke(&self, id: u64, area: Area) -> Vec<Point> {
         let Some(points) = self.ink.get(&id) else {

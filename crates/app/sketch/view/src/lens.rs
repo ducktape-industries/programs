@@ -91,6 +91,18 @@ impl Lens {
         self.camera = camera.unwrap_or_default();
         self.is_set = is_all || scene.whole().is_some_and(|area| !self.shows(area));
     }
+    /// Moves the paper no further than it takes to see `area`, at the scale it is.
+    pub fn brings(&mut self, area: Area) {
+        if !self.sheet.is_sized() {
+            return;
+        }
+        let [lo, hi] = [area.origin, area.corner()].map(|corner| self.camera.screen(corner));
+        for i in 0..2 {
+            let past = (hi[i] + MARGIN - self.sheet.size[i]).max(0.);
+            let short = (MARGIN - lo[i] + past).max(0.);
+            self.camera.pan[i] += short - past;
+        }
+    }
     pub fn zoom(&mut self, factor: f32) {
         self.camera
             .zoom(self.sheet.size.map(|side| side / 2.), factor);

@@ -2,16 +2,19 @@
 //! is framed in Pages and in a window; only the explicit inline editor takes input.
 use crate::shortcuts::{DUPLICATE, WHOLE, ZOOM_IN, ZOOM_OUT};
 use crate::{drawing::ink, gesture::TOOLS, *};
-use design::{Further, Nav, WidthClass, space, widths};
+use design::{Further, Nav, WidthClass, fonts, space, widths};
 use sketch_contract::Color;
 use view::wire::{ElementIdWire, WidgetCommand};
-use view::{Div, Stateful};
+use view::{Div, Rems, Stateful};
 
 #[derive(Clone, Copy)]
 struct Kit {
     t: Theme,
     l: design::Ladder,
+    rem: Pixels,
     compact: bool,
+    /// Whether the pane is too narrow for the toolbar beside what stands at its left.
+    is_narrow: bool,
     pick: Hsla,
     is_drawing: bool,
 }
@@ -20,6 +23,8 @@ type Cx<'a, 'b> = &'a mut Context<'b, Sketches>;
 enum Press {
     Choice(bool),
     Act(bool),
+    Opens(bool),
+    Drops(bool),
 }
 impl Kit {
     fn over_the_paper<E: InteractiveElement>(&self, control: E) -> E {
@@ -37,14 +42,29 @@ impl Kit {
             .border_color(self.t.border)
             .rounded(design::rem(5.))
     }
-    fn covers_the_top(&self, rem: Pixels) -> Pixels {
-        let island = self.l.hit + space::XXS * 2. + space::HAIR;
-        let islands = match (self.compact, self.l.touch) {
-            (true, _) => return px(0.),
-            (false, true) => 1.,
-            (false, false) => 2.,
-        };
-        (space::SM + (island + space::XXS) * islands).to_pixels(rem)
+    /// How high an island of buttons is.
+    fn tall(&self) -> Rems {
+        self.l.hit + space::XXS * 2. + space::HAIR
+    }
+    /// How high what stands at the foot of a wide pane is.
+    fn foot(&self) -> Rems {
+        match self.is_narrow {
+            true => self.tall() * 2. + space::XXS,
+            false => self.tall(),
+        }
+    }
+    fn covers_the_top(&self) -> Pixels {
+        match self.compact {
+            true => px(0.),
+            false => (space::SM + self.tall() + space::XXS).to_pixels(self.rem),
+        }
+    }
+    fn rule(&self) -> Div {
+        div().w(px(1.)).h(self.l.icon).bg(self.t.border)
+    }
+    fn letters(&self, said: &'static str) -> AnyElement {
+        let letters = div().font_weight(self.t.strong).child(said);
+        letters.into_any_element()
     }
     fn button(
         &self,
@@ -90,7 +110,7 @@ impl Kit {
         });
         design::show_more(further, names, &self.l, &self.t, tap).map(|more| more.px_0())
     }
-    fn copies(&self, enabled: bool, answer: Option<design::Answered>, cx: Cx) -> AnyElement {
+    fn copies(&self, answer: Option<design::Answered>, cx: Cx) -> AnyElement {
         let tap = cx.listener(|v: &mut Sketches, pressed: &ClickEvent, w, cx| {
             v.presses(pressed, w, cx, |v, cx| {
                 v.copy();
@@ -99,7 +119,6 @@ impl Kit {
         });
         design::button(COPY, say!(copy), &self.l, &self.t, tap)
             .result(say!(copied), answer)
-            .enabled(enabled)
             .small()
             .into_any_element()
     }
@@ -115,17 +134,16 @@ impl Kit {
         let tap = cx.listener(move |v: &mut Sketches, pressed: &ClickEvent, w, cx| {
             v.presses(pressed, w, cx, &act)
         });
-        let enabled = match press {
-            Press::Choice(_) => true,
-            Press::Act(enabled) => enabled,
-        };
         let b = design::icon_button(id, glyph, name.to_owned(), &self.l, &self.t, tap)
-            .enabled(enabled)
+            .told_on_hover()
             .rounded(design::rem(5.));
+        let is_on = matches!(press, Press::Choice(true) | Press::Opens(true));
+        let b = b.when(is_on, |b| b.bg(self.t.accent_soft));
         match press {
-            Press::Choice(true) => b.toggled(true).bg(self.t.accent_soft).into_any_element(),
-            Press::Choice(false) => b.toggled(false).into_any_element(),
-            Press::Act(_) => b.into_any_element(),
+            Press::Choice(is_on) => b.toggled(is_on).into_any_element(),
+            Press::Opens(is_open) => b.opened(is_open).into_any_element(),
+            Press::Drops(is_open) => b.drops(is_open).into_any_element(),
+            Press::Act(enabled) => b.enabled(enabled).into_any_element(),
         }
     }
     fn icon(
@@ -191,6 +209,7 @@ impl Kit {
                 &self.t,
                 tap,
             )
+            .told_on_hover()
             .rounded(design::rem(5.));
             strip = strip.child(if e.hand.tool == tool {
                 button
@@ -206,13 +225,40 @@ impl Kit {
     }
 }
 const COPY_LINK: &str = "control-link";
+const BOARD_MENU: &str = "control-ellipsis";
+const ASK: &str = "message-circle";
 const COPY: &str = "copy";
+
+/// The narrowest pane that holds the toolbar beside what stands at its left.
+const BOTH_BESIDE: f64 = 640.;
 
 fn row() -> Div {
     div().flex().items_center()
 }
 fn column() -> Div {
     div().flex().flex_col().gap(space::SM)
+}
+/// `field`, which starts its words at its left, in the middle with them: as wide and as high as they
+/// are, with room for the letter that is typed next.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "whoever draws on the board chooses how large its words are"
+)]
+fn around_its_words(words: &str, size: f32, field: Textarea) -> Div {
+    let next = px(1.5 * size);
+    let high = px(size * drawing::LINE);
+    let lines = || {
+        let lines = words.split('\n').map(|line| line.to_owned());
+        lines.map(|line| div().min_h(high).child(line))
+    };
+    let wide = div().h(px(0.)).pr(next).whitespace_nowrap();
+    let said = div().invisible().text_size(px(size)).line_height(high);
+    let said = said.child(wide.children(lines())).children(lines());
+    let field = div().absolute().inset_0().child(field);
+    let held = div().relative().flex_none().max_w_full();
+    let held = held.child(said).child(field);
+    let middle = div().w_full().flex().justify_center();
+    middle.child(div().w(next)).child(held)
 }
 fn slides(id: &'static str, tools: Div, k: &Kit) -> Stateful<Div> {
     k.island()
@@ -223,13 +269,39 @@ fn slides(id: &'static str, tools: Div, k: &Kit) -> Stateful<Div> {
 }
 impl Render for Sketches {
     fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let kit = self.kit(w, cx);
+        let page = self.page(&kit, w, cx);
+        self.under_a_menu(page, &kit, cx)
+    }
+}
+impl Sketches {
+    fn kit(&self, w: &Window, cx: Cx) -> Kit {
+        let t = *cx.global::<Theme>();
+        let rem = w.rem_size();
+        let (compact, is_narrow) = cx.measure(move |size| {
+            let is_compact = design::width_class(size.width, rem) == WidthClass::Compact;
+            (
+                is_compact,
+                size.width < design::rem(BOTH_BESIDE).to_pixels(rem),
+            )
+        });
+        Kit {
+            t,
+            l: w.ladder(),
+            rem,
+            compact,
+            is_narrow,
+            pick: ink(&t, Color::Blue),
+            is_drawing: self.editor.hand.gesture.is_some(),
+        }
+    }
+    fn page(&self, kit: &Kit, w: &Window, cx: Cx) -> AnyElement {
+        let pane = self.pane(kit, w, cx);
         let fills_a_phone = w.touch() && !self.session.inline;
         if !fills_a_phone {
-            return self.pane(w, cx).into_any_element();
+            return pane.into_any_element();
         }
-        let theme = *cx.global::<Theme>();
-        let ladder = w.ladder();
-        let pane = self.pane(w, cx);
+        let (theme, ladder) = (kit.t, kit.l);
         if self.session.route.board.is_none() {
             return design::page("sketch-page", say!(my_boards), Nav::Child, &ladder, &theme)
                 .child(pane)
@@ -258,20 +330,8 @@ impl Render for Sketches {
             .child(pane)
             .into_any_element()
     }
-}
-impl Sketches {
-    fn pane(&self, w: &Window, cx: &mut Context<Self>) -> Stateful<Div> {
-        let t = *cx.global::<Theme>();
-        let rem = w.rem_size();
-        let compact =
-            cx.measure(move |size| design::width_class(size.width, rem) == WidthClass::Compact);
-        let k = Kit {
-            t,
-            l: w.ladder(),
-            compact,
-            pick: ink(&t, Color::Blue),
-            is_drawing: self.editor.hand.gesture.is_some(),
-        };
+    fn pane(&self, k: &Kit, w: &Window, cx: Cx) -> Stateful<Div> {
+        let (t, compact) = (k.t, k.compact);
         let root = div()
             .id("sketch")
             .role(Role::Group)
@@ -290,11 +350,11 @@ impl Sketches {
                 .told
                 .shelf
                 .tells("sketch-shelf-told", self.shelf_said(), cx);
-            return root.child(self.shelf(&k, cx)).child(told);
+            return root.child(self.shelf(k, cx)).child(told);
         }
         let notice = self.notice_said();
         let root = root.child(self.told.notice.tells("sketch-notice-told", notice, cx));
-        let covered = k.covers_the_top(w.rem_size());
+        let covered = k.covers_the_top();
         let measured = cx.listener(move |v: &mut Sketches, b: &Bounds<Pixels>, _, cx| {
             let e = &mut v.editor;
             let is_resized = e.lens.placed(Sheet::of(b).under(covered), &e.paper.scene);
@@ -364,7 +424,7 @@ impl Sketches {
                     }),
                 ));
             }
-            return body.children(self.notice(&k, cx).map(|strip| {
+            return body.children(self.notice(k, cx).map(|strip| {
                 div()
                     .absolute()
                     .left(space::SM)
@@ -377,10 +437,14 @@ impl Sketches {
         let hides_the_corner = compact & self.editor.panel.name().is_some();
         let shows_a_panel = match self.editor.panel {
             Panel::None | Panel::Text(_) => false,
-            Panel::Style => compact,
+            Panel::Style(_) | Panel::More(_) => compact,
             _ => true,
         };
-        let panel = shows_a_panel.then(|| self.panel(&k, cx));
+        let panel = shows_a_panel.then(|| self.panel(k, cx));
+        let beside = match compact {
+            true => None,
+            false => self.beside(k, cx),
+        };
         let (over_the_tools, at_the_side) = match compact {
             true => (panel, None),
             false => (None, panel),
@@ -388,12 +452,13 @@ impl Sketches {
         let mut root = root
             .child(self.told.stands.tells("sketch-stands-told", stands, cx))
             .child(self.told.question.tells("sketch-question-told", fault, cx))
-            .child(self.menu(&k, cx))
-            .children((!hides_the_corner).then(|| self.corner(&k, cx)))
-            .child(self.bottom(over_the_tools, &k, cx))
-            .children(self.text_editor(&k, cx));
+            .children(beside)
+            .children(self.bar(k, cx))
+            .children((!hides_the_corner).then(|| self.corner(k, cx)))
+            .child(self.bottom(over_the_tools, k, cx))
+            .children(self.text_editor(k, cx));
         if !compact {
-            root = root.children(self.notice(&k, cx).map(|strip| {
+            root = root.children(self.notice(k, cx).map(|strip| {
                 div()
                     .absolute()
                     .top(space::SM)
@@ -436,25 +501,22 @@ impl Sketches {
             }
         }
     }
+    fn reversals(&self, k: &Kit, cx: Cx) -> [AnyElement; 2] {
+        let ways = [
+            (false, "undo-2", cx.tip(say!(undo), "secondary-z")),
+            (true, "redo-2", cx.tip(say!(redo), "secondary-shift-z")),
+        ];
+        ways.map(|(is_redo, glyph, name)| {
+            let can = self.editor.can_reverse(is_redo);
+            let reverses = move |v: &mut Self, cx: Cx| v.reverse(is_redo, cx);
+            k.icon(glyph, &name, can, cx, reverses)
+        })
+    }
     fn actions(&self, k: &Kit, cx: Cx) -> Div {
-        let e = &self.editor;
-        let has = !e.selected.is_empty();
+        let has = !self.editor.selected.is_empty();
         row()
             .gap(space::XXS)
-            .child(k.icon(
-                "undo-2",
-                &cx.tip(say!(undo), "secondary-z"),
-                e.can_reverse(false),
-                cx,
-                |v, cx| v.reverse(false, cx),
-            ))
-            .child(k.icon(
-                "redo-2",
-                &cx.tip(say!(redo), "secondary-shift-z"),
-                e.can_reverse(true),
-                cx,
-                |v, cx| v.reverse(true, cx),
-            ))
+            .children(self.reversals(k, cx))
             .child(k.icon("trash", say!(delete), has, cx, |v, cx| v.erase(cx)))
             .child(k.icon(
                 "copy",
@@ -463,12 +525,17 @@ impl Sketches {
                 cx,
                 Self::duplicate,
             ))
-            .child(k.icon("ellipsis", say!(more), true, cx, |v, _| {
-                v.editor.panel = Panel::More
-            }))
+            .child(self.drops(BOARD_MENU, Whose::Board, k, cx))
     }
-    fn menu(&self, k: &Kit, cx: Cx) -> Div {
+    /// What stands at the top left: the way out of a board edited in a page, and its name while it is
+    /// typed. A window says the name itself.
+    fn bar(&self, k: &Kit, cx: Cx) -> Option<Div> {
         let e = &self.editor;
+        let renaming = e.panel.name();
+        let is_shown = renaming.is_some() | self.session.inline;
+        if !is_shown {
+            return None;
+        }
         let mut bar = k.island();
         if self.session.inline {
             bar = bar.child(k.button("finish", say!(finish_editing), true, cx, |v, _| {
@@ -478,16 +545,10 @@ impl Sketches {
                 e.fit_to(None);
                 e.panel = Panel::None;
             }));
-        } else if !k.l.touch {
-            bar = bar.child(k.icon("chevron-left", say!(my_boards), true, cx, |v, cx| {
-                v.show_my_boards(cx)
-            }));
         }
-        let renaming = e.panel.name();
-        let shows_a_bar = renaming.is_some() || self.session.inline || !k.l.touch;
         if let Some(typing) = renaming {
             bar = bar.child(Self::name_field(typing, k, cx));
-        } else if self.session.inline || !k.l.touch {
+        } else {
             let name = e.head.as_ref().map(|h| title(&h.board)).unwrap_or_default();
             bar = bar.child(div().max_w(widths::SIDE).overflow_hidden().child(k.button(
                 "title",
@@ -497,20 +558,9 @@ impl Sketches {
                 |v, cx| v.label(Label::Title, cx),
             )));
         }
-        let mut top = div()
-            .absolute()
-            .top(space::SM)
-            .left(space::SM)
-            .flex()
-            .flex_col()
-            .items_start()
-            .gap(space::XXS)
-            .when(k.compact, |top| top.right(space::SM))
-            .children(shows_a_bar.then_some(bar));
-        if !k.compact {
-            top = top.child(k.island().child(self.actions(k, cx)));
-        }
-        top
+        let top = div().absolute().top(space::SM).left(space::SM).flex();
+        let top = top.when(k.compact, |top| top.right(space::SM));
+        Some(top.child(bar))
     }
     fn corner(&self, k: &Kit, cx: Cx) -> Div {
         let answer = self.answers.of(COPY_LINK, cx);
@@ -526,24 +576,21 @@ impl Sketches {
             )
         });
         let ask = self.questions.program().is_some().then(|| {
-            div()
-                .bg(k.t.highlight_soft)
-                .rounded(design::rem(5.))
-                .child(k.button("ask", say!(ask_the_agent), true, cx, Self::compose))
+            let opens = cx.listener(|v: &mut Self, pressed: &ClickEvent, w, cx| {
+                v.presses(pressed, w, cx, Self::compose)
+            });
+            let is_open = matches!(self.editor.panel, Panel::Ask);
+            design::header_action("ask", ASK, say!(ask_the_agent), &k.l, &k.t, opens)
+                .keep_label()
+                .opened(is_open)
         });
-        let mut corner = div()
+        let corner = k.over_the_paper(row()).gap(space::XXS);
+        let corner = corner.bg(k.t.background).rounded(design::rem(5.));
+        div()
             .absolute()
             .top(space::SM)
             .right(space::SM)
-            .flex()
-            .flex_col()
-            .items_end()
-            .gap(space::XXS)
-            .child(k.over_the_paper(row().gap(space::XXS).children(share).children(ask)));
-        if !k.compact {
-            corner = corner.child(k.over_the_paper(self.styles(k, cx)));
-        }
-        corner
+            .child(corner.children(share).children(ask))
     }
     fn share(&mut self, cx: Cx) {
         if let Some(link) = self.session.link_here() {
@@ -556,8 +603,8 @@ impl Sketches {
         if k.compact {
             tools = tools.child(k.icon("palette", say!(styles), true, cx, |v, _| {
                 v.editor.panel = match v.editor.panel {
-                    Panel::Style => Panel::None,
-                    _ => Panel::Style,
+                    Panel::Style(_) => Panel::None,
+                    _ => Panel::Style(Part::Color),
                 }
             }));
         }
@@ -581,8 +628,10 @@ impl Sketches {
                 .child(row().flex_none().child(actions))
                 .child(toolbar);
         }
-        let zoom = k
+        let left = k
             .island()
+            .children(self.reversals(k, cx))
+            .child(k.rule())
             .child(k.icon(
                 "zoom-out",
                 &ZOOM_OUT.tip(say!(zoom_out), cx),
@@ -610,16 +659,14 @@ impl Sketches {
                 true,
                 cx,
                 |v, _| v.editor.fit_to(None),
-            ));
-        dock.child(
-            div()
-                .relative()
-                .flex()
-                .items_end()
-                .justify_center()
-                .child(div().absolute().left_0().bottom_0().child(zoom))
-                .child(toolbar),
-        )
+            ))
+            .child(self.drops(BOARD_MENU, Whose::Board, k, cx));
+        if k.is_narrow {
+            return dock.child(row().child(left)).child(toolbar);
+        }
+        let side = || div().flex_1().flex();
+        let foot = row().gap(space::XXS).child(side().child(left));
+        dock.child(foot.child(toolbar).child(side()))
     }
     fn text_editor(&self, k: &Kit, cx: Cx) -> Option<AnyElement> {
         let e = &self.editor;
@@ -632,7 +679,7 @@ impl Sketches {
                 sketch_contract::Area {
                     origin: at,
                     width: e.default_size()[0],
-                    height: e.default_size()[1],
+                    height: e.default_size()[1].max(typing.high.unwrap_or_default()),
                 },
                 None,
             ),
@@ -648,16 +695,25 @@ impl Sketches {
             reason = "whoever draws on the board chooses how large its words are"
         )]
         let field = Textarea::new("label", &typing.words, say!(text))
+            .caret_only()
             .w_full()
             .text_size(px(size))
-            .line_height(px(size * 1.35))
+            .line_height(px(size * drawing::LINE))
             .text_color(pen);
-        let field = if kind == Kind::Text {
-            field
-        } else {
-            field.text_center()
+        let field = match kind {
+            Kind::Text => field.into_any_element(),
+            _ => around_its_words(&typing.words.text(), size, field).into_any_element(),
         };
-        let place = drawing::text_box(kind, e.lens.camera.screen(area.origin), area, s);
+        let measured = cx.listener(move |v: &mut Self, words: &Bounds<Pixels>, _, cx| {
+            if v.editor.words_are(f32::from(words.size.height) / s) {
+                cx.notify();
+            }
+        });
+        let measure = design::lies("typed-words").on_bounds(measured);
+        let field = div().relative().w_full().flex_none().child(field);
+        let field = field.child(measure);
+        let place = drawing::text_box(kind, e.lens.camera.screen(area.origin), area, s)
+            .font_family(obj.map_or(fonts::FAMILY_UI, drawing::text_family));
         Some(
             k.over_the_paper(place)
                 .id("text-editor")
@@ -794,9 +850,13 @@ impl Sketches {
         Some(strip)
     }
 }
+mod acts;
+mod beside;
 mod panel;
 mod shelf;
 mod walk;
+pub(crate) use acts::{Menu, Whose};
+pub(crate) use beside::{CHOICES, Part};
 pub(crate) use walk::Walks;
 
 #[derive(Default)]

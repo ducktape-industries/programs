@@ -47,6 +47,10 @@
     "Board link copied",
     "보드 링크 복사됨"
   ],
+  "board_menu": [
+    "Board menu",
+    "보드 메뉴"
+  ],
   "board_name": [
     "Board name",
     "보드 이름"
@@ -90,6 +94,10 @@
   "close": [
     "Close",
     "닫기"
+  ],
+  "color": [
+    "Color",
+    "색"
   ],
   "connect_from": [
     "Connect from",
@@ -203,6 +211,10 @@
     "Eraser",
     "지우개"
   ],
+  "fill": [
+    "Fill",
+    "채우기"
+  ],
   "find_agent": [
     "Find an agent",
     "에이전트 찾기"
@@ -218,6 +230,10 @@
   "finish_editing": [
     "Finish editing",
     "고치기 끝내기"
+  ],
+  "font": [
+    "Font",
+    "글꼴"
   ],
   "freehand": [
     "Freehand",
@@ -266,6 +282,10 @@
   "line": [
     "Line",
     "선"
+  ],
+  "line_style": [
+    "Line style",
+    "선 모양"
   ],
   "mono": [
     "Mono",
@@ -454,6 +474,10 @@
   "show_newer_changes": [
     "Show newer changes",
     "새 변경 보기"
+  ],
+  "size": [
+    "Size",
+    "크기"
   ],
   "size_name": [
     "Size {name}",

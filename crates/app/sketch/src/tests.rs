@@ -86,6 +86,22 @@ fn start() -> MockHost {
 }
 
 #[test]
+fn an_object_has_its_words_from_the_change_that_adds_it_though_none_were_given() {
+    let host = start();
+    let bare = Action::Add {
+        name: "C".into(),
+        kind: Kind::Rectangle,
+        values: vec![area(101)],
+        points: vec![],
+    };
+    let made = send(&host, 1, edit("bare", vec![bare])).unwrap();
+    let object = get(&host, made.added[0].1);
+    assert_eq!(object.text(), "");
+    assert!(object.cell(Field::Text).is_some());
+    assert!(object.cells.iter().all(|cell| cell.version == made.change));
+}
+
+#[test]
 fn a_board_made_is_told_to_the_workspace_with_its_maker_and_nothing_done_on_it_is() {
     const WORKSPACE: &str = "workspace-tree";
     let host = start();

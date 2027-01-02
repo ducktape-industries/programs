@@ -4,7 +4,8 @@ use crate::{
     Batch, Creating, Label, Panel, Place, Route, Settling, Sketches, Status, Typing, pending::Step,
     read, scene, title,
 };
-use sketch_contract::{Action, Area, Field, Op, Point, Receipt, Reversal, Value, ask};
+use design::spacing;
+use sketch_contract::{Action, Area, Field, Kind, Op, Point, Receipt, Reversal, Value, ask};
 use view::prelude::*;
 
 const ALREADY_DECIDED: u64 = 0;
@@ -23,10 +24,67 @@ async fn known(
 }
 
 impl crate::Editor {
+    /// The box typed into whose words need more room than it has, and what it gets for them: about its
+    /// middle, so that an arrow at its side stays level, or downwards where its words begin at the top.
+    pub fn grown(&self) -> Option<(u64, Area)> {
+        let typing = self.panel.typing().filter(|typing| typing.is_changed())?;
+        let Label::Object(id) = typing.label else {
+            return None;
+        };
+        let scene = &self.paper.scene;
+        let kind = scene.objects.get(&id)?.kind;
+        let area = scene.area(id).filter(|_| kind.anchor())?;
+        let more = typing.high?.saturating_sub(area.height);
+        let up = match kind {
+            Kind::Text | Kind::Note => 0,
+            _ => more / 2,
+        };
+        let mut grown = area;
+        grown.origin.y = area.origin.y.saturating_sub_unsigned(up);
+        grown.height = area.height.saturating_add(more);
+        (more > 0).then_some((id, grown))
+    }
+    /// Where the shape `id` stands, with the room its words get while they are typed.
+    pub fn place(&self, id: u64) -> Option<Area> {
+        let grown = self.grown().filter(|(typed, _)| *typed == id);
+        let stands = || self.paper.scene.area(id);
+        grown.map(|(_, area)| area).or_else(stands)
+    }
+    /// The words typed into the shape `id` and the room they get, in the one action an edit takes for
+    /// it. Sketch joins words with those somebody wrote since, and refuses a place changed since: so
+    /// both go over the newest place shown, and where somebody wrote and moved it the words go alone.
+    fn worded(&self, id: u64, since: u64, text: String, grown: Option<Area>) -> Action {
+        let object = self.paper.scene.objects.get(&id);
+        let changed = |field| {
+            let cell = object.and_then(|object| object.cell(field));
+            cell.map_or(0, |cell| cell.version)
+        };
+        let placed = changed(Field::Area);
+        let since = match grown {
+            Some(_) if changed(Field::Text) <= since => since.max(placed),
+            _ => since,
+        };
+        let grown = grown.filter(|_| placed <= since);
+        let values = [Value::Text(text)].into_iter();
+        Action::Set {
+            object: id,
+            since,
+            values: values.chain(grown.map(Value::Area)).collect(),
+        }
+    }
+    /// Hears how high the words being typed are drawn, and answers whether that is news.
+    pub fn words_are(&mut self, high: f32) -> bool {
+        let high = Some(high.ceil() as u32 + 2 * spacing::SM as u32);
+        let Some(typing) = self.panel.typing_mut() else {
+            return false;
+        };
+        std::mem::replace(&mut typing.high, high) != high
+    }
     /// Where an object is, or was when it was deleted, or the middle of the paper.
     pub fn last_place(&self, id: u64) -> Area {
         let scene = &self.paper.scene;
-        let known = scene.area(id).or_else(|| scene.detached.get(&id).copied());
+        let known = self.place(id);
+        let known = known.or_else(|| scene.detached.get(&id).copied());
         known.unwrap_or_else(|| {
             let middle = self.lens.sheet.size.map(|side| side / 2.);
             let [width, height] = self.default_size();
@@ -371,6 +429,7 @@ impl Sketches {
                 since,
                 was: Some(words.text()),
                 words,
+                high: None,
             });
             cx.notify();
         }
@@ -385,6 +444,7 @@ impl Sketches {
         };
         let (label, since, text) = (typing.label, typing.since, typing.words.text());
         let is_changed = typing.is_changed();
+        let (grown, high) = (e.grown(), typing.high.unwrap_or_default());
         e.panel = Panel::None;
         cx.notify();
         if !is_changed {
@@ -404,11 +464,8 @@ impl Sketches {
                     .get(&id)
                     .is_none_or(|o| o.text() != text)
                 {
-                    batch.actions.push(Action::Set {
-                        object: id,
-                        since,
-                        values: vec![Value::Text(text)],
-                    });
+                    let grown = grown.map(|(_, area)| area);
+                    batch.actions.push(e.worded(id, since, text, grown));
                 }
             }
             Label::New(at) => {
@@ -416,18 +473,18 @@ impl Sketches {
                     let mut values: Vec<Value> = e
                         .style
                         .iter()
-                        .filter(|v| sketch_contract::Kind::Text.takes(v))
+                        .filter(|v| Kind::Text.takes(v))
                         .cloned()
                         .collect();
                     values.push(Value::Text(text));
                     values.push(Value::Area(Area {
                         origin: at,
                         width: e.default_size()[0],
-                        height: e.default_size()[1],
+                        height: e.default_size()[1].max(high),
                     }));
                     batch.actions.push(Action::Add {
                         name: "text".into(),
-                        kind: sketch_contract::Kind::Text,
+                        kind: Kind::Text,
                         values,
                         points: vec![],
                     });

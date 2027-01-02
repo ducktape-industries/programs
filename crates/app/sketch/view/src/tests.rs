@@ -2,6 +2,7 @@
 mod by_hand;
 mod by_keys;
 mod controls;
+mod in_line;
 mod kept;
 mod large;
 mod parts;
@@ -9,6 +10,25 @@ mod two_writers;
 
 use super::*;
 use sketch::{Action, Area, Cell, Change, Object, Packet, Reason, Snapshot};
+
+const OF_THE_BOARD: &str = "control-ellipsis";
+const OF_WHAT_IS_CHOSEN: &str = "more-chosen";
+
+/// The menu `button` drops in a wide pane, open and placed beside it.
+fn opens_a_menu(cx: &mut TestAppContext, button: &str) {
+    cx.simulate_press_over("paper", button);
+    cx.run_until_parked();
+    cx.simulate_bounds(&format!("{button}-anchor"), (300., 400.), (28., 28.));
+    cx.run_until_parked();
+}
+fn picks_from_a_menu(cx: &mut TestAppContext, button: &str, act: &str) {
+    opens_a_menu(cx, button);
+    cx.simulate_press_over("paper", &format!("sketch-menu/{act}"));
+    cx.run_until_parked();
+}
+fn names_shown(cx: &TestAppContext) -> Vec<String> {
+    cx.host().requests::<HostTitle>()
+}
 fn rect() -> Batch {
     let p = Point::default();
     Gesture {
@@ -322,8 +342,7 @@ fn a_board_filling_a_phone_has_its_name_and_back_in_a_title_row_and_a_framed_one
 #[test]
 fn my_boards_over_a_board_a_link_landed_on_shows_my_boards() {
     let (mut cx, _) = open(false, true);
-    cx.simulate_click("control-chevron-left");
-    cx.run_until_parked();
+    picks_from_a_menu(&mut cx, OF_THE_BOARD, "boards");
     assert_eq!(
         cx.host().requests::<HostNavigate>().last(),
         Some(&Navigation::Visit(Vec::new()))
@@ -965,10 +984,10 @@ fn shown(state: &str) -> TestAppContext {
             "selected" => v.editor.selected = Selection::from([1]),
             "properties" => {
                 v.editor.selected = Selection::from([2]);
-                v.editor.panel = Panel::Style;
+                v.editor.panel = Panel::Style(ui::Part::Color);
             }
             "text" => v.label(Label::Object(1), cx),
-            "more" => v.editor.panel = Panel::More,
+            "more" => v.editor.panel = Panel::More(ui::Menu::of(ui::Whose::Board)),
             "styled" => {
                 v.editor.paper.scene.apply(styled());
                 v.editor.selected = Selection::from([11]);
@@ -979,14 +998,21 @@ fn shown(state: &str) -> TestAppContext {
         cx.notify();
     });
     cx.run_until_parked();
+    if what == "more" && device == "desktop" {
+        cx.simulate_bounds("control-ellipsis-anchor", (196., 718.), (28., 28.));
+        cx.run_until_parked();
+    }
     cx
 }
 #[test]
-fn a_press_while_a_menu_is_open_closes_it_and_still_draws() {
+fn a_press_on_the_paper_while_the_looks_are_open_closes_them_and_still_draws() {
     let (mut cx, editor) = open(false, true);
     cx.simulate_focus("paper");
     cx.simulate_key_down("paper", "r");
-    cx.update(&editor, |v, _, _| v.editor.panel = Panel::More);
+    cx.run_until_parked();
+    cx.simulate_press_over("paper", "style-color");
+    cx.run_until_parked();
+    assert!(cx.find("choices").is_some());
     cx.simulate_mouse_down(
         "paper",
         MouseDownEvent {
@@ -1003,7 +1029,13 @@ fn a_press_while_a_menu_is_open_closes_it_and_still_draws() {
         },
     );
     cx.run_until_parked();
-    cx.update(&editor, |v, _, _| assert!(v.editor.panel.is_none()));
+    assert!(cx.find("choices").is_none());
+    cx.update(&editor, |v, _, _| {
+        assert!(
+            v.editor.panel.typing().is_some(),
+            "what it drew is typed into"
+        );
+    });
     assert_eq!(cx.host().requests::<Submit<sketch::Sketch>>().len(), 1);
 }
 #[test]
